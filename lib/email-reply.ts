@@ -5,6 +5,7 @@ import { buildLiveNotesSection } from './live-notes'
 import { buildBookingLinkInstruction } from './booking-link'
 import { CONCIERGE_MODEL } from './anthropic'
 import { dispatchEscalation } from './escalation'
+import { hotelNowLabel } from './tz'
 import { parseEscalationContacts, findEscalationContact } from './escalation-contacts'
 import type { EncryptedPayload } from './crypto'
 
@@ -116,7 +117,7 @@ export function canReplyToAddress(address: string): boolean {
 // Writing the reply
 // ---------------------------------------------------------------------------
 
-const BASE_TASK = (signature: string) => `
+const BASE_TASK = (signature: string, hotelNow: string) => `
 
 TASK — EMAIL REPLY
 A message arrived in the hotel's email inbox (often relayed from Booking.com or Airbnb). Treat it exactly as you would the same message on WhatsApp: same knowledge, same rules, same level of help. Decide whether you can answer it yourself using ONLY your knowledge base, and if so write the reply.
@@ -128,10 +129,17 @@ Return ONLY a JSON object, no other text:
 
 decision "reply": the question(s) can be answered from the knowledge base (hotel facts, policies, check-in, directions, getting there, restaurants, tours, amenities, rules…). For availability or prices on given dates, give the booking link with their dates filled in (if they gave no dates, invite them to share their dates) — never guess availability and never quote prices that are not in the knowledge base.
 decision "staff": anything a person must handle, including changes to a booking (dates, rooms, guests), cancellations, refunds, payments or invoices, complaints, special requests or arrangements, groups / events / weddings / long-stay quotes, discounts, collaborations, jobs, sales offers, or anything the knowledge base does not clearly cover — or whenever you are unsure. Then set "reply" to null and explain in "reason".
-decision "none": the message needs no answer at all — a thank-you, "ok", "perfect", "see you soon", a confirmation or other sign-off with no question or request. Set "reply" to null. Never write a reply just to be polite.
+decision "none": the message needs no answer at all. Most messages do not deserve a reply, so choose "none" whenever the sender asks nothing and requests nothing: a thank-you, "ok", "perfect", "see you soon", a confirmation or sign-off, and also purely informational updates such as "my flight is delayed", "we're on our way", "we'll arrive around 5 pm" (inside check-in hours), a reminder, a receipt or a status notice. Set "reply" to null. Never write a reply just to be polite or just to say "noted" or "thanks for letting us know". Reply only when the sender asked a question or made a request that you answer or that needs the team.
 needs_staff: true when you do reply but the email also contains something a person must handle; then tell the sender that the team will get back to them about that part.
 staff_category: whenever a person must handle something (decision "staff", or needs_staff true), the team contact it belongs to: "maintenance" (something broken or not working), "cleaning" (cleaning, towels, linen), "billing" (payments, refunds, cancellations, invoices, discounts), "reservations" (changes to dates, rooms or guests, special requests such as early check-in or late check-out, groups, anything else about a booking). null when none fits.
-hold_reply: only with decision "staff", and only when the sender is a GUEST with a booking or a question about their stay (not a job application, sales offer, invoice request or collaboration): a short holding message in the sender's language, greeting them by first name, saying you will check it and get back to them shortly, or that someone from the team will contact them. Never say anyone was notified or informed, never promise a time or an outcome, never say early check-in or late check-out is possible. No signature line (it is added). null otherwise.
+hold_reply: only with decision "staff", and only when the sender is a GUEST with a booking or a question about their stay (not a job application, sales offer, invoice request or collaboration): a short holding message in the sender's language, greeting them by first name, saying you will check it and get back to them shortly, or that someone from the team will contact them. Never say anyone was notified or informed, never promise a time or an outcome, never say early check-in or late check-out is possible, and never say you will "check" or "see if staff can help" with an arrival after 9:00 PM (see LATE ARRIVALS). Do not write a hold_reply for a message that only informs and asks nothing. No signature line (it is added). null otherwise.
+
+LATE ARRIVALS (hotel policy — it overrides everything else in this email):
+- Check-in is 3:00 PM–9:00 PM. An arrival after 9:00 PM is only possible if it was arranged with the team IN ADVANCE. The auxiliary staff leave at 11:00 PM and nobody is on site overnight.
+- A guest who shows up after 9:00 PM without having arranged it beforehand, and any guest arriving after 11:00 PM, cannot be checked in that night. The hotel treats such an arrival as a no-show: they must wait and check in the next morning, when the team is back on site (staff start at 7:00 AM).
+- If a guest writes after 9:00 PM hotel time (see the time below) saying they are at the hotel, outside, arriving now or arriving tonight, and nothing shows it was arranged: use decision "reply". Kindly and clearly explain that there is no staff on site tonight, that late arrivals must be arranged in advance, and that check-in will be possible tomorrow morning when the team is back. Apologise for the inconvenience. Do NOT say you will check, ask staff, or that someone will come, and do NOT promise any help, key, room or exception tonight. Do not mention fees, charges, refunds or the word "no-show" to the guest.
+- If a guest writes in advance that they will arrive after 9:00 PM, or asks to, it needs the team to confirm (decision "staff", category "reservations"). The hold_reply may only say that late arrivals have to be confirmed by the team and that someone will get back to them; it must not suggest it will be possible. If the arrival time is after 11:00 PM, tell them the auxiliary staff leave at 11:00 PM and nobody is on site overnight, so check-in will be the next morning (decision "reply").
+- Current day and time at the hotel: ${hotelNow}.
 
 How to write the reply:
 - In the SAME LANGUAGE as the sender's message.
@@ -143,9 +151,9 @@ How to write the reply:
 const ARRIVAL_TASK = (time: string, kind: 'stated' | 'request', situation: ArrivalSituation) => `
 
 THIS EMAIL CONTAINS THE GUEST'S ARRIVAL TIME: ${time} (${kind === 'request' ? 'the guest is REQUESTING this check-in time' : 'the guest states when they will arrive'}). It has already been saved to their reservation. Start the reply by dealing with the arrival time, then answer anything else they asked.
-- Situation "ok" (arrival within check-in hours, 3:00 PM–9:00 PM): thank them, confirm you've noted their arrival time, remind them check-in is 3:00 PM–9:00 PM at Mezcalería Gota Gorda (easiest to find by searching that name in Google Maps), and say you look forward to welcoming them.
+- Situation "ok" (arrival within check-in hours, 3:00 PM–9:00 PM): the time is saved and no confirmation is needed. If the email asks nothing else, use decision "none". If they also asked something, answer only that, and do not add a recap of the arrival time.
 - Situation "early" (arrival before 3:00 PM): thank them and say you've noted their arrival time. Check-in starts at 3:00 PM and early check-in depends on availability, so it can't be confirmed in advance. If the room isn't ready they can leave their luggage with us on arrival day and enjoy the pool, the patio or El Cafecito, or explore Zipolite.
-- Situation "special" (arrival after 9:00 PM or before 8:00 AM): thank them and say you've noted their arrival time. Arrivals outside 3:00 PM–9:00 PM need to be arranged in advance, so a member of the team will contact them shortly to arrange it. Do not promise it will be possible.
+- Situation "special" (arrival after 9:00 PM or before 8:00 AM): say you've noted their arrival time and that arrivals outside 3:00 PM–9:00 PM must be confirmed by the team in advance, which the team will do. Do not promise it will be possible and do not say anyone will "check". If the time is after 11:00 PM, say plainly that the auxiliary staff leave at 11:00 PM and nobody is on site overnight, so they would check in the next morning when the team is back (from 7:00 AM), and suggest arriving before 9:00 PM instead.
 Situation for this email: ${situation}.`
 
 /** The line each hotel's email replies end with: its own setting, else "<hotel name> Reservations". */
@@ -170,7 +178,7 @@ export async function composeEmailReply(
     buildKnowledgeBaseSection(tenant.knowledge_base) +
     (tenantId ? await buildLiveNotesSection(tenantId) : '') +
     buildBookingLinkInstruction(tenant.booking_config) +
-    BASE_TASK(emailSignature(tenant)) +
+    BASE_TASK(emailSignature(tenant), hotelNowLabel()) +
     (arrival ? ARRIVAL_TASK(arrival.time, arrival.kind, arrival.situation) : '')
 
   const content = `From: ${mail.fromName} <${mail.fromEmail}>\nSubject: ${mail.subject}\n\n<guest_email>\n${guestMessage.slice(0, 5000)}\n</guest_email>`

@@ -62,6 +62,11 @@ export function hhmmToMinutes(v: string | null | undefined): number | null {
 }
 
 /** Today's date ("YYYY-MM-DD") at the hotel (Zipolite), not in UTC: after 6 PM local the UTC date is already tomorrow. */
+/** Day and clock time at the hotel right now, e.g. "Sat 28 Nov, 00:43" (hotel-local, not UTC). */
+export function hotelNowLabel(tz = 'America/Mexico_City'): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())
+}
+
 export function hotelToday(offsetDays = 0, tz = 'America/Mexico_City'): string {
   return localDate(new Date(Date.now() + offsetDays * 86400000), tz)
 }
