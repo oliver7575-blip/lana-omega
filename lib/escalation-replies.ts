@@ -39,27 +39,42 @@ Return ONLY a JSON object:
 - escalation: the number of the escalation it answers (match by room, guest or topic). If unclear and there is only one recent escalation it is probably that one. null if it answers none.
 - tell_guest: leave null unless ALL of these are true: the guest is waiting for, or asked about, exactly what this message answers; the information is useful to them; and it is safe to share (no internal blame, costs, security details or guesses). When in doubt, null. Then give the facts in one or two plain sentences, only what the team member actually said (no promises, no times unless they gave one, no staff names).
 - fact / subject: only if the message states something worth remembering about the property (e.g. "Room 1 has no hot water, it was built that way"): fact is one neutral English sentence and subject is what it is about ("Room 1"). permanent is true ONLY when the team member clearly says it is lasting (built that way, always, by design). A report that could be either lasting or a fault ("room 1 has no hot water") is NOT clearly lasting: keep permanent false and use ask. A breakdown that will be repaired is not permanent (days_valid is how many days it likely stays true, 1 to 14). null fact if nothing to remember.
-- ask: if you cannot tell something that decides what to do (is it lasting or a fault? which room? should the guest be told something that is not obviously safe to share?), write ONE short question to the team member, in their language. Otherwise null. Never ask more than you need.
+- ask: if you cannot tell something that decides what to do (is it lasting or a fault? which room? should the guest be told something that is not obviously safe to share?), write ONE short question to the team member, in their language. Otherwise null. Never ask more than you need. Never ask which guest or room when all the recent escalations in the list concern the same guest or room: it is about that guest.
 - summary: one short sentence for the escalation log, in English.
 - reply: one or two friendly sentences back to the team member, in their language, saying exactly what you did (for example that you told the guest and saved the fact). Do not promise anything else.`
 
+/** Reads a team member's reply, trying twice: an empty or cut-off answer from the model must never lose what the team said. */
 async function interpret(contactKey: string, text: string, list: string): Promise<Interpretation | null> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const r = await interpretOnce(contactKey, text, list, attempt)
+    if (r) return r
+  }
+  return null
+}
+
+async function interpretOnce(contactKey: string, text: string, list: string, attempt: number): Promise<Interpretation | null> {
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: CONCIERGE_MODEL,
-        max_tokens: 600,
+        max_tokens: 1200,
         system: SYSTEM,
         messages: [{ role: 'user', content: `Recent escalations sent to this team member (${contactKey}):\n${list}\n\n<message>\n${text.slice(0, 1500)}\n</message>` }],
       }),
       signal: AbortSignal.timeout(20000),
     })
-    const data = (await res.json()) as { content?: { text?: string }[] }
-    if (!res.ok) return null
+    const data = (await res.json()) as { content?: { text?: string }[]; stop_reason?: string }
+    if (!res.ok) { console.error(`[escalation-replies] interpretation HTTP ${res.status} (attempt ${attempt})`); return null }
     const raw = (data.content ?? []).map((b) => b.text ?? '').join('')
-    const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+    const start = raw.indexOf('{')
+    const end = raw.lastIndexOf('}')
+    if (start < 0 || end <= start) {
+      console.error(`[escalation-replies] interpretation gave no JSON (attempt ${attempt}, stop_reason ${data.stop_reason ?? '?'}, ${raw.length} chars): ${raw.slice(0, 120)}`)
+      return null
+    }
+    const j = JSON.parse(raw.slice(start, end + 1))
     if (j.intent !== 'answer' && j.intent !== 'unrelated') return null
     const str = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null)
     return {
@@ -75,7 +90,7 @@ async function interpret(contactKey: string, text: string, list: string): Promis
       reply: str(j.reply, 400) ?? '',
     }
   } catch (err) {
-    console.error('[escalation-replies] interpretation failed', err)
+    console.error(`[escalation-replies] interpretation failed (attempt ${attempt})`, err)
     return null
   }
 }
@@ -171,7 +186,17 @@ export async function processEscalationReply(
     .join('\n')
 
   const r = await interpret(keys.join(', '), text, list)
-  if (!r || r.intent === 'unrelated') return { handled: false }
+  if (!r) {
+    // Lana couldn't read it (twice). Don't lose what the team said: keep it on the newest escalation, where the panel shows it,
+    // and ask them to send it again.
+    await db
+      .from('escalations')
+      .update({ staff_reply: `(Lana could not process this reply — please read it) ${text}`.slice(0, 1000), replied_at: new Date().toISOString(), replied_by: escs[0].category as string })
+      .eq('id', escs[0].id)
+    await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, 'Perdón, no pude procesar tu mensaje. Ya lo guardé, pero ¿me lo puedes mandar otra vez para avisarle al huésped?')
+    return { handled: true }
+  }
+  if (r.intent === 'unrelated') return { handled: false }
 
   const esc = r.escalation ? escs[r.escalation - 1] : escs.length === 1 ? escs[0] : null
   const who = (esc?.category as string | undefined) ?? keys[0]
