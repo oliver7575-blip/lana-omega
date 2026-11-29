@@ -3,7 +3,7 @@
 import { HOLO_BG } from '@/components/cloudbeds/ui'
 
 import { useEffect, useState } from 'react'
-import { api, fmtDateTime, recurrenceLabel, STATUS_LABEL, titleCase, type Staff, type Task } from './shared'
+import { api, fmtDateTime, fmtLocalDateTime, recurrenceLabel, STATUS_LABEL, titleCase, type Staff, type Task } from './shared'
 
 interface Detail {
   task: Task
@@ -117,7 +117,7 @@ export default function TaskDrawer({ taskId, staff, timezone, onClose, onChanged
                       <span>{m.delivery_status}</span>
                     </div>
                     <p className="mt-1 text-sm text-white">{m.content}</p>
-                    <p className="mt-0.5 text-xs text-navy/40">{fmtDateTime(m.created_at, timezone)}</p>
+                    <p className="mt-0.5 text-xs text-navy/40">{fmtLocalDateTime(m.created_at)}</p>
                   </div>
                 ))}
               </div>
@@ -129,7 +129,7 @@ export default function TaskDrawer({ taskId, staff, timezone, onClose, onChanged
                 <div key={e.id}>
                   <p className="text-sm font-semibold text-white">{titleCase(e.event_type.replace(/_/g, ' '))}</p>
                   <p className="text-xs text-navy/65">{e.detail}</p>
-                  <p className="text-xs text-navy/40">{fmtDateTime(e.created_at, timezone)}</p>
+                  <p className="text-xs text-navy/40">{fmtLocalDateTime(e.created_at)}</p>
                 </div>
               ))}
             </div>

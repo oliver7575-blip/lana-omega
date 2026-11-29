@@ -8,7 +8,7 @@ import TaskDrawer from '@/components/maintenance/TaskDrawer'
 import PreviewModal from '@/components/maintenance/PreviewModal'
 import { HOLO_BG, priGreen } from '@/components/cloudbeds/ui'
 import LiveRefresh from '@/components/LiveRefresh'
-import { api, carriesOver, fmtDateTime, localParts, recurrenceLabel, STATUS_LABEL, titleCase, type Staff, type Task } from '@/components/maintenance/shared'
+import { api, carriesOver, fmtDateTime, fmtLocalDateTime, localParts, recurrenceLabel, STATUS_LABEL, titleCase, type Staff, type Task } from '@/components/maintenance/shared'
 
 interface Stats { open: number; inProgress: number; needAttention: number; completed: number }
 interface ActivityEvent { id: string; task_id: string; task_title: string; event_type: string; detail: string; created_at: string }
@@ -405,7 +405,7 @@ export default function MaintenancePage() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-white">{e.task_title}</span>
                 <span className="block text-xs text-[#9fb3dc] [overflow-wrap:anywhere]">{titleCase(e.detail).replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, '').replace(/\s{2,}/g, ' ').replace(/ ([;,.])/g, '$1')}</span>
-                <span className="block text-xs text-[#8ea3cf]">{fmtDateTime(e.created_at, tz)}</span>
+                <span className="block text-xs text-[#8ea3cf]">{fmtLocalDateTime(e.created_at)}</span>
               </span>
             </button>
           ))}

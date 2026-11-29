@@ -14,22 +14,15 @@ import {
 } from '@/components/ConversationClient'
 import LiveRefresh from '@/components/LiveRefresh'
 import WhatsAppText from '@/components/WhatsAppText'
+import LocalTime from '@/components/LocalTime'
 
 export const dynamic = 'force-dynamic'
-
-function fmt(iso: string, tz: string, opts: Intl.DateTimeFormatOptions) {
-  try {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...opts }).format(new Date(iso))
-  } catch {
-    return new Date(iso).toLocaleString()
-  }
-}
 
 const SENDER: Record<string, string> = { guest: 'Guest', lana: 'Lana', staff: 'Staff' }
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { supabase, staff, timezone } = await requireStaff()
+  const { supabase, staff } = await requireStaff()
 
   const { data: conversation } = await supabase
     .from('conversations')
@@ -117,7 +110,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.cls}`}>{statusPill.label}</span>
           </div>
           <p className="mt-0.5 text-xs text-navy/55">
-            {conversation.channel} · started {fmt(conversation.created_at as string, timezone, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
+            {conversation.channel} · started <LocalTime iso={conversation.created_at as string} opts={{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }} />
             {guest?.phone ? ` · ${displayPhone(guest.phone)}` : ''}
           </p>
         </div>
@@ -140,8 +133,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
                   </div>
                   <p className="mt-1 text-[11px] text-navy/45">
                     {SENDER[m.sender_type as string] ?? m.sender_type} ·{' '}
-                    {fmt(m.created_at as string, timezone, { day: 'numeric', month: 'short' })} at{' '}
-                    {fmt(m.created_at as string, timezone, { hour: '2-digit', minute: '2-digit', hour12: false })}
+                    <LocalTime iso={m.created_at as string} opts={{ day: 'numeric', month: 'short' }} /> at{' '}
+                    <LocalTime iso={m.created_at as string} opts={{ hour: '2-digit', minute: '2-digit', hour12: false }} />
                     {mine ? ' · ✓' : ''}
                   </p>
                 </div>

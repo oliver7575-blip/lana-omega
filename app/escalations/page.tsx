@@ -23,7 +23,6 @@ interface Escalation {
 
 function fmt(iso: string) {
   return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'America/Mexico_City',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

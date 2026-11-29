@@ -70,6 +70,13 @@ export function fmtDateTime(iso: string | null, tz: string) {
   return `${date} at ${time}`
 }
 
+/** Date and time in the viewer's own time zone (the browser's), for messages and activity — not the hotel's. Client components only. */
+export function fmtLocalDateTime(iso: string | null) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return `${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(d)} at ${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(d)}`
+}
+
 /** "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM" in the hotel's timezone. */
 export function localParts(iso: string, tz: string) {
   const p = Object.fromEntries(
