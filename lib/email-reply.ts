@@ -99,7 +99,21 @@ export async function replyGuard(
       return { allow: false, canSend: false, detail: `Lana already replied to this sender ${MAX_REPLIES_PER_SENDER_PER_DAY} times today — please handle this one yourself.` }
     }
   }
-  return { allow: true, canSend: canReplyToAddress(replyAddress(mail)) }
+  // An escalation about this guest is still open in the panel: the team is dealing with it, so Lana stays quiet
+  // (no answers, no holding replies) until someone marks it handled.
+  const address = replyAddress(mail)
+  if (address) {
+    const { count: open } = await db
+      .from('escalations')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId)
+      .is('handled_at', null)
+      .filter('email_reply->>to', 'eq', address)
+    if ((open ?? 0) > 0) {
+      return { allow: false, canSend: false, detail: "An escalation for this guest is still open in the panel, so Lana doesn't answer until it's marked handled — please look at this message yourself." }
+    }
+  }
+  return { allow: true, canSend: canReplyToAddress(address) }
 }
 
 function replyAddress(mail: ReplyMail): string {
