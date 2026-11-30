@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizePhone } from './phone'
+import { hotelToday } from './tz'
 
 const words = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 2)
@@ -109,4 +110,18 @@ export async function linkedPhoneForReservation(db: SupabaseClient, tenantId: st
     if (phone && normalizePhone(phone).length >= 8) return phone
   }
   return null
+}
+
+
+/**
+ * Whether a looked-up booking is one Lana may treat as the guest's own current one: not cancelled, not a no-show,
+ * not already checked out, and the stay hasn't ended. An old guest writing again must not get an old booking back.
+ */
+export function isLiveReservation(r: Record<string, unknown> | null | undefined): boolean {
+  if (!r) return false
+  const status = String(r.status ?? '').toLowerCase().replace(/[\s-]/g, '_')
+  if (['canceled', 'cancelled', 'no_show', 'noshow', 'checked_out', 'checkedout', 'declined', 'enquiry'].includes(status)) return false
+  const end = String(r.endDate ?? '').slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(end) && end < hotelToday()) return false
+  return true
 }

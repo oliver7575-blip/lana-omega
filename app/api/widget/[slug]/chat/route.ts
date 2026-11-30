@@ -1,4 +1,5 @@
 import { makePaymentTool } from '@/lib/payments/lana-tool'
+import { isLiveReservation } from '@/lib/reservation-link'
 import { redactCardData } from '@/lib/card-redaction'
 import { makeReviewTool } from '@/lib/reviews'
 import { NextResponse } from 'next/server'
@@ -328,7 +329,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
           const liveLookup = (await pms.lookupReservation(
             savedReservation.confirmation_number
           )) as { found?: boolean; [key: string]: unknown }
-          if (liveLookup?.found) {
+          if (liveLookup?.found && isLiveReservation(liveLookup)) {
             knownGuestContext = `KNOWN GUEST CONTEXT\n\nThis guest's identity and active reservation have already been confirmed. Their reservation details:\n${JSON.stringify(liveLookup)}\n\nDo not ask them for their name or confirmation number again unless they explicitly want to look up or update a different reservation. Use these details directly.\n\n`
           }
         }

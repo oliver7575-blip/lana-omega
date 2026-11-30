@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import { NextResponse, after } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
-import { linkToSender } from '@/lib/reservation-link'
+import { linkToSender, isLiveReservation } from '@/lib/reservation-link'
 import { sendWhatsAppMessage, sendWhatsAppInteractiveButton, sendWhatsAppImage, sendWhatsAppTyping } from '@/lib/whatsapp-send'
 import { downloadWhatsAppMedia, describeImage, transcribeAudio } from '@/lib/whatsapp-media'
 import { verifyMetaSignature } from '@/lib/verify-webhook'
@@ -782,7 +782,7 @@ async function replyToConversation(args: {
             found?: boolean
             [key: string]: unknown
           }
-          if (saved?.found) live = saved
+          if (saved?.found && isLiveReservation(saved)) live = saved
         }
         // No saved booking (or it can't be found any more): their WhatsApp
         // number is the same one the booking was made with in most cases, so
