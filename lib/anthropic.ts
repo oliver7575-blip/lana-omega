@@ -203,7 +203,7 @@ export async function generateReply(
           },
           lastName: {
             type: 'string',
-            description: "The surname the guest says is on the booking. When a guest gives a confirmation number, also ask for the last name on the booking (unless their phone number already matched) and pass it here: the reservation is saved as theirs only when the surname or their phone matches. If the result says linkedToGuest:false, ask for the surname and look up again with lastName.",
+            description: "The surname the guest says is on the booking, if they told you. Only ask for it when a result says linkedToGuest:false (never on WhatsApp, where the reservation is saved to the guest's number automatically).",
           },
         },
         required: [],
@@ -298,7 +298,7 @@ export async function generateReply(
     tools.push({
       name: 'register_reservation',
       description:
-        "Save a confirmed reservation to this guest's profile so they're automatically recognized next time they message, without needing to give their confirmation number again. Only call this after the guest has EXPLICITLY confirmed a specific reservation belongs to them (e.g. they said \"yes\" after you asked whether a reservation you found belongs to them). Never call this speculatively or before that explicit confirmation.",
+        "Save a reservation to this guest's profile so they're automatically recognized next time they message, without needing to give their confirmation number again. On WhatsApp, lookup_reservation and update_arrival_time already do this for any reservation number the guest gives (linkedToGuest:true) — only call this for a reservation number the guest gave that was not saved that way.",
       input_schema: {
         type: 'object',
         properties: {

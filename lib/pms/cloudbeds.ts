@@ -10,6 +10,7 @@ import {
   getRecentlyCreatedReservations,
   getRoomTypePhotos,
   lookupReservation,
+  setReservationContactPhone,
   updateArrivalTime,
 } from '../cloudbeds'
 import { availability as cloudbedsAvailability } from '../cloudbeds-ops'
@@ -24,6 +25,7 @@ export function cloudbedsAdapter(apiKey: string, propertyId: string): PmsAdapter
 
     lookupReservation: (confirmationNumber) => lookupReservation(apiKey, propertyId, confirmationNumber),
     findReservationByPhone: (phone) => findReservationByPhone(apiKey, propertyId, phone),
+    setContactPhone: (confirmationNumber, phone) => setReservationContactPhone(apiKey, propertyId, confirmationNumber, phone),
     updateArrivalTime: (confirmationNumber, arrivalTime) =>
       updateArrivalTime(apiKey, propertyId, confirmationNumber, arrivalTime),
 

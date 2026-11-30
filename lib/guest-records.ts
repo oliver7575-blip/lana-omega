@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { normalizePhone } from './phone'
+import { isPlaceholderPhone, normalizePhone } from './phone'
 
 /**
  * Finds a guest by phone regardless of formatting: Cloudbeds may give
@@ -29,7 +29,7 @@ export async function findOrCreateGuest(
   // Cloudbeds sends "N/A" (or similar) when a booking has no phone. Without a
   // real number there's nothing to match on, so don't create a guest — doing
   // so would merge every phoneless booking into one record.
-  if (normalizePhone(phone).length < 8) return null
+  if (normalizePhone(phone).length < 8 || isPlaceholderPhone(phone)) return null
   const existing = await findGuestByPhone(db, tenantId, phone)
   if (existing) {
     const updates: Record<string, string> = {}

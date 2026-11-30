@@ -67,6 +67,13 @@ export interface PmsAdapter {
   lookupReservation(confirmationNumber: string): Promise<ReservationLookupResult>
   /** The guest's single current or upcoming booking for this phone number; found:false if none or several. */
   findReservationByPhone(phone: string): Promise<ReservationLookupResult & { matches?: number }>
+  /**
+   * Saves the number a guest messages from as the booking's contact phone.
+   * Absent if the PMS can't do it — the number is then kept only in Lana
+   * (guest_reservations), which automatic messages fall back to.
+   */
+  setContactPhone?(confirmationNumber: string, phone: string): Promise<{ success: boolean; changed?: boolean; error?: string }>
+
   /** Saves the guest's estimated arrival time (HH:MM, 24-hour) on the booking. */
   updateArrivalTime(confirmationNumber: string, arrivalTime: string): Promise<UpdateArrivalResult>
 

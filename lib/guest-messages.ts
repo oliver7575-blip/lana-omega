@@ -1,5 +1,6 @@
 import { hotelToday } from './tz'
-import { normalizePhone } from './phone'
+import { isPlaceholderPhone, normalizePhone } from './phone'
+import { linkedPhoneForReservation } from './reservation-link'
 import { createServiceClient } from './supabase/service'
 import type { EncryptedPayload } from './crypto'
 import { getMapping, renderMappedTemplateText, reservationValues, sendMappedTemplate } from './message-templates'
@@ -94,6 +95,13 @@ export async function sendGuestMessage(
   purpose: GuestPurpose,
   r: GuestReservation
 ): Promise<{ whatsapp: ChannelResult; email: ChannelResult }> {
+  // No usable phone on the booking (Booking.com stopped sending them in Sept
+  // 2026): use the WhatsApp number the guest linked by quoting this reservation.
+  if (!r.guestPhone || isPlaceholderPhone(r.guestPhone)) {
+    const linked = await linkedPhoneForReservation(createServiceClient(), ctx.tenantId, r.reservationID)
+    r = { ...r, guestPhone: linked ?? undefined }
+  }
+
   const mapping = getMapping(ctx.messageTemplates, purpose)
   const language = mapping?.language ?? 'es_MX'
   const values = reservationValues(r, language, ctx.tenantName)

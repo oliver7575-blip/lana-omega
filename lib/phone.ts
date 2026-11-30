@@ -16,3 +16,16 @@ export function samePhone(a: string | null | undefined, b: string | null | undef
   const na = normalizePhone(a)
   return na.length > 0 && na === normalizePhone(b)
 }
+
+/**
+ * True for the stand-in numbers channels put on a booking when they don't
+ * share the real one (Booking.com stopped sending guest phones in Sept 2026):
+ * blanks, "N/A", one repeated digit (0000000000) or a counting run (123456789).
+ */
+export function isPlaceholderPhone(raw: string | null | undefined): boolean {
+  const digits = normalizePhone(raw)
+  if (digits.length < 8) return true
+  if (/^(\d)\1+$/.test(digits)) return true
+  if ('1234567890123'.includes(digits) || '9876543210'.includes(digits)) return true
+  return false
+}

@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import { NextResponse, after } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
-import { linkIfVerified } from '@/lib/reservation-link'
+import { linkToSender } from '@/lib/reservation-link'
 import { sendWhatsAppMessage, sendWhatsAppInteractiveButton, sendWhatsAppImage, sendWhatsAppTyping } from '@/lib/whatsapp-send'
 import { downloadWhatsAppMedia, describeImage, transcribeAudio } from '@/lib/whatsapp-media'
 import { verifyMetaSignature } from '@/lib/verify-webhook'
@@ -596,7 +596,7 @@ async function replyToConversation(args: {
   // The hotel's PMS (Cloudbeds, …) — null if none is connected.
   const pms = await pmsForTenant(supabase, tenantId)
 
-  const verifiedReservations = new Set<string>()
+  const linkedReservations = new Set<string>()
   const reservationTool = pms
     ? {
         lookupReservation: async (confirmationNumber?: string, lastName?: string) => {
@@ -613,19 +613,38 @@ async function replyToConversation(args: {
             }
             return byPhone
           }
+          void lastName // WhatsApp needs no surname: the number they write from becomes the booking's contact number.
           const found = (await pms.lookupReservation(confirmationNumber)) as { found?: boolean; reservationID?: string; [k: string]: unknown }
           if (!found?.found) return found
-          const by = await linkIfVerified(supabase, tenantId, guest.id as string, found, { phone: from, lastName })
-          if (by && found.reservationID) verifiedReservations.add(String(found.reservationID))
-          return by ? { ...found, linkedToGuest: true } : { ...found, linkedToGuest: false, note: 'Not saved as this guest\'s reservation yet: ask for the surname on the booking and look it up again with lastName.' }
+          const linked = await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)
+          if (linked && found.reservationID) linkedReservations.add(String(found.reservationID))
+          return {
+            ...found,
+            linkedToGuest: linked,
+            note: 'This WhatsApp number is now saved as the contact number for this reservation; the guest will be recognised automatically next time. Do not ask for their surname.',
+          }
         },
       }
     : undefined
 
   const arrivalUpdateTool = pms
     ? {
-        updateArrivalTime: async (input: { confirmationNumber: string; arrivalTime: string }) =>
-          pms.updateArrivalTime(input.confirmationNumber, input.arrivalTime),
+        updateArrivalTime: async (input: { confirmationNumber: string; arrivalTime: string }) => {
+          const result = await pms.updateArrivalTime(input.confirmationNumber, input.arrivalTime)
+          // A guest who gives a reservation number to update their arrival time
+          // also makes this WhatsApp number the booking's contact number.
+          if (result.success) {
+            try {
+              const found = await pms.lookupReservation(input.confirmationNumber)
+              if (found.found && found.reservationID && !linkedReservations.has(String(found.reservationID))) {
+                if (await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)) linkedReservations.add(String(found.reservationID))
+              }
+            } catch {
+              // The arrival time is saved; linking the number is best effort.
+            }
+          }
+          return result
+        },
       }
     : undefined
 
@@ -719,20 +738,15 @@ async function replyToConversation(args: {
 
   const registerReservationTool = {
     registerReservation: async (confirmationNumber: string) => {
-      // Only a booking whose surname or phone matched in this chat can be saved as the guest's.
-      if (!verifiedReservations.has(String(confirmationNumber).trim())) {
-        return { success: false, error: 'Not verified: look the reservation up with lookup_reservation passing the surname on the booking first.' }
-      }
-      const { error: upsertError } = await supabase
-        .from('guest_reservations')
-        .upsert(
-          { tenant_id: tenantId, guest_id: guest.id, confirmation_number: confirmationNumber },
-          { onConflict: 'tenant_id,guest_id' }
-        )
-      if (upsertError) {
-        return { success: false, error: upsertError.message }
-      }
-      return { success: true }
+      // Any reservation the guest quotes on WhatsApp is linked to the number they write from.
+      if (!pms) return { success: false, error: 'No reservation system connected' }
+      const wanted = String(confirmationNumber ?? '').trim()
+      if (linkedReservations.has(wanted)) return { success: true }
+      const found = await pms.lookupReservation(wanted)
+      if (!found.found) return { success: false, error: found.error ?? 'No reservation found for that confirmation number' }
+      const linked = await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)
+      if (linked && found.reservationID) linkedReservations.add(String(found.reservationID))
+      return { success: linked }
     },
   }
 
@@ -822,7 +836,7 @@ async function replyToConversation(args: {
     ])
     if (earlier?.length && !lanaSoFar) {
       const when = (earlier[0].last_message_at ?? earlier[0].created_at) as string
-      returningContext = `RETURNING GUEST: This guest has chatted with us before (last time on ${when.slice(0, 10)}). Open your reply with a warm, natural "welcome back" in their language (e.g. "Welcome back, Oliver! 😊" or "¡Qué gusto saludarte de nuevo!"), then answer what they asked.\n\n`
+      returningContext = `RETURNING GUEST: This guest has chatted with us before (last time on ${when.slice(0, 10)}). The earlier messages in this chat are from those previous conversations: pick up from where you left off — don't ask again for anything they already told you (reservation, arrival time, requests) — and open your reply with a warm, natural "welcome back" in their language (e.g. "Welcome back, Oliver! 😊" or "¡Qué gusto saludarte de nuevo!"), then answer what they asked.\n\n`
     }
   }
 
@@ -835,10 +849,22 @@ async function replyToConversation(args: {
 
   // ---- History (most recent HISTORY_LIMIT messages) --------------------------
 
+  // The guest's earlier WhatsApp conversations (even closed ones) count too, so
+  // a returning number continues from where it left off instead of starting over.
+  const { data: guestConversations } = await supabase
+    .from('conversations')
+    .select('id')
+    .eq('tenant_id', tenantId)
+    .eq('guest_id', guest.id)
+    .eq('channel', 'whatsapp')
+    .order('created_at', { ascending: false })
+    .limit(10)
+  const historyConversationIds = Array.from(new Set([conversationId as string, ...(guestConversations ?? []).map((c) => c.id as string)]))
+
   const { data: recent } = await supabase
     .from('messages')
     .select('sender_type, content')
-    .eq('conversation_id', conversationId)
+    .in('conversation_id', historyConversationIds)
     .in('sender_type', ['guest', 'lana', 'staff'])
     .order('created_at', { ascending: false })
     .limit(HISTORY_LIMIT)

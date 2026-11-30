@@ -48,3 +48,65 @@ export async function linkIfVerified(
   )
   return by
 }
+
+/**
+ * WhatsApp: the number a guest writes from becomes the contact number of any
+ * reservation they quote (Oliver's rule, 30 Nov 2026 — Booking.com no longer
+ * shares guest phones). The booking is saved as this guest's, so every later
+ * conversation from this number picks it up, and the number is written to the
+ * PMS booking when the PMS supports it (Cloudbeds). Lodgify bookings keep the
+ * number in guest_reservations only, which automatic messages fall back to.
+ */
+export async function linkToSender(
+  db: SupabaseClient,
+  tenantId: string,
+  guestId: string,
+  result: Found,
+  senderPhone: string,
+  pms: { setContactPhone?: (confirmationNumber: string, phone: string) => Promise<{ success: boolean; changed?: boolean; error?: string }> } | null
+): Promise<boolean> {
+  if (!result?.found || !result.reservationID) return false
+  const confirmation = String(result.reservationID)
+  await db.from('guest_reservations').upsert(
+    {
+      tenant_id: tenantId,
+      guest_id: guestId,
+      confirmation_number: confirmation,
+      status: result.status ?? null,
+      start_date: (result.startDate ?? '').slice(0, 10) || null,
+      end_date: (result.endDate ?? '').slice(0, 10) || null,
+      room_label: result.roomTypeName ?? null,
+      synced_at: new Date().toISOString(),
+    },
+    { onConflict: 'tenant_id,guest_id' }
+  )
+  if (pms?.setContactPhone && !phoneMatches(result.guestPhone, senderPhone)) {
+    try {
+      const saved = await pms.setContactPhone(confirmation, senderPhone)
+      if (!saved.success) console.warn('[reservation-link] could not save contact phone on booking', confirmation, saved.error)
+    } catch (e) {
+      console.warn('[reservation-link] contact phone save failed', confirmation, e instanceof Error ? e.message : e)
+    }
+  }
+  return true
+}
+
+/**
+ * The WhatsApp number linked to a reservation in Lana (newest link wins), for
+ * automatic messages when the booking itself has no phone.
+ */
+export async function linkedPhoneForReservation(db: SupabaseClient, tenantId: string, reservationID: string): Promise<string | null> {
+  const { data: links } = await db
+    .from('guest_reservations')
+    .select('guest_id, synced_at')
+    .eq('tenant_id', tenantId)
+    .eq('confirmation_number', String(reservationID))
+    .order('synced_at', { ascending: false, nullsFirst: false })
+    .limit(5)
+  for (const l of links ?? []) {
+    const { data: g } = await db.from('guests').select('phone').eq('id', l.guest_id).maybeSingle()
+    const phone = (g?.phone as string | null) ?? null
+    if (phone && normalizePhone(phone).length >= 8) return phone
+  }
+  return null
+}

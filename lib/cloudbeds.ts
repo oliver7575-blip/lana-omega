@@ -1,5 +1,5 @@
 import { hotelToday } from './tz'
-import { normalizePhone } from './phone'
+import { isPlaceholderPhone, normalizePhone } from './phone'
 
 interface CloudbedsRoom {
   roomName?: string
@@ -22,13 +22,16 @@ function extractGuestDetail(reservation: Record<string, unknown>): CloudbedsGues
 
 function extractPhone(guestDetail: CloudbedsGuestDetail | undefined): string | undefined {
   if (!guestDetail) return undefined
-  const phone = guestDetail.guestPhone?.trim() || guestDetail.guestCellPhone?.trim()
-  return phone || undefined
+  // Placeholder numbers (Booking.com bookings since Sept 2026) count as no phone.
+  const usable = (p?: string) => (p && !isPlaceholderPhone(p) ? p.trim() : undefined)
+  return usable(guestDetail.guestPhone) || usable(guestDetail.guestCellPhone)
 }
 
 export interface ReservationLookupResult {
   found: boolean
   reservationID?: string
+  /** Cloudbeds' id for the main guest on the booking (needed to save their phone). */
+  guestID?: string
   guestName?: string
   guestEmail?: string
   guestPhone?: string
@@ -93,6 +96,7 @@ function toLookupResult(match: Record<string, unknown>): ReservationLookupResult
   return {
     found: true,
     reservationID: match.reservationID as string,
+    guestID: match.guestID as string | undefined,
     guestName: match.guestName as string | undefined,
     guestEmail: guestDetail?.guestEmail,
     guestPhone: extractPhone(guestDetail),
@@ -198,6 +202,56 @@ export async function updateArrivalTime(
     }
 
     return { success: true }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown error' }
+  }
+}
+
+/**
+ * Saves the number a guest is messaging from as the contact phone on their
+ * booking (Cloudbeds putGuest: PUT /api/v1.3/putGuest, form fields
+ * propertyID, guestID, guestPhone, guestCellPhone).
+ *
+ * - Booking has no usable phone (e.g. Booking.com since Sept 2026): both
+ *   guestPhone and guestCellPhone are set.
+ * - Booking already has this number: nothing is sent.
+ * - Booking has a different real number: it is kept, and the WhatsApp number
+ *   goes into guestCellPhone so neither is lost.
+ */
+export async function setReservationContactPhone(
+  apiKey: string,
+  propertyId: string,
+  confirmationNumber: string,
+  phone: string
+): Promise<{ success: boolean; changed?: boolean; error?: string }> {
+  try {
+    const formatted = `+${normalizePhone(phone)}`
+    if (formatted.length < 9) return { success: false, error: 'Invalid phone number' }
+    const lookup = await lookupReservation(apiKey, propertyId, confirmationNumber)
+    if (!lookup.found) return { success: false, error: lookup.error ?? 'No reservation found for that confirmation number' }
+    if (!lookup.guestID) return { success: false, error: 'Reservation has no guestID' }
+
+    const onBooking = lookup.guestPhone
+    if (onBooking && normalizePhone(onBooking) === normalizePhone(phone)) return { success: true, changed: false }
+
+    const fields: Record<string, string> = { propertyID: propertyId, guestID: lookup.guestID }
+    if (!onBooking) {
+      fields.guestPhone = formatted
+      fields.guestCellPhone = formatted
+    } else {
+      fields.guestCellPhone = formatted
+    }
+
+    const response = await fetch(`${CB_V13}/putGuest`, {
+      method: 'PUT',
+      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!response.ok) return { success: false, error: `Cloudbeds API error: ${response.status} ${await response.text()}` }
+    const data = await response.json()
+    if (!data.success) return { success: false, error: data.message ?? 'Cloudbeds API returned success=false' }
+    return { success: true, changed: true }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : 'Unknown error' }
   }
@@ -481,6 +535,7 @@ export async function findReservationByPhone(
     return {
       found: true,
       reservationID: match.reservationID as string,
+      guestID: match.guestID as string | undefined,
       guestName: match.guestName as string | undefined,
       guestEmail: guestDetail?.guestEmail,
       guestPhone: extractPhone(guestDetail),
