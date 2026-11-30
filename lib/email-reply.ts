@@ -102,27 +102,32 @@ export async function replyGuard(
   // An escalation about this guest is still open in the panel: the team is dealing with it, so Lana stays quiet
   // (no answers, no holding replies) until someone marks it handled.
   const address = replyAddress(mail)
+  // Escalations about this sender: matched on the saved reply address, or — for complaint alerts made before
+  // they saved one — on the sender's address written in the alert's summary.
+  const aboutSender = address ? `email_reply->>to.eq."${address}",summary.ilike."*${address}*"` : ''
   if (address) {
     const { count: open } = await db
       .from('escalations')
       .select('id', { count: 'exact', head: true })
       .eq('tenant_id', tenantId)
       .is('handled_at', null)
-      .filter('email_reply->>to', 'eq', address)
+      .or(aboutSender)
     if ((open ?? 0) > 0) {
       return { allow: false, canSend: false, detail: "An escalation for this guest is still open in the panel, so Lana doesn't answer until it's marked handled — please look at this message yourself." }
     }
   }
   // The guest is answering an email thread that already led to an escalation (even one marked handled): the team is
   // almost certainly in touch with them, which is why messages are going back and forth. Lana stays out of it.
-  if (address && (mail.references || /^\s*(re|aw|sv|vs|rv|antw|r)\s*:/i.test(mail.subject || ''))) {
+  // Booking.com / Airbnb relay addresses are one ongoing conversation per booking (their subjects never say "Re:"),
+  // so any recent escalation for that address counts — the team is answering the guest on the platform.
+  if (address && (isPlatformRelay(address) || mail.references || /^\s*(re|aw|sv|vs|rv|antw|r)\s*:/i.test(mail.subject || ''))) {
     const since = new Date(Date.now() - 14 * 24 * 3600_000).toISOString()
     const { count: recent } = await db
       .from('escalations')
       .select('id', { count: 'exact', head: true })
       .eq('tenant_id', tenantId)
       .gte('created_at', since)
-      .filter('email_reply->>to', 'eq', address)
+      .or(aboutSender)
     if ((recent ?? 0) > 0) {
       return { allow: false, canSend: false, detail: "This guest is replying in a conversation that was already escalated to the team, who are most likely in touch with them — Lana stays out of it." }
     }
@@ -130,8 +135,13 @@ export async function replyGuard(
   return { allow: true, canSend: canReplyToAddress(address) }
 }
 
-function replyAddress(mail: ReplyMail): string {
+export function replyAddress(mail: ReplyMail): string {
   return (mail.replyTo || mail.fromEmail || '').trim().toLowerCase()
+}
+
+/** A per-booking guest address from Booking.com or Airbnb messaging (e.g. 123-abc@guest.booking.com). */
+export function isPlatformRelay(address: string): boolean {
+  return /@(guest\.booking\.com|[a-z0-9.-]*airbnb\.com)$/i.test((address || '').trim())
 }
 
 /** Whether there's actually somewhere to send a reply — no address, or a no-reply/mailer address, means there isn't. */

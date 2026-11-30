@@ -2,7 +2,7 @@ import type { createServiceClient } from './supabase/service'
 import { notifyStaff } from './escalation'
 import { parseEscalationContacts, findEscalationContact } from './escalation-contacts'
 import type { EncryptedPayload } from './crypto'
-import type { ReplyMail, ReplyTenant } from './email-reply'
+import { replyAddress, type ReplyMail, type ReplyTenant } from './email-reply'
 
 // Who gets complaint alerts: the first of these contacts that exists in Settings → Escalation contacts.
 const COMPLAINT_CONTACTS = ['complaints', 'oliver', 'reservations']
@@ -48,6 +48,8 @@ export async function alertStaffOfComplaint(
     delivered = r.success
     if (!r.success) error = String((r as { error?: string }).error ?? 'send failed')
   }
-  await db.from('escalations').insert({ tenant_id: tenantId, conversation_id: null, guest_id: null, category: key ?? 'reservations', urgency: 'high', summary, room: null, delivered })
+  // email_reply.to lets the reply guard see this complaint, so Lana stays out of the guest's emails while the team handles it.
+  const emailReply = { to: replyAddress(mail), messageId: mail.messageId, references: mail.references, subject: mail.subject, snippet: (mail.bodyText ?? '').slice(0, 500) }
+  await db.from('escalations').insert({ tenant_id: tenantId, conversation_id: null, guest_id: null, category: key ?? 'reservations', urgency: 'high', summary, room: null, delivered, email_reply: emailReply })
   return delivered ? `complaint — staff alerted on WhatsApp (${key})` : `complaint — couldn't alert staff on WhatsApp (${error}), please check`
 }
