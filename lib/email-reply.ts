@@ -113,6 +113,20 @@ export async function replyGuard(
       return { allow: false, canSend: false, detail: "An escalation for this guest is still open in the panel, so Lana doesn't answer until it's marked handled — please look at this message yourself." }
     }
   }
+  // The guest is answering an email thread that already led to an escalation (even one marked handled): the team is
+  // almost certainly in touch with them, which is why messages are going back and forth. Lana stays out of it.
+  if (address && (mail.references || /^\s*(re|aw|sv|vs|rv|antw|r)\s*:/i.test(mail.subject || ''))) {
+    const since = new Date(Date.now() - 14 * 24 * 3600_000).toISOString()
+    const { count: recent } = await db
+      .from('escalations')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', tenantId)
+      .gte('created_at', since)
+      .filter('email_reply->>to', 'eq', address)
+    if ((recent ?? 0) > 0) {
+      return { allow: false, canSend: false, detail: "This guest is replying in a conversation that was already escalated to the team, who are most likely in touch with them — Lana stays out of it." }
+    }
+  }
   return { allow: true, canSend: canReplyToAddress(address) }
 }
 
