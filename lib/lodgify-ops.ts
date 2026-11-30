@@ -662,7 +662,7 @@ export async function setContactPhoneLodgify(auth: LodgifyAuth, id: string, phon
   if (!name) return { success: false, error: 'Booking has no guest name to send with the update' }
   const put = await lodgifyFetch(auth, `/v1/reservation/booking/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    body: JSON.stringify({ id: Number(id), guest: { guest_name: name, phone: `+${wanted}` } }),
+    body: JSON.stringify({ id: Number(id), guest: { guest_name: { first_name: name.split(/\s+/)[0], last_name: name.split(/\s+/).slice(1).join(' ') || name.split(/\s+/)[0] }, phone: `+${wanted}` } }),
   })
   if (!put.ok) return { success: false, error: put.error }
   const after = await getBookingRaw(auth, id)
