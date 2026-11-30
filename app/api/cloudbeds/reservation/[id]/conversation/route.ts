@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { cloudbedsForCaller } from '@/lib/cloudbeds-caller'
+import { lodgifyForCaller } from '@/lib/lodgify-caller'
+import { lodgifyDetail } from '@/lib/lodgify-detail'
 import { getReservationDetail, getReservationGuestContact } from '@/lib/cloudbeds-ops'
 import { createClient } from '@/lib/supabase/server'
 import { findOrCreateGuest, ensureConversation } from '@/lib/guest-records'
@@ -11,7 +13,8 @@ export const maxDuration = 30
 export async function GET(_r: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const c = await cloudbedsForCaller()
-  if ('error' in c) return c.error
+  const l = 'error' in c ? await lodgifyForCaller() : null
+  if ('error' in c && !l) return c.error
 
   const supabase = await createClient()
   const {
@@ -22,7 +25,9 @@ export async function GET(_r: Request, { params }: { params: Promise<{ id: strin
   if (!staff) return NextResponse.json({ error: 'No tenant record found' }, { status: 404 })
 
   try {
-    const [reservation, contact] = await Promise.all([getReservationDetail(c.cb, id), getReservationGuestContact(c.cb, id)])
+    const [reservation, contact] = l
+      ? await lodgifyDetail(l, id).then((r) => [r, { phone: null as string | null, email: null as string | null }] as const)
+      : await Promise.all([getReservationDetail((c as { cb: Parameters<typeof getReservationDetail>[0] }).cb, id), getReservationGuestContact((c as { cb: Parameters<typeof getReservationDetail>[0] }).cb, id)])
     const phone = contact.phone ?? reservation.guestPhone
     if (!phone) {
       return NextResponse.json({ error: 'This guest has no phone number on file.' }, { status: 404 })

@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { cloudbedsForCaller } from '@/lib/cloudbeds-caller'
+import { lodgifyForCaller } from '@/lib/lodgify-caller'
+import { lodgifyDetail } from '@/lib/lodgify-detail'
 import { getReservationDetail, getReservationGuestContact } from '@/lib/cloudbeds-ops'
 import { createClient } from '@/lib/supabase/server'
 import { sendTenantEmail } from '@/lib/email'
@@ -15,7 +17,8 @@ function escapeHtml(s: string): string {
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const c = await cloudbedsForCaller()
-  if ('error' in c) return c.error
+  const l = 'error' in c ? await lodgifyForCaller() : null
+  if ('error' in c && !l) return c.error
 
   const supabase = await createClient()
   const {
@@ -35,7 +38,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     // The address comes from Cloudbeds, never from the browser.
-    const [reservation, contact] = await Promise.all([getReservationDetail(c.cb, id), getReservationGuestContact(c.cb, id)])
+    const [reservation, contact] = l
+      ? await lodgifyDetail(l, id).then((r) => [r, { phone: null as string | null, email: null as string | null }] as const)
+      : await Promise.all([getReservationDetail((c as { cb: Parameters<typeof getReservationDetail>[0] }).cb, id), getReservationGuestContact((c as { cb: Parameters<typeof getReservationDetail>[0] }).cb, id)])
     const to = contact.email ?? reservation.guestEmail
     if (!to) return NextResponse.json({ error: 'This guest has no email address on file.' }, { status: 404 })
 
