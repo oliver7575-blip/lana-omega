@@ -467,6 +467,29 @@ export default function CalendarPage() {
     return null
   }
 
+  /** The calendar day under the pointer in a room row (drops are handled per row, so reservation bars never need to be switched off during a drag). */
+  function dayAt(e: React.DragEvent<HTMLElement>): string | null {
+    if (!data) return null
+    const rect = e.currentTarget.getBoundingClientRect()
+    return data.days[Math.floor((e.clientX - rect.left) / dayW)] ?? null
+  }
+
+  // Safety net: if a drag is ever cancelled or lost (Safari can do this), never stay stuck in "dragging" mode.
+  useEffect(() => {
+    if (!dragging) return
+    const reset = () => { dragRef.current = null; setDragHover(null); setDragging(false) }
+    document.addEventListener('dragend', reset)
+    document.addEventListener('drop', reset)
+    document.addEventListener('pointerdown', reset)
+    document.addEventListener('keydown', reset)
+    return () => {
+      document.removeEventListener('dragend', reset)
+      document.removeEventListener('drop', reset)
+      document.removeEventListener('pointerdown', reset)
+      document.removeEventListener('keydown', reset)
+    }
+  }, [dragging])
+
   function dropOn(room: { id: string }, toTypeID: string, day: string) {
     const d = dragRef.current
     dragRef.current = null
@@ -955,7 +978,31 @@ export default function CalendarPage() {
                             style={{ width: LEFT_W, minWidth: LEFT_W, height: ROW_H, backgroundColor: ROOM_BG }}>
                             <span className={`truncate ${isUnassigned ? '' : 'text-[#dbe5f1]'}`}>{room.name}</span>
                           </div>
-                          <div className="relative flex" style={{ height: ROW_H }}>
+                          <div className="relative flex" style={{ height: ROW_H }}
+                            onDragOver={(e) => {
+                              const dr = dragRef.current
+                              const d = dayAt(e)
+                              if (!dr || !d) return
+                              if (isUnassigned) {
+                                if (dr.fromRoomID && dr.fromTypeID === t.id) { e.preventDefault(); if (!dragHover || dragHover.roomID !== room.id) setDragHover({ roomID: room.id, from: dr.start, to: dr.end, ok: true }) }
+                                return
+                              }
+                              e.preventDefault()
+                              const ns = addDays(d, -dr.offset)
+                              const ne = addDays(ns, diff(dr.start, dr.end))
+                              if (!dragHover || dragHover.roomID !== room.id || dragHover.from !== ns) setDragHover({ roomID: room.id, from: ns, to: ne, ok: moveProblem(dr, room.id, ns, ne) === null })
+                            }}
+                            onDrop={(e) => {
+                              const d = dayAt(e)
+                              e.preventDefault()
+                              if (isUnassigned) {
+                                const dr = dragRef.current
+                                dragRef.current = null; setDragHover(null); setDragging(false)
+                                if (dr && dr.fromRoomID && dr.fromTypeID === t.id && confirm(`Remove ${dr.guestName} from this room? The reservation stays, but without a room.`)) void doUnassign(dr.reservationID, dr.guestName, dr.fromRoomID)
+                                return
+                              }
+                              if (d) dropOn(room, t.id, d)
+                            }}>
                             {data.days.map((d) => {
                               const canPick = !isUnassigned && d >= data.today
                               const inRange = pick && pick.roomID === room.id && pick.hover !== null
@@ -971,23 +1018,6 @@ export default function CalendarPage() {
                                     setHoverDay(d)
                                     if (pick && pick.roomID === room.id) setPick((p) => (p ? { ...p, hover: d } : p))
                                   }}
-                                  onDragOver={isUnassigned ? (e) => {
-                                    const dr = dragRef.current
-                                    if (dr && dr.fromRoomID && dr.fromTypeID === t.id) { e.preventDefault(); if (!dragHover || dragHover.roomID !== room.id) setDragHover({ roomID: room.id, from: dr.start, to: dr.end, ok: true }) }
-                                  } : (e) => {
-                                    const dr = dragRef.current
-                                    if (!dr) return
-                                    e.preventDefault()
-                                    const ns = addDays(d, -dr.offset)
-                                    const ne = addDays(ns, diff(dr.start, dr.end))
-                                    if (!dragHover || dragHover.roomID !== room.id || dragHover.from !== ns) setDragHover({ roomID: room.id, from: ns, to: ne, ok: moveProblem(dr, room.id, ns, ne) === null })
-                                  }}
-                                  onDrop={isUnassigned ? (e) => {
-                                    e.preventDefault()
-                                    const dr = dragRef.current
-                                    dragRef.current = null; setDragHover(null); setDragging(false)
-                                    if (dr && dr.fromRoomID && dr.fromTypeID === t.id && confirm(`Remove ${dr.guestName} from this room? The reservation stays, but without a room.`)) void doUnassign(dr.reservationID, dr.guestName, dr.fromRoomID)
-                                  } : (e) => { e.preventDefault(); dropOn(room, t.id, d) }}
                                   className={`${canPick ? 'cursor-pointer hover:bg-[#3ccf8a]/20' : ''} ${bg}`}
                                   style={{ width: dayW, minWidth: dayW }} />
                               )
@@ -1001,7 +1031,7 @@ export default function CalendarPage() {
                               return (
                                 <Bar key={`b${i}`} start={b.start} end={addDays(b.end, 1)} viewStart={data.start} totalDays={totalDays} label={b.reason}
                                   bg={service ? HATCH_SERVICE : HATCH_BLOCK} border={service ? '#b88a2e' : '#5b6b80'} text={service ? '#ffd9a0' : '#cdd6e2'}
-                                  title={`${service ? 'Out of service' : 'Blocked'}: ${b.reason} (click to open)`} dayW={dayW} passive={dragging} onClick={() => setOpenBlock(b)} />
+                                  title={`${service ? 'Out of service' : 'Blocked'}: ${b.reason} (click to open)`} dayW={dayW} onClick={() => setOpenBlock(b)} />
                               )
                             })}
                             {stays.map((s) => (
@@ -1011,7 +1041,6 @@ export default function CalendarPage() {
                                 draggable={!['checked_out', 'canceled', 'cancelled', 'no_show'].includes(s.status)}
                                 onDragStart={(e) => startDrag(e, s, isUnassigned ? null : room.id, t.id)}
                                 onDragEnd={() => { dragRef.current = null; setDragHover(null); setDragging(false) }}
-                                passive={dragging}
                                 onContextMenu={(e) => {
                                   e.preventDefault()
                                   e.stopPropagation()
