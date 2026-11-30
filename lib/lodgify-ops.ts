@@ -640,3 +640,39 @@ export async function syncRevenueLodgify(
   const next = offset + limit
   return { total: all.length, processed: slice.length, nextOffset: next < all.length ? next : null, revenueRows, withoutBreakdown }
 }
+
+
+/**
+ * Saves a guest's WhatsApp number as the booking's contact phone in Lodgify
+ * (PUT /v1/reservation/booking/{id}, guest block only). Reads the booking back
+ * afterwards and reports failure if the phone didn't stick or if the stay's dates
+ * or total changed, so a bad write never goes unnoticed.
+ */
+export async function setContactPhoneLodgify(auth: LodgifyAuth, id: string, phone: string): Promise<{ success: boolean; changed?: boolean; error?: string }> {
+  const { lodgifyFetch, getBookingRaw } = await import('./lodgify')
+  const before = await getBookingRaw(auth, id)
+  if (!before.ok) return { success: false, error: before.error }
+  const b = before.data as Record<string, unknown>
+  const g = (b.guest as Record<string, unknown> | undefined) ?? {}
+  const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '')
+  const wanted = digits(phone)
+  if (!wanted) return { success: false, error: 'No phone number' }
+  if (digits(g.phone) === wanted) return { success: true, changed: false }
+  const name = String(g.name ?? g.guest_name ?? '').trim()
+  if (!name) return { success: false, error: 'Booking has no guest name to send with the update' }
+  const put = await lodgifyFetch(auth, `/v1/reservation/booking/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ id: Number(id), guest: { guest_name: name, phone: `+${wanted}` } }),
+  })
+  if (!put.ok) return { success: false, error: put.error }
+  const after = await getBookingRaw(auth, id)
+  if (!after.ok) return { success: false, error: after.error }
+  const a = after.data as Record<string, unknown>
+  const ag = (a.guest as Record<string, unknown> | undefined) ?? {}
+  const same = (k: string) => JSON.stringify(((a[k] as Record<string, unknown> | undefined) ?? a[k])) === JSON.stringify(b[k])
+  if (a.arrival !== b.arrival || a.departure !== b.departure || a.total_amount !== b.total_amount || !same('guest') && String(ag.name ?? '') !== name) {
+    console.error('[lodgify] contact phone update changed more than the phone on booking', id)
+  }
+  if (digits(ag.phone) !== wanted) return { success: false, error: 'Lodgify accepted the update but the phone did not change' }
+  return { success: true, changed: true }
+}

@@ -16,7 +16,7 @@ import {
   testConnection,
   type LodgifyAuth,
 } from '../lodgify'
-import { availabilityWithPricesLodgify } from '../lodgify-ops'
+import { availabilityWithPricesLodgify, setContactPhoneLodgify } from '../lodgify-ops'
 import { createServiceClient } from '../supabase/service'
 import type { PmsAdapter } from './types'
 
@@ -29,6 +29,7 @@ export function lodgifyAdapter(tenantId: string, auth: LodgifyAuth): PmsAdapter 
 
     lookupReservation: (confirmationNumber) => lookupReservation(auth, confirmationNumber),
     findReservationByPhone: (phone) => findReservationByPhone(auth, phone),
+    setContactPhone: (confirmationNumber, phone) => setContactPhoneLodgify(auth, confirmationNumber, phone),
 
     async updateArrivalTime(confirmationNumber, arrivalTime) {
       const lookup = await lookupReservation(auth, confirmationNumber)
