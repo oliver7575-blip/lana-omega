@@ -53,7 +53,7 @@ export function renderEmailTemplate(
   })
 }
 
-function htmlToText(html: string): string {
+export function htmlToText(html: string): string {
   return html
     .replace(/\s*\n\s*/g, ' ')
     .replace(/<br\s*\/?>/gi, '\n')

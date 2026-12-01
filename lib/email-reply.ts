@@ -264,6 +264,24 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+/**
+ * Shows an email Lana sent in the guest's conversation in the panel (so Messages holds every channel).
+ * The guest is found by their email address; Booking.com / Airbnb relay addresses can't be matched and are skipped.
+ */
+async function logEmailInConversation(db: Db, tenantId: string, to: string, subject: string, text: string) {
+  try {
+    if (!to || /@guest\.(booking|airbnb)\.com$/i.test(to)) return
+    const { data: guests } = await db.from('guests').select('id').eq('tenant_id', tenantId).ilike('email', to).limit(2)
+    if (guests?.length !== 1) return
+    const { data: conv } = await db.from('conversations').select('id').eq('tenant_id', tenantId).eq('guest_id', guests[0].id).order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle()
+    if (!conv?.id) return
+    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conv.id, sender_type: 'lana', content: `[Email sent to ${to}${subject ? `: ${subject}` : ''}]\n\n${text}` })
+    await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conv.id)
+  } catch (e) {
+    console.warn('[email-reply] could not show the email in the conversation', e instanceof Error ? e.message : e)
+  }
+}
+
 /** Sends the reply (or keeps it as a suggestion when the sender can't be emailed) and records the outcome on the email. */
 export async function deliverReply(
   db: Db,
@@ -297,6 +315,7 @@ export async function deliverReply(
     inReplyTo: mail.messageId,
     references: [mail.references, mail.messageId].filter(Boolean).join(' ') || undefined,
   })
+  if (res.success) await logEmailInConversation(db, tenantId, to, mail.subject, text)
   await setReply({
     reply_text: text,
     reply_status: res.success ? 'sent' : 'failed',
@@ -379,6 +398,7 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
     inReplyTo: ctx.messageId,
     references: [ctx.references, ctx.messageId].filter(Boolean).join(' ') || undefined,
   })
+  if (res.success) await logEmailInConversation(db, tenantId, ctx.to, ctx.subject, text)
   return res.success
 }
 

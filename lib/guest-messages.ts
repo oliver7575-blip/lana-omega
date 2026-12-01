@@ -5,7 +5,7 @@ import { createServiceClient } from './supabase/service'
 import type { EncryptedPayload } from './crypto'
 import { getMapping, renderMappedTemplateText, reservationValues, sendMappedTemplate } from './message-templates'
 import { ensureConversation, findOrCreateGuest, logLanaMessage } from './guest-records'
-import { renderEmailTemplate, sendTenantEmail } from './email'
+import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
 
 export type GuestPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay'
 
@@ -156,7 +156,7 @@ export async function sendGuestMessage(
     )
     if (!res.success) await releaseSend(ctx.tenantId, r.reservationID, emailType)
     if (res.success) {
-      await recordInConversation(ctx, r, `[Email sent to ${r.guestEmail}: ${renderEmailTemplate(tpl.subject, values, false)}]`)
+      await recordInConversation(ctx, r, `[Email sent to ${r.guestEmail}: ${renderEmailTemplate(tpl.subject, values, false)}]\n\n${htmlToText(renderEmailTemplate(tpl.body_html, values, true)).slice(0, 6000)}`)
     }
     email = { sent: res.success, error: res.error }
   }
