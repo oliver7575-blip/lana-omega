@@ -154,6 +154,15 @@ export function lodgifyPaymentBackend(auth: LodgifyAuth): PaymentBackend {
         const g = await lodgifyFetch(auth, `/v2/reservations/bookings/${encodeURIComponent(id)}/quote/paymentLink`)
         lastGet = g.ok ? JSON.stringify(g.data ?? null).slice(0, 300) : `HTTP ${g.status} ${g.error.slice(0, 200)}`
         made = g.ok ? readLink(g.data) : null
+        // Lodgify's lookup returns just { url } for the link made by the request above: it carries no amount of its own,
+        // so it is taken as the link for the exact amount that was asked for.
+        if (!made && g.ok) {
+          const d = (g.data ?? {}) as Json
+          const inner = ((d.data as Json | undefined) ?? d) as Json
+          const url = str(inner.url ?? inner.payment_url ?? inner.link)
+          const amt = Number(inner.amount ?? NaN)
+          if (/^https:\/\//.test(url) && !(Number.isFinite(amt) && Math.abs(amt - p.amount) >= 0.005)) made = { url, amount: p.amount, currency: p.facts.currency }
+        }
       }
       if ((r.data as Json | null)?.succeeded === false) return { ok: false, status: 422, message: 'Lodgify could not create a link for this amount (a scheduled payment may be pending).' }
       if (!made || Math.abs(made.amount - p.amount) >= 0.005) {
