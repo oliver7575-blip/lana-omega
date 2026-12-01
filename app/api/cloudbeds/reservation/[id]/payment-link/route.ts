@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { paymentsCaller } from '@/lib/payments/caller'
 import { cloudbedsForCaller } from '@/lib/cloudbeds-caller'
+import { lodgifyForCaller } from '@/lib/lodgify-caller'
+import { lodgifyDetail } from '@/lib/lodgify-detail'
 import { createPaymentLink } from '@/lib/payments/service'
 import { getReservationDetail, getReservationGuestContact } from '@/lib/cloudbeds-ops'
 import { findOrCreateGuest, ensureConversation } from '@/lib/guest-records'
@@ -26,16 +28,19 @@ export async function POST(_r: Request, { params }: { params: Promise<{ id: stri
   if ('error' in c) return c.error
   if (!c.canManage) return NextResponse.json({ error: 'Only owners or admins can create payment links' }, { status: 403 })
   const tenantId = c.ctx.tenantId
-  if (c.be.kind !== 'cloudbeds') return NextResponse.json({ error: 'This button is for Cloudbeds reservations — use the Payments page.' }, { status: 400 })
-  const cbc = await cloudbedsForCaller()
-  if ('error' in cbc) return cbc.error
-  const cb = cbc.cb
+  const isLodgify = c.be.kind === 'lodgify'
+  const cbc = isLodgify ? null : await cloudbedsForCaller()
+  if (cbc && 'error' in cbc) return cbc.error
+  const lgc = isLodgify ? await lodgifyForCaller() : null
+  if (isLodgify && !lgc) return NextResponse.json({ error: 'Lodgify is not connected — connect it under Integrations.' }, { status: 400 })
+  const { data: tenantRow } = await c.supabase.from('tenants').select('name').eq('id', tenantId).single()
+  const hotel = String((tenantRow as { name?: string } | null)?.name ?? 'the hotel').trim() || 'the hotel'
 
   const created = await createPaymentLink(c.supabase, c.be, c.ctx, { reservationId: id, kind: 'balance', createdBy: 'staff', staffUserId: c.staffId })
   if (!created.ok) return NextResponse.json({ error: created.message, code: created.code }, { status: 422 })
   const req = created.request
   const url = req.link_url
-  if (!url) return NextResponse.json({ error: 'Cloudbeds created the link but did not return its address.' }, { status: 502 })
+  if (!url) return NextResponse.json({ error: 'The link was created but its address was not returned.' }, { status: 502 })
   const amount = Number(req.amount)
   const amountText = `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`
   const hours = c.ctx.settings.linkExpiryDays * 24
@@ -43,7 +48,9 @@ export async function POST(_r: Request, { params }: { params: Promise<{ id: stri
   const out = { url, amount, reused: created.reused, email: { status: 'skipped', detail: '' } as SendState, whatsapp: { status: 'skipped', detail: '' } as SendState }
 
   try {
-    const [reservation, contact] = await Promise.all([getReservationDetail(cb, id), getReservationGuestContact(cb, id)])
+    const [reservation, contact] = lgc
+      ? await lodgifyDetail(lgc, id).then((r) => [r, { phone: null as string | null, email: null as string | null, country: null as string | null }] as const)
+      : await Promise.all([getReservationDetail(cbc!.cb, id), getReservationGuestContact(cbc!.cb, id)])
     const email = contact.email ?? reservation.guestEmail
     const phone = contact.phone ?? reservation.guestPhone
     const country = (contact.country ?? reservation.guestCountry ?? '').toUpperCase()
@@ -77,7 +84,7 @@ export async function POST(_r: Request, { params }: { params: Promise<{ id: stri
             `Haz clic aquí para pagar de forma segura con tarjeta:`,
             url,
             `El link es válido por ${hours} horas. Ingresa los datos de tu tarjeta únicamente en la página de pago; nunca te los pediremos por mensaje. Si tienes cualquier duda, responde a este correo.`,
-            `Gracias, Soirée`,
+            `Gracias, ${hotel}`,
           ]
         : [
             `Hi${first ? ` ${first}` : ''},`,
@@ -85,15 +92,15 @@ export async function POST(_r: Request, { params }: { params: Promise<{ id: stri
             `Click here to pay securely by card:`,
             url,
             `The link is valid for ${hours} hours. Please enter your card details only on the payment page; we will never ask for them in a message. If you have any questions, just reply to this email.`,
-            `Thank you, Soirée`,
+            `Thank you, ${hotel}`,
           ]
       const text = lines.join('\n\n') + (signature ? `\n\n${signature}` : '')
       const html =
         lines.map((l) => (l === url ? `<p><a href="${esc(url)}">${esc(url)}</a></p>` : `<p>${esc(l)}</p>`)).join('') +
         (signature ? `<p style="margin-top:20px">${esc(signature).replace(/\n/g, '<br>')}</p>` : '')
-      const res = await sendTenantEmail(tenantId, email, 'Soiree Payment Link', html, { text })
+      const res = await sendTenantEmail(tenantId, email, `${hotel} Payment Link`, html, { text })
       out.email = res.success ? { status: 'sent', detail: `Sent to ${email}` } : { status: 'failed', detail: res.error ?? 'The email could not be sent' }
-      if (res.success) await record(`[Email sent to ${email}: Soiree Payment Link]\n\n${lines.join('\n\n')}`)
+      if (res.success) await record(`[Email sent to ${email}: ${hotel} Payment Link]\n\n${lines.join('\n\n')}`)
     }
 
     // ---- WhatsApp ----------------------------------------------------------------
@@ -107,8 +114,8 @@ export async function POST(_r: Request, { params }: { params: Promise<{ id: stri
         // Lana's payment wording, plus who we are and which reservation: the guest didn't ask for this link in a chat.
         const short = `${amount.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })} MXN`
         const body = es
-          ? `Hola${first ? ` ${first}` : ''}, te escribimos de Soirée, en Zipolite 🌴 Aquí está tu link de pago seguro por **${short}** para tu reservación #${id}. Es válido por ${hours} horas, y ingresarás los datos de tu tarjeta solo en esa página segura.`
-          : `Hi${first ? ` ${first}` : ''}, this is Soirée in Zipolite 🌴 Here's your secure payment link for **${short}** for your reservation #${id}. It's valid for ${hours} hours, and you'll enter your card details only on that secure page.`
+          ? `Hola${first ? ` ${first}` : ''}, te escribimos de ${hotel}, en Zipolite 🌴 Aquí está tu link de pago seguro por **${short}** para tu reservación #${id}. Es válido por ${hours} horas, y ingresarás los datos de tu tarjeta solo en esa página segura.`
+          : `Hi${first ? ` ${first}` : ''}, this is ${hotel} in Zipolite 🌴 Here's your secure payment link for **${short}** for your reservation #${id}. It's valid for ${hours} hours, and you'll enter your card details only on that secure page.`
         const res = await sendWhatsAppInteractiveButton(wa.phoneNumberId, wa.credentials, phone, body, url, es ? 'Pagar ahora' : 'Pay now')
         out.whatsapp = res.success ? { status: 'sent', detail: `Sent to ${phone}` } : { status: 'failed', detail: res.error ?? 'WhatsApp did not deliver it' }
         if (res.success) await record(`${body}\n[Payment button]`)
@@ -117,7 +124,7 @@ export async function POST(_r: Request, { params }: { params: Promise<{ id: stri
       // Outside the 24-hour window: the approved hello template, with the link in its reason sentence.
       const reason = es ? `Aquí está tu link de pago por ${amountText}: ${url}` : `Here is your payment link for ${amountText}: ${url}`
       const res = await sendHelloTemplate(c.supabase, { tenantId, conversationId, phone, firstName: first || (es ? 'hola' : 'there'), reason, lang })
-      out.whatsapp = res.success ? { status: 'sent', detail: `Sent to ${phone} as the Soirée hello message` } : { status: 'failed', detail: res.error ?? 'Could not send' }
+      out.whatsapp = res.success ? { status: 'sent', detail: `Sent to ${phone} as the hello message` } : { status: 'failed', detail: res.error ?? 'Could not send' }
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Could not look up the guest'
