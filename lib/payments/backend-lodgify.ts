@@ -146,10 +146,18 @@ export function lodgifyPaymentBackend(auth: LodgifyAuth): PaymentBackend {
       })
       if (!r.ok) return { ok: false, status: r.status, message: r.error }
       // The response is either the link or { succeeded }: read it, else fetch it, and accept it only for the exact amount.
-      const made = readLink(r.data) ?? (await nextLink(id))
+      let made = readLink(r.data)
+      let lastGet = ''
+      // Lodgify answers {succeeded:true} and the link shows up on the GET a moment later: look a few times, keeping what it says.
+      for (let i = 0; !made && i < 4; i++) {
+        if (i) await new Promise((res) => setTimeout(res, 1200))
+        const g = await lodgifyFetch(auth, `/v2/reservations/bookings/${encodeURIComponent(id)}/quote/paymentLink`)
+        lastGet = g.ok ? JSON.stringify(g.data ?? null).slice(0, 300) : `HTTP ${g.status} ${g.error.slice(0, 200)}`
+        made = g.ok ? readLink(g.data) : null
+      }
       if ((r.data as Json | null)?.succeeded === false) return { ok: false, status: 422, message: 'Lodgify could not create a link for this amount (a scheduled payment may be pending).' }
       if (!made || Math.abs(made.amount - p.amount) >= 0.005) {
-        return { ok: false, status: 422, message: `Lodgify did not return a payment link for the exact balance. [asked ${p.amount} ${p.facts.currency}; Lodgify replied: ${JSON.stringify(r.data ?? null).slice(0, 300)}; scheduled link: ${next ? `${next.amount} ${next.currency}` : 'none'}]` }
+        return { ok: false, status: 422, message: `Lodgify did not return a payment link for the exact balance. [asked ${p.amount} ${p.facts.currency}; Lodgify replied: ${JSON.stringify(r.data ?? null).slice(0, 300)}; then the link lookup said: ${lastGet || 'n/a'}]` }
       }
       return { ok: true, id: `lodgify:${id}:${p.amount.toFixed(2)}`, url: made.url, expiresAt: null }
     },
