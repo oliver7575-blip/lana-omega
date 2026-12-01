@@ -662,7 +662,7 @@ export default function CalendarPage() {
     try {
       await cbApi(`/api/cloudbeds/reservation/${m.reservationID}`, 'POST', { action, roomID: m.roomID ?? undefined })
       const done: Record<string, string> = {
-        check_in: 'checked in', check_out: 'checked out', confirm: 'marked confirmed', unassign: 'room unassigned', cancel: 'cancelled in Cloudbeds',
+        check_in: 'checked in', check_out: 'checked out', check_in_room: 'room checked in', check_out_room: 'room checked out', confirm: 'marked confirmed', unassign: 'room unassigned', cancel: 'cancelled in Cloudbeds',
       }
       setToast({
         ok: true,
@@ -693,6 +693,9 @@ export default function CalendarPage() {
       reset(day)
     }
   }
+
+  // A reservation with more than one room: rooms can be checked in / out one at a time.
+  const multiRoom = menu ? (data?.bookings ?? []).filter((b) => b.reservationID === menu.reservationID).length > 1 : false
 
   const orderedTypes = useMemo(() => {
     const types = data?.roomTypes ?? []
@@ -1073,8 +1076,10 @@ export default function CalendarPage() {
           </p>
           {[
             { a: 'open', label: 'Open reservation', show: true },
-            { a: 'check_in', label: 'Check in', show: ['confirmed', 'not_confirmed'].includes(menu.status) },
-            { a: 'check_out', label: 'Check out', show: menu.status === 'checked_in' },
+            { a: 'check_in', label: multiRoom ? 'Check in (all rooms)' : 'Check in', show: ['confirmed', 'not_confirmed'].includes(menu.status) },
+            { a: 'check_in_room', label: 'Check in this room', show: multiRoom && Boolean(menu.roomID) && ['confirmed', 'not_confirmed'].includes(menu.status) },
+            { a: 'check_out_room', label: 'Check out this room', show: multiRoom && Boolean(menu.roomID) && menu.status === 'checked_in' },
+            { a: 'check_out', label: multiRoom ? 'Check out (all rooms)' : 'Check out', show: menu.status === 'checked_in' },
             { a: 'confirm', label: 'Mark confirmed', show: menu.status === 'not_confirmed' },
             { a: 'unassign', label: 'Unassign room', show: Boolean(menu.roomID) && menu.status !== 'checked_out' },
             { a: 'cancel', label: 'Cancel reservation…', show: !['checked_in', 'checked_out'].includes(menu.status), danger: true },

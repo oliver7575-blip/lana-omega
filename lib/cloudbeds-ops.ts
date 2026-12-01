@@ -315,6 +315,38 @@ export async function checkOutRoom(cb: CB, reservationID: string, roomID: string
   })
 }
 
+/**
+ * Checks a guest into one room of a (multi-room) reservation — e.g. after checking them out of another room.
+ * Refused if someone else is still checked in to that room.
+ */
+export async function checkInRoom(cb: CB, reservationID: string, roomID: string) {
+  const r = await getReservationDetail(cb, reservationID)
+  const room = r.rooms.find((x) => x.roomID === roomID)
+  if (!room) throw new Error('That room is not on this reservation')
+  const occupants = await listReservations(cb, { roomID, status: 'checked_in', includeAllRooms: true })
+  for (const o of occupants.filter((x) => String(x.reservationID) !== reservationID)) {
+    const listed = ((o.rooms as Json[]) ?? []).find((x) => String(x.roomID ?? '') === roomID)
+    if (listed && stayStatus(listed.roomStatus, '') === 'checked_out') continue
+    throw new Error(`Room ${room.roomName ?? roomID} still has ${o.guestName ?? 'another guest'} checked in (#${o.reservationID}). Check them out first.`)
+  }
+  await cbPost(cb, 'postRoomCheckIn', {
+    reservationID,
+    ...(room.subReservationID ? { subReservationID: room.subReservationID } : { roomID }),
+  })
+}
+
+/** What Cloudbeds reports per room (list + detail), to see why a room shows the wrong status. */
+export async function roomStatusDiagnostic(cb: CB, reservationID: string) {
+  const pick = (o: Json) => Object.fromEntries(Object.entries(o).filter(([k]) => /status|check|room(ID|Name)|sub/i.test(k)))
+  const listed = await listReservations(cb, { reservationID, includeAllRooms: true }, 1)
+  const l = listed.find((x) => String(x.reservationID) === reservationID)
+  const d = (await cbGet(cb, 'getReservation', { propertyID: cb.propertyId, reservationID })).data as Json
+  return {
+    list: { status: l?.status, rooms: ((l?.rooms as Json[]) ?? []).map(pick) },
+    detail: { status: d?.status, assigned: ((d?.assigned as Json[]) ?? []).map(pick), unassigned: ((d?.unassigned as Json[]) ?? []).map(pick) },
+  }
+}
+
 /** Takes the reservation out of one room (or all its rooms), back to "unassigned". */
 export async function unassignRoom(cb: CB, reservationID: string, roomID?: string) {
   const r = await getReservationDetail(cb, reservationID)
