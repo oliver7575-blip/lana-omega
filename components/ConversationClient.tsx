@@ -305,6 +305,38 @@ export function GuestEditor({
   )
 }
 
+export function ArrivalTimeEditor({ conversationId }: { conversationId: string }) {
+  const [time, setTime] = useState('')
+  const [saved, setSaved] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  useEffect(() => {
+    fetch(`/api/conversations/${conversationId}/arrival-time`).then((r) => r.json()).then((j) => { setTime(j.time ?? ''); setSaved(j.time ?? '') }).catch(() => {})
+  }, [conversationId])
+  const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+  async function save() {
+    setBusy(true); setMsg(null)
+    const res = await fetch(`/api/conversations/${conversationId}/arrival-time`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ time }) })
+    const j = await res.json().catch(() => ({}))
+    setBusy(false)
+    if (!res.ok) return setMsg(j.error ?? 'Could not save')
+    setSaved(time); setMsg('Saved')
+  }
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-navy/50">Arrival time</p>
+      <div className="flex items-center gap-2">
+        <input value={time} onChange={(e) => { setTime(e.target.value); setMsg(null) }} placeholder="HH:MM" maxLength={5} inputMode="numeric"
+          style={{ background: '#fff', color: '#111', colorScheme: 'light' }} className="w-24 rounded-lg border border-line px-3 py-1.5 text-sm outline-none focus:border-clay" />
+        {valid && time !== saved && (
+          <button onClick={save} disabled={busy} className="rounded-full bg-ink px-4 py-1.5 text-sm text-white hover:bg-clay disabled:opacity-50">{busy ? '…' : 'Save'}</button>
+        )}
+        {msg && <span className="text-xs text-navy/60">{msg}</span>}
+      </div>
+    </div>
+  )
+}
+
 export function ReservationLinker({ conversationId, linked }: { conversationId: string; linked: boolean }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)

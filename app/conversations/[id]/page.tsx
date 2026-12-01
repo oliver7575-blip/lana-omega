@@ -4,6 +4,7 @@ import { displayPhone } from '@/lib/inbox'
 import { pmsForTenant } from '@/lib/pms'
 import type { ReservationLookupResult } from '@/lib/cloudbeds'
 import {
+  ArrivalTimeEditor,
   AssignmentSelect,
   Composer,
   GuestEditor,
@@ -202,6 +203,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
               <p className="text-sm text-navy/60">None found.</p>
             )}
             {conversation.guest_id && <ReservationLinker conversationId={id} linked={Boolean(saved?.confirmation_number)} />}
+            {reservation?.found && <ArrivalTimeEditor conversationId={id} />}
           </div>
 
           <div>
