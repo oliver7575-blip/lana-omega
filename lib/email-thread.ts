@@ -24,6 +24,44 @@ export function bookingNumberFromEmail(m: { fromEmail?: string | null; replyTo?:
   return airbnb ? airbnb[1] : null
 }
 
+
+/**
+ * Only what the guest actually wrote: Booking.com's relay wrapper (reply instructions, booking details, links,
+ * legal footer) and the quoted earlier messages / signatures of ordinary emails are cut away, so the thread
+ * stays short and readable.
+ */
+export function guestMessageOnly(raw: string, maxChars = 1500): string {
+  const text = raw.replace(/\r/g, '')
+  let msg = ''
+  // Booking.com relay: the message sits between "<name> said:" / "<name>:" and the Reply / Responder button.
+  const relay = text.match(/(?:You have a new message from a guest|Tienes un mensaje nuevo de un cliente)[^\n]*\n\s*\n[^\n]*(?:said|dijo)?:\s*\n\s*\n([\s\S]*?)\n\s*\n\s*(?:Reply|Responder)\s*\n/i)
+  if (relay) msg = relay[1]
+  if (!msg) {
+    msg = text
+    // Ordinary emails: stop at the quoted history or a signature.
+    const cuts = [
+      /^\s*On .{5,200}wrote:\s*$/im,
+      /^\s*El .{5,200}escribi[óo]:\s*$/im,
+      /^\s*-{2,}\s*(?:Original Message|Mensaje original|Forwarded message)[^\n]*$/im,
+      /^\s*_{5,}\s*$/m,
+      /^\s*(?:From|De|Von):\s.+\n\s*(?:Sent|Enviado|Date|Fecha):/im,
+      /^\s*>/m,
+      /^\s*Sent from my (?:iPhone|iPad|Android|Galaxy)[^\n]*$/im,
+      /^\s*Enviado desde mi [^\n]*$/im,
+      /^\s*Get Outlook for [^\n]*$/im,
+    ]
+    let end = msg.length
+    for (const re of cuts) {
+      const m = re.exec(msg)
+      if (m && m.index < end) end = m.index
+    }
+    msg = msg.slice(0, end)
+  }
+  msg = msg.split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  if (!msg) return raw.replace(/\s+/g, ' ').trim().slice(0, 300)
+  return msg.length > maxChars ? `${msg.slice(0, maxChars).trimEnd()}…` : msg
+}
+
 /** Which source an email came from, for the label in the thread. */
 export function emailSource(from: string | null | undefined): string {
   const a = (from ?? '').toLowerCase()
@@ -107,7 +145,7 @@ export async function logEmailMessage(
     if (!conversationId) return
     const head = sender === 'guest' ? `[Email from ${e.address}${e.source && e.source !== 'Email' ? ` via ${e.source}` : ''}${e.subject ? `: ${e.subject}` : ''}]` : `[Email sent to ${e.address}${e.subject ? `: ${e.subject}` : ''}]`
     const at = e.at ?? new Date().toISOString()
-    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: sender, content: `${head}\n\n${e.text.slice(0, 6000)}`, created_at: at })
+    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: sender, content: `${head}\n\n${sender === 'guest' ? guestMessageOnly(e.text) : e.text.slice(0, 6000)}`, created_at: at })
     await db.from('conversations').update({ last_message_at: at }).eq('id', conversationId)
     // A guest email also brings the guest's other (WhatsApp) thread to the top of the inbox as unread.
     if (sender === 'guest') await db.from('conversations').update({ last_message_at: at }).eq('tenant_id', tenantId).eq('guest_id', guestId).neq('id', conversationId).neq('status', 'closed')
