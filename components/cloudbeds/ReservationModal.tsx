@@ -877,10 +877,10 @@ export default function ReservationModal({ id, today, onClose, onChanged, onChec
                   {contactEdit && (
                     <div className="mb-2 space-y-2">
                       <label className="block text-[11px] font-semibold text-[#667085]">Phone (with country code)
-                        <input value={contactEdit.phone} onChange={(e) => setContactEdit({ ...contactEdit, phone: e.target.value })} placeholder="+52 958 ..." className="mt-0.5 w-full rounded-lg border border-[#d0d5dd] px-2.5 py-1.5 text-[13px] font-normal text-[#14213d]" />
+                        <input value={contactEdit.phone} onChange={(e) => setContactEdit({ ...contactEdit, phone: e.target.value })} placeholder="+52 958 ..." className="mt-0.5 h-[36px] w-full rounded-lg border border-gray-300 bg-white px-2.5 text-[13px] font-normal text-gray-900 placeholder:text-gray-400" style={{ backgroundColor: '#fff', color: '#14213d', colorScheme: 'light' }} />
                       </label>
                       <label className="block text-[11px] font-semibold text-[#667085]">Email
-                        <input value={contactEdit.email} onChange={(e) => setContactEdit({ ...contactEdit, email: e.target.value })} placeholder="guest@example.com" className="mt-0.5 w-full rounded-lg border border-[#d0d5dd] px-2.5 py-1.5 text-[13px] font-normal text-[#14213d]" />
+                        <input value={contactEdit.email} onChange={(e) => setContactEdit({ ...contactEdit, email: e.target.value })} placeholder="guest@example.com" className="mt-0.5 h-[36px] w-full rounded-lg border border-gray-300 bg-white px-2.5 text-[13px] font-normal text-gray-900 placeholder:text-gray-400" style={{ backgroundColor: '#fff', color: '#14213d', colorScheme: 'light' }} />
                       </label>
                       {contactEdit.err && <p className="text-[12px] text-[#b42318]">{contactEdit.err}</p>}
                       <div className="flex gap-2">
