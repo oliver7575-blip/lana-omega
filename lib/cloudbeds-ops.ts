@@ -1211,3 +1211,50 @@ export async function setRoomRate(cb: CB, r: { rateID: string; startDate: string
   }
   throw new Error([...new Set(errors)].join(' | '))
 }
+
+/** Diagnostic: upcoming reservations lacking a guest phone in the list data, and whether the guest profile has one. */
+export async function missingPhoneCheck(cb: CB, from: string) {
+  const list = await listReservations(cb, { includeAllRooms: true, includeGuestsDetails: true, checkInFrom: from, status: 'confirmed' }, 6)
+  const rows = list.map((r) => {
+    const gid = r.guestID as string | undefined
+    const g = (gid ? (r.guestList as Record<string, Json> | undefined)?.[gid] : undefined) ?? {}
+    return {
+      reservationID: String(r.reservationID ?? ''),
+      guestID: gid ?? null,
+      guestName: String(r.guestName ?? ''),
+      source: String(r.sourceName ?? r.source ?? ''),
+      checkin: String(r.startDate ?? ''),
+      listPhone: String(g.guestPhone || g.guestCellPhone || '').trim() || null,
+    }
+  })
+  const missing = rows.filter((r) => !r.listPhone)
+  const profiles = await mapLimit(missing, 6, async (r) => {
+    if (!r.guestID) return { ...r, profilePhone: null as string | null }
+    try {
+      const p = await getGuestProfile(cb, r.guestID)
+      const pick = ['guestCellPhone', 'guestPhone', 'cellPhone', 'phone', 'guestHomePhone', 'homePhone'].map((k) => (typeof p[k] === 'string' ? (p[k] as string).trim() : '')).find(Boolean)
+      return { ...r, profilePhone: pick || null }
+    } catch {
+      return { ...r, profilePhone: null as string | null }
+    }
+  })
+  const bySource: Record<string, { total: number; missing: number; recoveredFromProfile: number }> = {}
+  for (const r of rows) {
+    const s = (bySource[r.source || '?'] ??= { total: 0, missing: 0, recoveredFromProfile: 0 })
+    s.total++
+  }
+  for (const p of profiles) {
+    const s = bySource[p.source || '?']
+    s.missing++
+    if (p.profilePhone) s.recoveredFromProfile++
+  }
+  return {
+    from,
+    upcomingConfirmed: rows.length,
+    missingPhoneInList: missing.length,
+    recoveredFromGuestProfile: profiles.filter((p) => p.profilePhone).length,
+    bySource,
+    stillMissing: profiles.filter((p) => !p.profilePhone).map(({ reservationID, guestName, source, checkin }) => ({ reservationID, guestName, source, checkin })),
+    recovered: profiles.filter((p) => p.profilePhone).map(({ reservationID, guestName, source, checkin }) => ({ reservationID, guestName, source, checkin })),
+  }
+}
