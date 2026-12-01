@@ -1258,3 +1258,57 @@ export async function missingPhoneCheck(cb: CB, from: string) {
     recovered: profiles.filter((p) => p.profilePhone).map(({ reservationID, guestName, source, checkin }) => ({ reservationID, guestName, source, checkin })),
   }
 }
+
+export interface UpcomingPhoneRow {
+  reservationID: string
+  guestID: string | null
+  guestName: string
+  email: string | null
+  source: string
+  startDate: string
+  endDate: string
+  status: string
+  room: string | null
+  /** A usable (non-placeholder) phone from the reservation list, if any. */
+  listPhone: string | null
+  /** A usable phone from the guest profile, looked up only when the list has none. */
+  profilePhone: string | null
+}
+
+/** Upcoming confirmed bookings with the best usable phone Cloudbeds holds for each (list first, guest profile second). */
+export async function upcomingGuestPhones(cb: CB, from: string): Promise<UpcomingPhoneRow[]> {
+  const { isPlaceholderPhone } = await import('./phone')
+  const usable = (v: unknown) => (typeof v === 'string' && v.trim() && !isPlaceholderPhone(v) ? v.trim() : null)
+  const list = await listReservations(cb, { includeAllRooms: true, includeGuestsDetails: true, checkInFrom: from, status: 'confirmed' }, 6)
+  const rows: UpcomingPhoneRow[] = list.map((r) => {
+    const gid = (r.guestID as string | undefined) ?? null
+    const g = (gid ? (r.guestList as Record<string, Json> | undefined)?.[gid] : undefined) ?? {}
+    return {
+      reservationID: String(r.reservationID ?? ''),
+      guestID: gid,
+      guestName: String(r.guestName ?? ''),
+      email: usable(g.guestEmail) ? String(g.guestEmail).trim() : null,
+      source: String(r.sourceName ?? r.source ?? ''),
+      startDate: String(r.startDate ?? '').slice(0, 10),
+      endDate: String(r.endDate ?? '').slice(0, 10),
+      status: String(r.status ?? ''),
+      room: roomLabel(r) || null,
+      listPhone: usable(g.guestPhone) ?? usable(g.guestCellPhone),
+      profilePhone: null,
+    }
+  })
+  const cache = new Map<string, string | null>()
+  await mapLimit(rows.filter((r) => !r.listPhone && r.guestID), 6, async (r) => {
+    const gid = r.guestID as string
+    if (!cache.has(gid)) {
+      try {
+        const p = await getGuestProfile(cb, gid)
+        cache.set(gid, ['guestCellPhone', 'guestPhone', 'cellPhone', 'phone', 'guestHomePhone', 'homePhone'].map((k) => usable(p[k])).find(Boolean) ?? null)
+      } catch {
+        cache.set(gid, null)
+      }
+    }
+    r.profilePhone = cache.get(gid) ?? null
+  })
+  return rows
+}

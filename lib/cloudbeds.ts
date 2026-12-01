@@ -27,6 +27,30 @@ function extractPhone(guestDetail: CloudbedsGuestDetail | undefined): string | u
   return usable(guestDetail.guestPhone) || usable(guestDetail.guestCellPhone)
 }
 
+
+/**
+ * The booking's phone, falling back to the guest profile: for many Booking.com / Airbnb bookings the reservation
+ * list carries no phone while the guest profile in Cloudbeds does. Placeholders never count.
+ */
+export async function phoneWithProfileFallback(apiKey: string, propertyId: string, r: Record<string, unknown>, guestDetail: CloudbedsGuestDetail | undefined): Promise<string | undefined> {
+  const direct = extractPhone(guestDetail)
+  if (direct) return direct
+  const guestID = r.guestID as string | undefined
+  if (!guestID) return undefined
+  try {
+    const res = await fetch(`https://api.cloudbeds.com/api/v1.3/getGuest?propertyID=${encodeURIComponent(propertyId)}&guestID=${encodeURIComponent(guestID)}`, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(15000) })
+    if (!res.ok) return undefined
+    const p = ((await res.json()) as { data?: Record<string, unknown> }).data ?? {}
+    for (const k of ['guestCellPhone', 'guestPhone', 'cellPhone', 'phone', 'guestHomePhone', 'homePhone']) {
+      const v = typeof p[k] === 'string' ? (p[k] as string).trim() : ''
+      if (v && !isPlaceholderPhone(v)) return v
+    }
+  } catch {
+    // Best-effort.
+  }
+  return undefined
+}
+
 export interface ReservationLookupResult {
   found: boolean
   reservationID?: string
@@ -300,7 +324,7 @@ export async function getArrivalsInWindow(
 
     const reservations = (data.data ?? []) as Record<string, unknown>[]
 
-    const arrivals: UpcomingArrival[] = reservations.map((r) => {
+    const arrivals: UpcomingArrival[] = await Promise.all(reservations.map(async (r) => {
       const guestDetail = extractGuestDetail(r)
       const rooms = guestDetail?.rooms ?? []
       const room = rooms[0]
@@ -314,9 +338,9 @@ export async function getArrivalsInWindow(
         roomName: room?.roomName,
         roomTypeName: room?.roomTypeName,
         rooms: rooms.length ? rooms : undefined,
-        phone: extractPhone(guestDetail),
+        phone: await phoneWithProfileFallback(apiKey, propertyId, r, guestDetail),
       }
-    })
+    }))
 
     return { success: true, arrivals }
   } catch (err) {
@@ -354,7 +378,7 @@ export async function getDeparturesInWindow(
 
     const matching = result.rows.filter((r) => r.endDate === date)
 
-    const departures: RecentDeparture[] = matching.map((r) => {
+    const departures: RecentDeparture[] = await Promise.all(matching.map(async (r) => {
       const guestDetail = extractGuestDetail(r)
       const rooms = guestDetail?.rooms ?? []
       const room = rooms[0]
@@ -367,9 +391,9 @@ export async function getDeparturesInWindow(
         endDate: r.endDate as string | undefined,
         roomTypeName: room?.roomTypeName,
         rooms: rooms.length ? rooms : undefined,
-        phone: extractPhone(guestDetail),
+        phone: await phoneWithProfileFallback(apiKey, propertyId, r, guestDetail),
       }
-    })
+    }))
 
     return { success: true, departures }
   } catch (err) {
@@ -418,7 +442,7 @@ export async function getRecentlyCreatedReservations(
       return !Number.isNaN(createdMs) && createdMs >= cutoff
     })
 
-    const reservations: NewReservation[] = recent.map((r) => {
+    const reservations: NewReservation[] = await Promise.all(recent.map(async (r) => {
       const guestDetail = extractGuestDetail(r)
       const rooms = guestDetail?.rooms ?? []
       const room = rooms[0]
@@ -429,9 +453,9 @@ export async function getRecentlyCreatedReservations(
         endDate: r.endDate as string | undefined,
         roomTypeName: room?.roomTypeName,
         rooms: rooms.length ? rooms : undefined,
-        phone: extractPhone(guestDetail),
+        phone: await phoneWithProfileFallback(apiKey, propertyId, r, guestDetail),
       }
-    })
+    }))
 
     return { success: true, reservations }
   } catch (err) {
