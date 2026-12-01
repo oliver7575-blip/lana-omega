@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { cbApi } from './shared'
 import { btn, chip, headerGradient, priTeal } from './ui'
 
-interface Msg { id: string; sender_type: string; content: string; created_at: string }
+interface Msg { id: string; sender_type: string; content: string; created_at: string; channel?: string | null }
 interface Conv { conversationId: string; windowOpen: boolean; language: string | null }
 interface Props { reservationId: string; guestName: string }
 
@@ -199,7 +199,7 @@ function Popup({ reservationId, guestName, onClose }: Props & { onClose: () => v
             <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-snug ${mine ? (m.sender_type === 'lana' ? 'rounded-br-md bg-[#e3e8f4]' : 'rounded-br-md bg-[#d7f0e6]') : 'rounded-bl-md bg-white shadow-sm'}`}>
                 <p className="whitespace-pre-wrap break-words">{m.content}</p>
-                <p className="mt-0.5 text-[10px] text-[#7a8394]">{WHO[m.sender_type] ?? m.sender_type} · {new Date(m.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                <p className="mt-0.5 text-[10px] text-[#7a8394]">{WHO[m.sender_type] ?? m.sender_type}{m.channel && m.channel !== 'whatsapp' ? ` · ${m.channel === 'email' ? 'Email' : m.channel === 'instagram' ? 'Instagram' : m.channel === 'widget' ? 'Website chat' : m.channel}` : ''} · {new Date(m.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
               </div>
             </div>
           )

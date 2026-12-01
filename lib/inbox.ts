@@ -98,7 +98,10 @@ export async function loadInbox(
     if (guestFilter.length === 0) return { rows: [], total: 0 }
     q = q.in('guest_id', guestFilter)
   }
-  const { data: convs, count } = await q
+  const { data: allConvs, count } = await q
+  // A guest's email thread is shown inside their other conversation, so it gets no row of its own there.
+  const withOtherThread = new Set((allConvs ?? []).filter((c) => c.channel !== 'email' && c.guest_id).map((c) => c.guest_id as string))
+  const convs = (allConvs ?? []).filter((c) => !(c.channel === 'email' && c.guest_id && withOtherThread.has(c.guest_id as string)))
   if (!convs?.length) return { rows: [], total: 0 }
 
   const guestIds = [...new Set(convs.map((c) => c.guest_id).filter(Boolean))] as string[]
@@ -162,5 +165,6 @@ export function displayPhone(phone: string | null): string {
   if (!phone) return ''
   if (phone.startsWith('web:')) return 'Website chat'
   if (phone.startsWith('ig:')) return 'Instagram'
+  if (phone.startsWith('res:')) return 'Booking guest (no phone yet)'
   return phone.startsWith('+') ? phone : `+${phone.replace(/\D/g, '')}`
 }

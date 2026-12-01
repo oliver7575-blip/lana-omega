@@ -1,3 +1,4 @@
+import { emailSource, guestForEmail, logEmailMessage } from './email-thread'
 import { ImapFlow } from 'imapflow'
 import { simpleParser } from 'mailparser'
 import { createServiceClient } from './supabase/service'
@@ -149,6 +150,11 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
             subject,
             bodyText: text,
             auto: autoSubmitted !== 'no' || ['bulk', 'junk', 'list'].includes(precedence),
+          }
+          // Show the guest's email in their thread in the panel (relayed Booking.com / Airbnb messages included).
+          if (!mail.auto && !/^(no-?reply|automated|noreply)@/i.test(fromEmail)) {
+            const g = await guestForEmail(db, tenantId, { fromEmail, replyTo, fromName: from?.name, subject, body: text })
+            if (g) await logEmailMessage(db, tenantId, g.guestId, 'guest', { address: replyTo || fromEmail, source: emailSource(fromEmail), subject, text, at: receivedAt })
           }
           if (sorted.arrival?.time) {
             await handleArrivalEmail(tenantId, mail, sorted.arrival)

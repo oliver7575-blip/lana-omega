@@ -6,6 +6,7 @@ import { buildBookingLinkInstruction } from './booking-link'
 import { CONCIERGE_MODEL } from './anthropic'
 import { dispatchEscalation } from './escalation'
 import { hotelNowLabel } from './tz'
+import { guestForEmail, logEmailMessage } from './email-thread'
 import { parseEscalationContacts, findEscalationContact } from './escalation-contacts'
 import type { EncryptedPayload } from './crypto'
 
@@ -265,21 +266,12 @@ function escapeHtml(s: string): string {
 }
 
 /**
- * Shows an email Lana sent in the guest's conversation in the panel (so Messages holds every channel).
- * The guest is found by their email address; Booking.com / Airbnb relay addresses can't be matched and are skipped.
+ * Shows an email Lana sent in the guest's thread in the panel (Messages holds every channel). The guest is found
+ * through the booking number or the guest's address; if it can't be told, nothing is saved.
  */
-async function logEmailInConversation(db: Db, tenantId: string, to: string, subject: string, text: string) {
-  try {
-    if (!to || /@guest\.(booking|airbnb)\.com$/i.test(to)) return
-    const { data: guests } = await db.from('guests').select('id').eq('tenant_id', tenantId).ilike('email', to).limit(2)
-    if (guests?.length !== 1) return
-    const { data: conv } = await db.from('conversations').select('id').eq('tenant_id', tenantId).eq('guest_id', guests[0].id).order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle()
-    if (!conv?.id) return
-    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conv.id, sender_type: 'lana', content: `[Email sent to ${to}${subject ? `: ${subject}` : ''}]\n\n${text}` })
-    await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conv.id)
-  } catch (e) {
-    console.warn('[email-reply] could not show the email in the conversation', e instanceof Error ? e.message : e)
-  }
+async function logEmailInConversation(db: Db, tenantId: string, to: string, subject: string, text: string, original?: { replyTo?: string | null; fromEmail?: string | null; fromName?: string | null; body?: string | null }) {
+  const g = await guestForEmail(db, tenantId, { fromEmail: original?.fromEmail ?? to, replyTo: original?.replyTo ?? to, fromName: original?.fromName, subject, body: original?.body })
+  if (g) await logEmailMessage(db, tenantId, g.guestId, 'lana', { address: to, subject, text })
 }
 
 /** Sends the reply (or keeps it as a suggestion when the sender can't be emailed) and records the outcome on the email. */
@@ -315,7 +307,7 @@ export async function deliverReply(
     inReplyTo: mail.messageId,
     references: [mail.references, mail.messageId].filter(Boolean).join(' ') || undefined,
   })
-  if (res.success) await logEmailInConversation(db, tenantId, to, mail.subject, text)
+  if (res.success) await logEmailInConversation(db, tenantId, to, mail.subject, text, { replyTo: mail.replyTo, fromEmail: mail.fromEmail, fromName: mail.fromName, body: mail.bodyText })
   await setReply({
     reply_text: text,
     reply_status: res.success ? 'sent' : 'failed',

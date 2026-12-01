@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizePhone } from './phone'
 import { hotelToday } from './tz'
+import { mergeBookingGuest } from './email-thread'
 
 const words = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 2)
@@ -81,6 +82,7 @@ export async function linkToSender(
     },
     { onConflict: 'tenant_id,guest_id' }
   )
+  await mergeBookingGuest(db, tenantId, guestId, confirmation)
   if (pms?.setContactPhone && !phoneMatches(result.guestPhone, senderPhone)) {
     try {
       const saved = await pms.setContactPhone(confirmation, senderPhone)

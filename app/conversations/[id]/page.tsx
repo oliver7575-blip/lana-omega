@@ -19,6 +19,7 @@ import LocalTime from '@/components/LocalTime'
 export const dynamic = 'force-dynamic'
 
 const SENDER: Record<string, string> = { guest: 'Guest', lana: 'Lana', staff: 'Staff' }
+const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Email', instagram: 'Instagram', widget: 'Website chat' }
 
 export default async function ConversationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -50,11 +51,19 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       conversation.guest_id
         ? supabase.from('guests').select('id, name, phone, email').eq('id', conversation.guest_id).single()
         : Promise.resolve({ data: null }),
-      supabase
-        .from('messages')
-        .select('id, sender_type, content, created_at')
-        .eq('conversation_id', id)
-        .order('created_at', { ascending: true }),
+      // Everything with this guest in one thread: WhatsApp, email, Instagram, website chat.
+      (async () => {
+        const { data: siblings } = conversation.guest_id
+          ? await supabase.from('conversations').select('id, channel').eq('guest_id', conversation.guest_id)
+          : { data: [{ id, channel: conversation.channel }] }
+        const chanById = new Map((siblings ?? [{ id, channel: conversation.channel }]).map((c) => [c.id as string, c.channel as string]))
+        const { data } = await supabase
+          .from('messages')
+          .select('id, sender_type, content, created_at, conversation_id')
+          .in('conversation_id', [...chanById.keys()])
+          .order('created_at', { ascending: true })
+        return { data: (data ?? []).map((m) => ({ ...m, channel: chanById.get(m.conversation_id as string) ?? conversation.channel })) }
+      })(),
       supabase.from('staff_users').select('id, full_name, email').order('full_name'),
       supabase
         .from('escalations')
@@ -132,7 +141,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
                     <WhatsAppText text={(m.content as string) ?? ''} />
                   </div>
                   <p className="mt-1 text-[11px] text-navy/45">
-                    {SENDER[m.sender_type as string] ?? m.sender_type} ·{' '}
+                    {SENDER[m.sender_type as string] ?? m.sender_type} · {CHANNEL[(m as { channel?: string }).channel ?? ''] ?? ''} ·{' '}
                     <LocalTime iso={m.created_at as string} opts={{ day: 'numeric', month: 'short' }} /> at{' '}
                     <LocalTime iso={m.created_at as string} opts={{ hour: '2-digit', minute: '2-digit', hour12: false }} />
                     {mine ? ' · ✓' : ''}
@@ -142,7 +151,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             })}
             <ScrollToBottom key={(messages ?? []).length} />
           </div>
-          {conversation.status !== 'closed' && <Composer conversationId={id} channel={conversation.channel as string} />}
+          {conversation.status !== 'closed' && conversation.channel !== 'email' && <Composer conversationId={id} channel={conversation.channel as string} />}
         </section>
 
         <aside className="space-y-7 overflow-y-auto border-t border-line px-5 py-6 lg:border-l lg:border-t-0 lg:px-6">
