@@ -149,7 +149,7 @@ export function lodgifyPaymentBackend(auth: LodgifyAuth): PaymentBackend {
       const made = readLink(r.data) ?? (await nextLink(id))
       if ((r.data as Json | null)?.succeeded === false) return { ok: false, status: 422, message: 'Lodgify could not create a link for this amount (a scheduled payment may be pending).' }
       if (!made || Math.abs(made.amount - p.amount) >= 0.005) {
-        return { ok: false, status: 422, message: 'Lodgify did not return a payment link for the exact balance.' }
+        return { ok: false, status: 422, message: `Lodgify did not return a payment link for the exact balance. [asked ${p.amount} ${p.facts.currency}; Lodgify replied: ${JSON.stringify(r.data ?? null).slice(0, 300)}; scheduled link: ${next ? `${next.amount} ${next.currency}` : 'none'}]` }
       }
       return { ok: true, id: `lodgify:${id}:${p.amount.toFixed(2)}`, url: made.url, expiresAt: null }
     },
