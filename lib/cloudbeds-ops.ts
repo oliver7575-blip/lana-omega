@@ -1,4 +1,5 @@
 import { hotelToday } from './tz'
+import { isPlaceholderPhone } from './phone'
 /**
  * Cloudbeds reads and actions for the panel's Dashview and Calendar
  * (the same features as Beta's Cloudbeds pages).
@@ -1233,7 +1234,7 @@ export async function missingPhoneCheck(cb: CB, from: string) {
     try {
       const p = await getGuestProfile(cb, r.guestID)
       const pick = ['guestCellPhone', 'guestPhone', 'cellPhone', 'phone', 'guestHomePhone', 'homePhone'].map((k) => (typeof p[k] === 'string' ? (p[k] as string).trim() : '')).find(Boolean)
-      return { ...r, profilePhone: pick || null }
+      return { ...r, profilePhone: pick || null, raw: pick ? (isPlaceholderPhone(pick) ? `placeholder: ${pick}` : `real-looking: ${pick.replace(/\d/g, 'X')}`) : null }
     } catch {
       return { ...r, profilePhone: null as string | null }
     }
@@ -1255,6 +1256,7 @@ export async function missingPhoneCheck(cb: CB, from: string) {
     recoveredFromGuestProfile: profiles.filter((p) => p.profilePhone).length,
     bySource,
     stillMissing: profiles.filter((p) => !p.profilePhone).map(({ reservationID, guestName, source, checkin }) => ({ reservationID, guestName, source, checkin })),
+    recoveredShapes: Object.entries(profiles.reduce((a: Record<string, number>, p) => { const k = (p as { raw?: string | null }).raw; if (k) a[k] = (a[k] ?? 0) + 1; return a }, {})).sort((a, b) => b[1] - a[1]),
     recovered: profiles.filter((p) => p.profilePhone).map(({ reservationID, guestName, source, checkin }) => ({ reservationID, guestName, source, checkin })),
   }
 }
@@ -1277,7 +1279,6 @@ export interface UpcomingPhoneRow {
 
 /** Upcoming confirmed bookings with the best usable phone Cloudbeds holds for each (list first, guest profile second). */
 export async function upcomingGuestPhones(cb: CB, from: string): Promise<UpcomingPhoneRow[]> {
-  const { isPlaceholderPhone } = await import('./phone')
   const usable = (v: unknown) => (typeof v === 'string' && v.trim() && !isPlaceholderPhone(v) ? v.trim() : null)
   const list = await listReservations(cb, { includeAllRooms: true, includeGuestsDetails: true, checkInFrom: from, status: 'confirmed' }, 6)
   const rows: UpcomingPhoneRow[] = list.map((r) => {
