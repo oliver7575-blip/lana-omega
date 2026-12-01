@@ -555,3 +555,39 @@ export async function findReservationByPhone(
     return { found: false, error: err instanceof Error ? err.message : 'Unknown error' }
   }
 }
+
+
+/** Staff edit of a guest's contact details on a reservation (phone and/or email). Empty string = leave as is. */
+export async function setReservationGuestContact(
+  apiKey: string,
+  propertyId: string,
+  confirmationNumber: string,
+  c: { phone?: string; email?: string }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const lookup = await lookupReservation(apiKey, propertyId, confirmationNumber)
+    if (!lookup.found) return { success: false, error: lookup.error ?? 'No reservation found' }
+    if (!lookup.guestID) return { success: false, error: 'Reservation has no guest profile' }
+    const fields: Record<string, string> = { propertyID: propertyId, guestID: lookup.guestID }
+    if (c.phone) {
+      const formatted = `+${normalizePhone(c.phone)}`
+      if (formatted.length < 9) return { success: false, error: 'That phone number looks too short.' }
+      fields.guestPhone = formatted
+      fields.guestCellPhone = formatted
+    }
+    if (c.email) fields.guestEmail = c.email
+    if (Object.keys(fields).length <= 2) return { success: true }
+    const response = await fetch(`${CB_V13}/putGuest`, {
+      method: 'PUT',
+      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!response.ok) return { success: false, error: `Cloudbeds API error: ${response.status} ${await response.text()}` }
+    const data = await response.json()
+    if (!data.success) return { success: false, error: data.message ?? 'Cloudbeds refused the change' }
+    return { success: true }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown error' }
+  }
+}

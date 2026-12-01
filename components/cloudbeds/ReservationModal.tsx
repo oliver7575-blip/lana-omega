@@ -269,6 +269,21 @@ export default function ReservationModal({ id, today, onClose, onChanged, onChec
       .catch((e) => setError(e.message))
   }, [id])
 
+  const [contactEdit, setContactEdit] = useState<{ phone: string; email: string; busy: boolean; err: string | null } | null>(null)
+  async function saveContact() {
+    if (!contactEdit) return
+    setContactEdit({ ...contactEdit, busy: true, err: null })
+    try {
+      await cbApi(`/api/cloudbeds/reservation/${id}/contact`, 'POST', { phone: contactEdit.phone, email: contactEdit.email })
+      const j = await cbApi<{ reservation: Detail }>(`/api/cloudbeds/reservation/${id}`)
+      apply(j.reservation)
+      setContactEdit(null)
+      onChanged?.()
+    } catch (e) {
+      setContactEdit((c) => (c ? { ...c, busy: false, err: e instanceof Error ? e.message : 'Could not save' } : c))
+    }
+  }
+
   async function noteAct(body: Record<string, string>) {
     setNoteBusy(true)
     setNoteErr(null)
@@ -855,7 +870,25 @@ export default function ReservationModal({ id, today, onClose, onChanged, onChec
 
                 {/* Guest */}
                 <div className={card}>
-                  <p className={lbl}>Guest</p>
+                  <div className="flex items-center justify-between">
+                    <p className={lbl}>Guest</p>
+                    {!contactEdit && <button onClick={() => setContactEdit({ phone: r.guestPhone ?? '', email: r.guestEmail ?? '', busy: false, err: null })} className="text-[11.5px] font-semibold text-[#1d4ed8] hover:underline">Edit</button>}
+                  </div>
+                  {contactEdit && (
+                    <div className="mb-2 space-y-2">
+                      <label className="block text-[11px] font-semibold text-[#667085]">Phone (with country code)
+                        <input value={contactEdit.phone} onChange={(e) => setContactEdit({ ...contactEdit, phone: e.target.value })} placeholder="+52 958 ..." className="mt-0.5 w-full rounded-lg border border-[#d0d5dd] px-2.5 py-1.5 text-[13px] font-normal text-[#14213d]" />
+                      </label>
+                      <label className="block text-[11px] font-semibold text-[#667085]">Email
+                        <input value={contactEdit.email} onChange={(e) => setContactEdit({ ...contactEdit, email: e.target.value })} placeholder="guest@example.com" className="mt-0.5 w-full rounded-lg border border-[#d0d5dd] px-2.5 py-1.5 text-[13px] font-normal text-[#14213d]" />
+                      </label>
+                      {contactEdit.err && <p className="text-[12px] text-[#b42318]">{contactEdit.err}</p>}
+                      <div className="flex gap-2">
+                        <button disabled={contactEdit.busy} onClick={saveContact} className="rounded-full bg-[#0e5f47] px-4 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-50">{contactEdit.busy ? 'Saving…' : 'Save'}</button>
+                        <button disabled={contactEdit.busy} onClick={() => setContactEdit(null)} className="rounded-full border border-[#d0d5dd] px-4 py-1.5 text-[12.5px] font-medium text-[#475467]">Cancel</button>
+                      </div>
+                    </div>
+                  )}
                   {r.guestPhone && (
                     <div className={rowL}><span className={lblL}>Phone</span>
                       <span><button onClick={() => openQuick('whatsapp')} title="Send a WhatsApp message" className={chipSm}>message</button>
@@ -869,7 +902,7 @@ export default function ReservationModal({ id, today, onClose, onChanged, onChec
                     </div>
                   )}
                   {r.guestCountry && <div className={rowL}><span className={lblL}>Country</span><span>{countryName(r.guestCountry)}</span></div>}
-                  {!r.guestPhone && !r.guestEmail && <p className="py-1 text-sm text-gray-500">No contact details</p>}
+                  {!r.guestPhone && !r.guestEmail && !contactEdit && <p className="py-1 text-sm text-gray-500">No contact details — use Edit to add a phone or email</p>}
                 </div>
 
                 {/* Requests & notes */}

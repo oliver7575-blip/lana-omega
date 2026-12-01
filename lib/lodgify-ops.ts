@@ -676,3 +676,29 @@ export async function setContactPhoneLodgify(auth: LodgifyAuth, id: string, phon
   if (digits(ag.phone) !== wanted) return { success: false, error: 'Lodgify accepted the update but the phone did not change' }
   return { success: true, changed: true }
 }
+
+
+/** Staff edit of a guest's phone and/or email on a Lodgify booking. */
+export async function setGuestContactLodgify(auth: LodgifyAuth, id: string, c: { phone?: string; email?: string }): Promise<{ success: boolean; error?: string }> {
+  const { lodgifyFetch, getBookingRaw } = await import('./lodgify')
+  const before = await getBookingRaw(auth, id)
+  if (!before.ok) return { success: false, error: before.error }
+  const g = ((before.data as Record<string, unknown>).guest as Record<string, unknown> | undefined) ?? {}
+  const name = String(g.name ?? g.guest_name ?? '').trim()
+  if (!name) return { success: false, error: 'Booking has no guest name, which Lodgify needs for the update' }
+  const parts = name.split(/\s+/)
+  const guest: Record<string, unknown> = { guest_name: { first_name: parts[0], last_name: parts.slice(1).join(' ') || parts[0] } }
+  if (c.phone) {
+    const d = c.phone.replace(/\D/g, '')
+    if (d.length < 8) return { success: false, error: 'That phone number looks too short.' }
+    guest.phone = `+${d}`
+  }
+  if (c.email) guest.email = c.email
+  if (Object.keys(guest).length === 1) return { success: true }
+  const put = await lodgifyFetch(auth, `/v1/reservation/booking/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ id: Number(id), guest }) })
+  if (!put.ok) return { success: false, error: put.error }
+  const after = await getBookingRaw(auth, id)
+  const ag = after.ok ? (((after.data as Record<string, unknown>).guest as Record<string, unknown> | undefined) ?? {}) : {}
+  if (c.phone && after.ok && String(ag.phone ?? '').replace(/\D/g, '') !== c.phone.replace(/\D/g, '')) return { success: false, error: 'Lodgify accepted the update but the phone did not change' }
+  return { success: true }
+}
