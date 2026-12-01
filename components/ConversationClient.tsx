@@ -99,55 +99,81 @@ export function ScrollToBottom() {
   return <div ref={ref} />
 }
 
-export function Composer({ conversationId, channel }: { conversationId: string; channel: string }) {
+export function Composer({
+  conversationId,
+  channel,
+  canWhatsApp,
+  lastLabel,
+}: {
+  conversationId: string
+  channel: string
+  /** The guest has a real WhatsApp number. */
+  canWhatsApp: boolean
+  /** How the guest's latest message came in ("WhatsApp", "Email · Booking.com", …), or null if they haven't written. */
+  lastLabel: string | null
+}) {
   const router = useRouter()
   const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
+  const [sending, setSending] = useState<null | 'whatsapp' | 'last'>(null)
   const [error, setError] = useState<string | null>(null)
 
-  async function send() {
-    if (!text.trim()) return
-    setSending(true)
+  async function send(via: 'whatsapp' | 'last') {
+    if (!text.trim() || sending) return
+    setSending(via)
     setError(null)
     const res = await fetch(`/api/conversations/${conversationId}/reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content: text }),
+      body: JSON.stringify({ content: text, via }),
     })
     const json = await res.json().catch(() => ({}))
-    setSending(false)
+    setSending(null)
     if (!res.ok) {
       setError(json.error ?? 'Could not send')
       return
     }
     if (json.deliveryResult && json.deliveryResult.success === false) {
-      setError(`Saved, but WhatsApp didn't deliver it: ${json.deliveryResult.error}`)
+      setError(`Saved, but it wasn't delivered: ${json.deliveryResult.error}`)
     }
     setText('')
     router.refresh()
   }
 
+  const lastIsWhatsApp = lastLabel === 'WhatsApp' || (!lastLabel && channel === 'whatsapp')
+  const btn = 'rounded-full px-5 py-2.5 text-sm font-medium transition disabled:opacity-40'
   return (
     <div className="border-t border-line px-5 py-4 md:px-8">
-      <div className="flex items-end gap-3">
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send()
-          }}
-          rows={2}
-          placeholder={`Reply as staff (sends via ${channel === 'whatsapp' ? 'WhatsApp' : 'the website chat'})...`}
-          className="min-h-[64px] flex-1 resize-none rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-navy outline-none placeholder:text-navy/40 focus:border-clay"
-        />
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(lastLabel || !canWhatsApp ? 'last' : 'whatsapp')
+        }}
+        rows={2}
+        placeholder="Reply as staff…"
+        className="min-h-[64px] w-full resize-none rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-navy outline-none placeholder:text-navy/40 focus:border-clay"
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         <button
-          onClick={send}
-          disabled={sending || !text.trim()}
-          className="rounded-full bg-surface px-5 py-2.5 text-sm font-medium text-navy transition hover:bg-clay hover:text-white disabled:text-navy/40 disabled:hover:bg-surface"
+          onClick={() => send('whatsapp')}
+          disabled={!!sending || !text.trim() || !canWhatsApp}
+          title={canWhatsApp ? 'Send as a WhatsApp message' : 'This guest has no WhatsApp number yet'}
+          className={`${btn} bg-[#128c4a] text-white hover:bg-[#0f7a40]`}
         >
-          {sending ? 'Sending…' : 'Send'}
+          {sending === 'whatsapp' ? 'Sending…' : 'Send via WhatsApp'}
         </button>
+        {!(lastIsWhatsApp && canWhatsApp) && (
+          <button
+            onClick={() => send('last')}
+            disabled={!!sending || !text.trim()}
+            title="Answers the same way the guest's latest message came in"
+            className={`${btn} bg-surface text-navy hover:bg-clay hover:text-white`}
+          >
+            {sending === 'last' ? 'Sending…' : `Reply to last message${lastLabel ? ` · ${lastLabel}` : ''}`}
+          </button>
+        )}
       </div>
+      {lastIsWhatsApp && canWhatsApp && <p className="mt-1.5 text-right text-[11px] text-navy/45">Their last message was on WhatsApp, so replying goes by WhatsApp.</p>}
       {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
     </div>
   )

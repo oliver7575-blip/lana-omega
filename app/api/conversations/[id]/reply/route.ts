@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { sendWhatsAppMessage } from '@/lib/whatsapp-send'
 import { instagramConnection, sendInstagramText } from '@/lib/instagram'
+import { createServiceClient } from '@/lib/supabase/service'
+import { sendTenantEmail } from '@/lib/email'
+
+const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -14,8 +18,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const body = (await request.json()) as { content?: string }
+  const body = (await request.json()) as { content?: string; via?: 'whatsapp' | 'last' }
   const { content } = body
+  const via = body.via === 'last' ? 'last' : 'whatsapp'
 
   if (!content || !content.trim()) {
     return NextResponse.json({ error: 'content is required' }, { status: 400 })
@@ -31,13 +36,49 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
   }
 
+  // Which conversation (channel) this reply goes out on.
+  //  via 'whatsapp': WhatsApp, to the guest's own number.
+  //  via 'last': the same way the guest's latest message came in (WhatsApp → WhatsApp, relayed/email → email, …).
+  let target = { id: id as string, channel: conversation.channel as string }
+  let emailTo: { address: string; subject: string } | null = null
+  if (conversation.guest_id) {
+    const { data: all } = await supabase.from('conversations').select('id, channel').eq('guest_id', conversation.guest_id)
+    const chan = new Map((all ?? []).map((c) => [c.id as string, c.channel as string]))
+    if (via === 'last') {
+      const { data: lastGuest } = await supabase
+        .from('messages')
+        .select('conversation_id, content')
+        .in('conversation_id', [...chan.keys()])
+        .eq('sender_type', 'guest')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (lastGuest) {
+        target = { id: lastGuest.conversation_id as string, channel: chan.get(lastGuest.conversation_id as string) ?? 'whatsapp' }
+        if (target.channel === 'email') {
+          const head = String(lastGuest.content ?? '').match(/^\[Email from (\S+?)(?: via [^:\]]+)?(?::\s*([^\]]*))?\]/)
+          if (head?.[1]) emailTo = { address: head[1], subject: (head[2] ?? '').trim() }
+        }
+      }
+    } else if (conversation.channel === 'email') {
+      // WhatsApp wanted from an email thread: use the guest's WhatsApp conversation.
+      const wa = (all ?? []).find((c) => c.channel === 'whatsapp')
+      if (wa) target = { id: wa.id as string, channel: 'whatsapp' }
+      else return NextResponse.json({ error: "This guest has no WhatsApp number yet — use \"Reply to last message\" to answer by email." }, { status: 400 })
+    }
+  }
+  if (target.channel === 'email' && !emailTo) {
+    return NextResponse.json({ error: "Couldn't tell which email address to reply to." }, { status: 400 })
+  }
+  const logged = target.channel === 'email' && emailTo ? `[Email sent to ${emailTo.address}${emailTo.subject ? `: Re: ${emailTo.subject.replace(/^re:\s*/i, '')}` : ''}]\n\n${content.trim()}` : content.trim()
+
   const { data: message, error: messageError } = await supabase
     .from('messages')
     .insert({
       tenant_id: conversation.tenant_id,
-      conversation_id: id,
+      conversation_id: target.id,
       sender_type: 'staff',
-      content: content.trim(),
+      content: logged,
     })
     .select()
     .single()
@@ -52,7 +93,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   await supabase
     .from('conversations')
     .update({ last_message_at: new Date().toISOString() })
-    .eq('id', id)
+    .in('id', [...new Set([id, target.id])])
 
   // Actually deliver the reply for channels that need an explicit outbound
   // send. WhatsApp requires this; widget conversations are read by the
@@ -61,7 +102,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // out of scope for this first version).
   let deliveryResult: { success: boolean; error?: string } | null = null
 
-  if (conversation.channel === 'whatsapp') {
+  if (target.channel === 'whatsapp') {
     const { data: guest } = await supabase
       .from('guests')
       .select('phone')
@@ -90,7 +131,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
   }
 
-  if (conversation.channel === 'instagram') {
+  if (target.channel === 'email' && emailTo) {
+    const svc = createServiceClient()
+    const { data: tenant } = await svc.from('tenants').select('name, channel_settings').eq('id', conversation.tenant_id).single()
+    const signature = String((tenant?.channel_settings as Record<string, unknown> | null)?.email_signature ?? '').trim()
+    const text = content.trim() + (signature ? `\n\n${signature}` : '')
+    const relay = /@guest\.booking\.com$/i.test(emailTo.address)
+    const { data: orig } = await svc.from('inbound_emails').select('message_id').eq('tenant_id', conversation.tenant_id).eq('from_email', emailTo.address).order('received_at', { ascending: false }).limit(1).maybeSingle()
+    const subject = emailTo.subject.replace(/^re:\s*/i, '')
+    const html = text.split(/\n{2,}/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('')
+    deliveryResult = await sendTenantEmail(conversation.tenant_id as string, emailTo.address, relay ? '' : `Re: ${subject || 'your message'}`, html, {
+      text: relay ? `${text}\n\n##- Please type your reply above this line -##` : text,
+      inReplyTo: (orig?.message_id as string | undefined) ?? undefined,
+      references: (orig?.message_id as string | undefined) ?? undefined,
+    })
+  }
+
+  if (target.channel === 'instagram') {
     const { data: guest } = await supabase.from('guests').select('phone').eq('id', conversation.guest_id).single()
     const { data: integration } = await supabase
       .from('tenant_integrations')

@@ -151,7 +151,16 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
             })}
             <ScrollToBottom key={(messages ?? []).length} />
           </div>
-          {conversation.status !== 'closed' && conversation.channel !== 'email' && <Composer conversationId={id} channel={conversation.channel as string} />}
+          {conversation.status !== 'closed' && (() => {
+            // How the guest's latest message came in, and whether they have a WhatsApp number to write to.
+            const lastGuest = [...(messages ?? [])].reverse().find((m) => m.sender_type === 'guest')
+            const ch = (lastGuest as { channel?: string } | undefined)?.channel
+            const via = String(lastGuest?.content ?? '').match(/^\[Email from \S+? via ([^:\]]+)/)?.[1]
+            const lastLabel = !lastGuest ? null : ch === 'email' ? (via ? `Email · ${via}` : 'Email') : CHANNEL[ch ?? ''] ?? null
+            const phone = guest?.phone ?? ''
+            const canWhatsApp = Boolean(phone) && !/^(web|ig|res):/.test(phone) && phone.replace(/\D/g, '').length >= 8
+            return <Composer conversationId={id} channel={conversation.channel as string} canWhatsApp={canWhatsApp} lastLabel={lastLabel} />
+          })()}
         </section>
 
         <aside className="space-y-7 overflow-y-auto border-t border-line px-5 py-6 lg:border-l lg:border-t-0 lg:px-6">
