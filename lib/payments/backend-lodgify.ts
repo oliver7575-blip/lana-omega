@@ -161,7 +161,7 @@ export function lodgifyPaymentBackend(auth: LodgifyAuth): PaymentBackend {
           const inner = ((d.data as Json | undefined) ?? d) as Json
           const url = str(inner.url ?? inner.payment_url ?? inner.link)
           const amt = Number(inner.amount ?? NaN)
-          if (/^https:\/\//.test(url) && !(Number.isFinite(amt) && Math.abs(amt - p.amount) >= 0.005)) made = { url, amount: p.amount, currency: p.facts.currency }
+          if (/^https:\/\//.test(url) && !(Number.isFinite(amt) && Math.abs(amt - p.amount) >= 0.005)) made = { url, amount: p.amount, currency: p.facts.currency ?? 'MXN' }
         }
       }
       if ((r.data as Json | null)?.succeeded === false) return { ok: false, status: 422, message: 'Lodgify could not create a link for this amount (a scheduled payment may be pending).' }
