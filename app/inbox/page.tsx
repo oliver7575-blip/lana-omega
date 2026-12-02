@@ -1,8 +1,8 @@
-import InboxView from '@/components/InboxView'
+import InboxSplit from '@/components/InboxSplit'
 
 export const dynamic = 'force-dynamic'
 
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q } = await searchParams
-  return <InboxView title="Inbox" basePath="/inbox" q={q} />
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ q?: string; c?: string }> }) {
+  const { q, c } = await searchParams
+  return <InboxSplit q={q} c={c} />
 }

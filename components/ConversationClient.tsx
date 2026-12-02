@@ -305,6 +305,66 @@ export function GuestEditor({
   )
 }
 
+export function QuickActions({
+  conversationId,
+  reservationId,
+  balance,
+  openLink,
+  openEscalationIds,
+}: {
+  conversationId: string
+  reservationId: string | null
+  balance: number
+  openLink: string | null
+  openEscalationIds: string[]
+}) {
+  const router = useRouter()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const btn = 'flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-left text-[13px] text-navy/85 transition hover:bg-white/[0.06] disabled:opacity-40'
+
+  async function run(key: string, fn: () => Promise<{ ok: boolean; text: string }>) {
+    setBusy(key); setNote(null)
+    try { setNote(await fn()) } catch { setNote({ ok: false, text: 'Something went wrong' }) }
+    setBusy(null)
+    router.refresh()
+  }
+
+  const sendLink = () => {
+    if (!reservationId) return
+    if (!confirm(`Create the payment link for the balance (${balance.toLocaleString('en-US')} MXN) and send it to the guest now?`)) return
+    run('pay', async () => {
+      const res = await fetch(`/api/cloudbeds/reservation/${reservationId}/payment-link`, { method: 'POST' })
+      const j = await res.json().catch(() => ({}))
+      return res.ok ? { ok: true, text: 'Payment link sent' } : { ok: false, text: j.error ?? 'Could not create the link' }
+    })
+  }
+  const handled = () => run('handled', async () => {
+    const res = await fetch('/api/escalations', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: openEscalationIds, handled: true }) })
+    return res.ok ? { ok: true, text: 'Marked as handled' } : { ok: false, text: 'Could not update' }
+  })
+  const unread = () => run('unread', async () => {
+    const res = await fetch('/api/inbox/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [conversationId], read: false }) })
+    return res.ok ? { ok: true, text: 'Marked unread' } : { ok: false, text: 'Could not update' }
+  })
+
+  return (
+    <div className="space-y-1.5">
+      {reservationId && balance > 0 && (
+        <button className={btn} disabled={busy !== null} onClick={sendLink}>🔗 <span>Send payment link <span className="text-navy/50">· {balance.toLocaleString('en-US')} MXN</span></span></button>
+      )}
+      {openEscalationIds.length > 0 && (
+        <button className={btn} disabled={busy !== null} onClick={handled}>✓ <span>Mark escalation{openEscalationIds.length > 1 ? 's' : ''} handled</span></button>
+      )}
+      {openLink && (
+        <a className={btn} href={openLink} target="_blank" rel="noopener noreferrer">↗ <span>Open in Cloudbeds</span></a>
+      )}
+      <button className={btn} disabled={busy !== null} onClick={unread}>● <span>Mark as unread</span></button>
+      {note && <p className={`px-1 pt-1 text-xs ${note.ok ? 'text-emerald-300' : 'text-red-300'}`}>{note.text}</p>}
+    </div>
+  )
+}
+
 export function ArrivalTimeEditor({ conversationId }: { conversationId: string }) {
   const [time, setTime] = useState('')
   const [saved, setSaved] = useState('')
