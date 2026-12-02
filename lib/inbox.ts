@@ -76,7 +76,7 @@ export async function loadInbox(
     if (['canceled', 'cancelled', 'no_show', 'noshow', 'checked_out', 'checkedout', 'declined', 'enquiry'].includes(st)) continue
     const a = (r.start_date as string) ?? ''
     const b = (r.end_date as string) ?? ''
-    if (st === 'checked_in' || st === 'checkedin' || (a && a <= today && (!b || b >= today))) {
+    if ((st === 'checked_in' || st === 'checkedin' || a) && a <= today && (!b || b >= today)) {
       stageByGuest.set(r.guest_id as string, 'in')
       const m = String(r.room_label ?? '').split('·')
       if (m.length > 1 && m[m.length - 1].trim()) roomByGuest.set(r.guest_id as string, m[m.length - 1].trim())
