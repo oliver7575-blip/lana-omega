@@ -50,6 +50,16 @@ export const FALLBACK_TEXT: Record<Lang, string> = {
 // ---------------------------------------------------------------------------
 
 /** Records why Lana did not answer (or clears it with null once she has). */
+/** "Thank you!", "Perfect 👍", a lone emoji: a guest closing the conversation, nothing a person needs to answer. */
+const CLOSING = /\b(thank|thanks|thx|thank you|gracias|muchas gracias|excellent|excelente|perfect|perfecto|great|genial|awesome|amazing|super|ok|okay|vale|got it|sounds good|will do|cool|nice|tack|bye|adios|adiós|see you)\b/i
+export function isClosingMessage(text: string): boolean {
+  const t = text.trim()
+  if (!t || t.includes('?') || t.includes('¿')) return false
+  if (!/[\p{L}\p{N}]/u.test(t)) return true // emoji / punctuation only
+  const words = t.split(/\s+/).filter(Boolean)
+  return words.length <= 8 && CLOSING.test(t)
+}
+
 export async function markSilent(db: SupabaseClient, conversationId: string, reason: string | null) {
   await db.from('conversations').update({ silent_reason: reason }).eq('id', conversationId)
 }
@@ -234,9 +244,11 @@ async function watchTenant(db: SupabaseClient, tenantId: string, origin: string)
     )
     if (!list.length || list[0].sender_type !== 'guest') continue
     let since = new Date(list[0].created_at).getTime()
+    let onlyPleasantries = true
     for (const m of list) {
       if (m.sender_type !== 'guest') break
       since = new Date(m.created_at).getTime()
+      if (!isClosingMessage(String(m.content ?? ''))) onlyPleasantries = false
     }
     const waitMin = (now - since) / 60_000
     const guestRel = (c as unknown as { guests?: { name?: string | null } | { name?: string | null }[] }).guests
@@ -257,7 +269,7 @@ async function watchTenant(db: SupabaseClient, tenantId: string, origin: string)
     // 2. A person's turn: nobody on the team has answered.
     const staffTurn = c.status === 'human_takeover' || (failedAt > 0 && now - failedAt >= 6 * 3600_000)
     const alerted = c.waiting_alerted_at ? new Date(c.waiting_alerted_at as string).getTime() : 0
-    if (staffTurn && waitMin >= WAITING_ALERT_HOURS * 60 && waitMin <= 24 * 60 && alerted < since && daytime && contact && ctx.whatsapp && result.alerted < 5) {
+    if (staffTurn && !onlyPleasantries && waitMin >= WAITING_ALERT_HOURS * 60 && waitMin <= 24 * 60 && alerted < since && daytime && contact && ctx.whatsapp && result.alerted < 5) {
       const hours = Math.floor(waitMin / 60)
       const last = String(list[0].content ?? '').replace(/\s+/g, ' ').slice(0, 160)
       const res = await notifyStaff(
