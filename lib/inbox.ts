@@ -55,6 +55,8 @@ export interface InboxRow {
   needsAttention: boolean
   /** 'in' = checked in now, 'future' = upcoming reservation, null = neither. */
   guestStage: 'in' | 'future' | null
+  /** Room number while the guest is checked in. */
+  roomNo: string | null
 }
 
 export async function loadInbox(
@@ -64,16 +66,21 @@ export async function loadInbox(
 ): Promise<{ rows: InboxRow[]; total: number }> {
   const { data: reservations } = await supabase
     .from('guest_reservations')
-    .select('guest_id, status, start_date, end_date')
+    .select('guest_id, status, start_date, end_date, room_label')
   const resByGuest = new Map((reservations ?? []).map((r) => [r.guest_id as string, (r.status as string) ?? null]))
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
   const stageByGuest = new Map<string, 'in' | 'future'>()
+  const roomByGuest = new Map<string, string>()
   for (const r of reservations ?? []) {
     const st = String(r.status ?? '').toLowerCase().replace(/[\s-]/g, '_')
     if (['canceled', 'cancelled', 'no_show', 'noshow', 'checked_out', 'checkedout', 'declined', 'enquiry'].includes(st)) continue
     const a = (r.start_date as string) ?? ''
     const b = (r.end_date as string) ?? ''
-    if (st === 'checked_in' || st === 'checkedin' || (a && a <= today && (!b || b >= today))) stageByGuest.set(r.guest_id as string, 'in')
+    if (st === 'checked_in' || st === 'checkedin' || (a && a <= today && (!b || b >= today))) {
+      stageByGuest.set(r.guest_id as string, 'in')
+      const m = String(r.room_label ?? '').split('·')
+      if (m.length > 1 && m[m.length - 1].trim()) roomByGuest.set(r.guest_id as string, m[m.length - 1].trim())
+    }
     else if (a && a > today) stageByGuest.set(r.guest_id as string, 'future')
   }
 
@@ -182,6 +189,7 @@ export async function loadInbox(
       automated: Boolean(c.automated_sender),
       needsAttention: attention.has((c.guest_id as string) ?? `conv:${c.id}`),
       guestStage: c.guest_id ? (stageByGuest.get(c.guest_id as string) ?? null) : null,
+      roomNo: c.guest_id ? (roomByGuest.get(c.guest_id as string) ?? null) : null,
     }
   })
   return { rows, total: count ?? rows.length }

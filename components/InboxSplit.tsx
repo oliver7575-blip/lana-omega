@@ -63,6 +63,7 @@ export default async function InboxSplit({ q, c }: { q?: string; c?: string }) {
               automated: r.automated,
               needsAttention: r.needsAttention,
               guestStage: r.guestStage,
+              roomNo: r.roomNo,
             }))}
             selectedId={c ?? null}
             q={q}

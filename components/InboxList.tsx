@@ -19,6 +19,7 @@ export interface InboxListRow {
   automated?: boolean
   needsAttention?: boolean
   guestStage?: 'in' | 'future' | null
+  roomNo?: string | null
 }
 
 /** The conversation list with Escalations-style read/unread controls. */
