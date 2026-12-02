@@ -121,6 +121,14 @@ export default function MaintenanceTemplateCard() {
     setBody(info.body ?? (json.defaultBody as string) ?? '')
   }
 
+  const [shared, setShared] = useState<{ homeName: string } | null>(null)
+  useEffect(() => {
+    fetch('/api/maintenance/home')
+      .then((r) => r.json())
+      .then((j) => setShared(j?.shared ? { homeName: String(j.homeName) } : null))
+      .catch(() => {})
+  }, [])
+
   useEffect(() => {
     load()
   }, [])
@@ -205,6 +213,14 @@ export default function MaintenanceTemplateCard() {
 
   const style = template?.status ? STATUS_STYLE[template.status] : undefined
   const inReview = template?.exists && (template.status === 'PENDING' || template.status === 'IN_APPEAL')
+
+  if (shared) {
+    return (
+      <p className="text-[11px] leading-snug text-[#9fb3dc]/80">
+        Reminder template: disabled here. Maintenance reminders for this hotel run on {shared.homeName}&apos;s WhatsApp account and its template.
+      </p>
+    )
+  }
 
   return (
     <div style={{ border: '1px solid #34508f', borderRadius: 8, padding: 16, marginBottom: 24 }}>
