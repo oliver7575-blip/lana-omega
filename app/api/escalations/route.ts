@@ -41,6 +41,12 @@ export async function PATCH(request: Request) {
       : { handled_at: null, handled_by: null }
     const { error } = await supabase.from('escalations').update(patch).in('id', ids)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    // An email complaint handled here is also handled in Email Inquiries.
+    try {
+      const { data: escs } = await supabase.from('escalations').select('email_reply').in('id', ids)
+      const mids = (escs ?? []).map((e) => (e.email_reply as { messageId?: string } | null)?.messageId).filter(Boolean) as string[]
+      if (mids.length) await supabase.from('inbound_emails').update({ status: body.handled ? 'done' : 'new' }).in('message_id', mids)
+    } catch {}
     return NextResponse.json({ ok: true })
   }
 

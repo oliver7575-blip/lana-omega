@@ -46,6 +46,18 @@ export async function GET(request: Request) {
   return NextResponse.json({ emails, lastChecked: state?.last_polled_at ?? null, lastError: state?.last_error ?? null })
 }
 
+
+/** Keeps an email's complaint escalation (Needs me) in step with the email being handled / reopened. */
+async function syncEscalations(supabase: Awaited<ReturnType<typeof createClient>>, emailIds: string[], status: string | undefined, by: string) {
+  if (status !== 'done' && status !== 'new') return
+  const { data: mails } = await supabase.from('inbound_emails').select('message_id').in('id', emailIds)
+  const mids = (mails ?? []).map((m) => m.message_id as string).filter(Boolean)
+  if (!mids.length) return
+  const patch = status === 'done' ? { handled_at: new Date().toISOString(), handled_by: by, status: 'read' } : { handled_at: null, handled_by: null }
+  const q = supabase.from('escalations').update(patch).in('email_reply->>messageId', mids)
+  await (status === 'done' ? q.is('handled_at', null) : q.not('handled_at', 'is', null))
+}
+
 /** Mark handled / new, or move to another category (staff correcting the sorting). */
 export async function PATCH(request: Request) {
   const supabase = await createClient()
@@ -60,6 +72,7 @@ export async function PATCH(request: Request) {
     if (body.status !== 'new' && body.status !== 'done') return NextResponse.json({ error: 'Nothing to change' }, { status: 400 })
     const { error } = await supabase.from('inbound_emails').update({ status: body.status }).in('id', ids)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    await syncEscalations(supabase, ids, body.status, user.email ?? 'staff').catch(() => {})
     return NextResponse.json({ ok: true, count: ids.length })
   }
 
@@ -70,6 +83,7 @@ export async function PATCH(request: Request) {
   if (!Object.keys(update).length) return NextResponse.json({ error: 'Nothing to change' }, { status: 400 })
   const { data: row, error } = await supabase.from('inbound_emails').update(update).eq('id', body.id).select('id, tenant_id, from_name, summary, received_at').single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (update.status) await syncEscalations(supabase, [body.id], update.status, user.email ?? 'staff').catch(() => {})
   // Moved to "review" by staff → also list it under Reviews.
   if (update.category === 'review' && row) {
     const { data: existing } = await supabase.from('reviews').select('id').eq('email_id', row.id).maybeSingle()
