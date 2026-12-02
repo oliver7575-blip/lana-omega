@@ -15,14 +15,14 @@ const CHANNEL_CLS: Record<string, string> = {
 }
 const CHANNEL_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Email', instagram: 'Instagram', widget: 'Website' }
 
-/** Needs a person: staff has the chat, or the guest's last message is waiting without a reply. */
-const needsMe = (r: InboxListRow) => r.status === 'human_takeover' || (r.waitingHours != null && r.waitingHours >= 1) || Boolean(r.lanaRetrying)
+/** "Needs me" is the same thing as an open escalation: handling one in Escalations (or here) clears the other. */
+const needsMe = (r: InboxListRow) => Boolean(r.needsAttention)
 
 /** Left column of the Messages screen: filters, the conversation list, and the one that is open. */
 export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxListRow[]; selectedId: string | null; q?: string }) {
   const router = useRouter()
-  // Opening Messages lands on "Needs me" when something there is unseen, otherwise on "All" (decided once, so the list doesn't jump while working).
-  const [filter, setFilter] = useState<Filter>(() => (rows.some((r) => needsMe(r) && r.unread) ? 'needs' : 'all'))
+  // Opening Messages lands on "Needs me" when anything there is waiting, otherwise on "All" (decided once, so the list doesn't jump while working).
+  const [filter, setFilter] = useState<Filter>(() => (rows.some(needsMe) ? 'needs' : 'all'))
   const [override, setOverride] = useState<Record<string, boolean>>({})
   const isUnread = (r: InboxListRow) => (r.id in override ? override[r.id] : r.unread)
 
@@ -30,9 +30,9 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
     all: rows.length,
     unread: rows.filter(isUnread).length,
     needs: rows.filter(needsMe).length,
-    lana: rows.filter((r) => !needsMe(r) && r.status !== 'human_takeover').length,
+    lana: rows.filter((r) => r.status === 'active' && !needsMe(r)).length,
   }
-  const shown = rows.filter((r) => (filter === 'unread' ? isUnread(r) : filter === 'needs' ? needsMe(r) : filter === 'lana' ? !needsMe(r) && r.status !== 'human_takeover' : true))
+  const shown = rows.filter((r) => (filter === 'unread' ? isUnread(r) : filter === 'needs' ? needsMe(r) : filter === 'lana' ? r.status === 'active' && !needsMe(r) : true))
 
   async function markAllRead() {
     const ids = rows.filter(isUnread).map((r) => r.id)
@@ -99,6 +99,7 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
                 <p className={`truncate text-[12.5px] ${unread ? 'text-navy' : 'text-navy/60'}`}>{r.preview}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   <span className={`rounded-full px-2 py-px text-[10px] ${CHANNEL_CLS[r.channel] ?? 'bg-white/10 text-navy/70'}`}>{CHANNEL_LABEL[r.channel] ?? r.channel}</span>
+                  {r.needsAttention && <span className="rounded-full bg-[#ef4d3f]/25 px-2 py-px text-[10px] text-[#ffb3ab]">needs me</span>}
                   {r.status === 'human_takeover' && <span className="rounded-full bg-purple-500/20 px-2 py-px text-[10px] text-purple-300">staff</span>}
                   {r.waitingHours != null && r.waitingHours >= 2 && (
                     <span className={`rounded-full px-2 py-px text-[10px] ${r.waitingHours >= 24 ? 'bg-[#4a1a1a] text-[#ffb3ab]' : 'bg-[#3a2a0c] text-[#ffcf80]'}`}>

@@ -17,6 +17,7 @@ export interface InboxListRow {
   waitingHours?: number | null
   lanaRetrying?: boolean
   automated?: boolean
+  needsAttention?: boolean
 }
 
 /** The conversation list with Escalations-style read/unread controls. */

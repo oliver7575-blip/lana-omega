@@ -362,11 +362,13 @@ export function QuickActions({
 
   return (
     <div className="space-y-1.5">
+      {openEscalationIds.length > 0 && (
+        <button className="flex w-full items-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-left text-[13px] font-medium text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-40" disabled={busy !== null} onClick={handled}>
+          ✓ <span>Mark as handled <span className="font-normal text-emerald-200/70">· clears "Needs me"</span></span>
+        </button>
+      )}
       {reservationId && balance > 0 && (
         <button className={btn} disabled={busy !== null} onClick={sendLink}>🔗 <span>Send payment link <span className="text-navy/50">· {balance.toLocaleString('en-US')} MXN</span></span></button>
-      )}
-      {openEscalationIds.length > 0 && (
-        <button className={btn} disabled={busy !== null} onClick={handled}>✓ <span>Mark escalation{openEscalationIds.length > 1 ? 's' : ''} handled</span></button>
       )}
       {openLink && (
         <a className={btn} href={openLink} target="_blank" rel="noopener noreferrer">↗ <span>Open in Cloudbeds</span></a>

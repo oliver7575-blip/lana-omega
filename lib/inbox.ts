@@ -51,6 +51,8 @@ export interface InboxRow {
   waitingHours: number | null
   lanaRetrying: boolean
   automated: boolean
+  /** An escalation for this guest has not been marked handled — the "Needs me" folder. */
+  needsAttention: boolean
 }
 
 export async function loadInbox(
@@ -105,6 +107,16 @@ export async function loadInbox(
   if (!convs?.length) return { rows: [], total: 0 }
 
   const guestIds = [...new Set(convs.map((c) => c.guest_id).filter(Boolean))] as string[]
+  // Guests with an escalation nobody has handled yet (raised in any of their threads).
+  const attention = new Set<string>()
+  {
+    const { data: open } = await supabase.from('escalations').select('conversation_id').is('handled_at', null).limit(1000)
+    const openConvIds = [...new Set((open ?? []).map((e) => e.conversation_id as string).filter(Boolean))]
+    if (openConvIds.length) {
+      const { data: oc } = await supabase.from('conversations').select('id, guest_id').in('id', openConvIds)
+      for (const c of oc ?? []) attention.add((c.guest_id as string) ?? `conv:${c.id}`)
+    }
+  }
   const convIds = convs.map((c) => c.id as string)
 
   const [{ data: guests }, { data: msgs }, unread] = await Promise.all([
@@ -144,6 +156,7 @@ export async function loadInbox(
           : null,
       lanaRetrying: Boolean(c.lana_failed_at) && c.status === 'active' && m?.sender_type !== 'staff',
       automated: Boolean(c.automated_sender),
+      needsAttention: attention.has((c.guest_id as string) ?? `conv:${c.id}`),
     }
   })
   return { rows, total: count ?? rows.length }

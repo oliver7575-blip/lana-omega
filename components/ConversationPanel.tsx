@@ -65,11 +65,17 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
         return { data: (data ?? []).map((m) => ({ ...m, channel: chanById.get(m.conversation_id as string) ?? conversation.channel })) }
       })(),
       supabase.from('staff_users').select('id, full_name, email').order('full_name'),
-      supabase
-        .from('escalations')
-        .select('id, category, urgency, summary, status, created_at, handled_at')
-        .eq('conversation_id', id)
-        .order('created_at', { ascending: false }),
+      (async () => {
+        // An escalation raised in any of this guest's threads (WhatsApp, email, …) belongs to the same person.
+        const { data: sib } = conversation.guest_id
+          ? await supabase.from('conversations').select('id').eq('guest_id', conversation.guest_id)
+          : { data: [{ id }] }
+        return supabase
+          .from('escalations')
+          .select('id, category, urgency, summary, status, created_at, handled_at')
+          .in('conversation_id', (sib ?? [{ id }]).map((c) => c.id as string))
+          .order('created_at', { ascending: false })
+      })(),
       conversation.guest_id
         ? supabase.from('guest_reservations').select('confirmation_number').eq('guest_id', conversation.guest_id).maybeSingle()
         : Promise.resolve({ data: null }),
