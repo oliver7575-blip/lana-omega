@@ -386,7 +386,7 @@ export function ArrivalTimeEditor({ conversationId }: { conversationId: string }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   useEffect(() => {
-    fetch(`/api/conversations/${conversationId}/arrival-time`).then((r) => r.json()).then((j) => { setTime(j.time ?? ''); setSaved(j.time ?? '') }).catch(() => {})
+    fetch(`/api/conversations/${conversationId}/arrival-time`, { cache: 'no-store' }).then((r) => r.json()).then((j) => { setTime(j.time ?? ''); setSaved(j.time ?? '') }).catch(() => {})
   }, [conversationId])
   const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
   async function save() {

@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { pmsForTenant } from '@/lib/pms'
+import { getReservationDetail } from '@/lib/cloudbeds-ops'
+
+export const dynamic = 'force-dynamic'
 
 /** The guest's linked reservation for this chat, scoped to the caller's tenant. */
 async function linked(id: string) {
@@ -20,12 +23,17 @@ export async function GET(_r: Request, { params }: { params: Promise<{ id: strin
   const pms = await pmsForTenant(l.supabase, l.tenantId)
   if (!pms) return NextResponse.json({ time: null })
   try {
-    const r = (await pms.lookupReservation(l.confirmation)) as { found: boolean; arrivalTime?: string | null; estimatedArrivalTime?: string | null }
     if (pms.kind === 'lodgify') {
       const { data } = await createServiceClient().from('pms_arrival_times').select('arrival_time').eq('tenant_id', l.tenantId).eq('reservation_id', l.confirmation).maybeSingle()
       return NextResponse.json({ time: (data?.arrival_time as string | null) ?? null })
     }
-    return NextResponse.json({ time: r.arrivalTime ?? r.estimatedArrivalTime ?? null })
+    // Cloudbeds: read the live booking so a change made anywhere shows up here.
+    let id = l.confirmation
+    if (!pms.cloudbeds) return NextResponse.json({ time: null })
+    const looked = (await pms.lookupReservation(l.confirmation)) as { found: boolean; reservationID?: string }
+    if (looked.found && looked.reservationID) id = looked.reservationID
+    const d = await getReservationDetail(pms.cloudbeds, id)
+    return NextResponse.json({ time: d.estimatedArrivalTime ? d.estimatedArrivalTime.slice(0, 5) : null }, { headers: { 'Cache-Control': 'no-store' } })
   } catch {
     return NextResponse.json({ time: null })
   }
