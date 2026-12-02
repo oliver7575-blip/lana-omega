@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { InboxListRow } from './InboxList'
 
-type Filter = 'all' | 'unread' | 'needs' | 'lana'
+type Filter = 'all' | 'unread' | 'needs' | 'guests'
 
 const CHANNEL_CLS: Record<string, string> = {
   whatsapp: 'bg-[#1f8a5b]/35 text-[#8be0b4]',
@@ -30,9 +30,10 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
     all: rows.length,
     unread: rows.filter(isUnread).length,
     needs: rows.filter(needsMe).length,
-    lana: rows.filter((r) => r.status === 'active' && !needsMe(r)).length,
+    guests: rows.filter((r) => r.guestStage).length,
   }
-  const shown = rows.filter((r) => (filter === 'unread' ? isUnread(r) : filter === 'needs' ? needsMe(r) : filter === 'lana' ? r.status === 'active' && !needsMe(r) : true))
+  const shown = rows.filter((r) => (filter === 'unread' ? isUnread(r) : filter === 'needs' ? needsMe(r) : filter === 'guests' ? Boolean(r.guestStage) : true))
+    .sort((a, b) => (filter === 'guests' ? (a.guestStage === b.guestStage ? 0 : a.guestStage === 'in' ? -1 : 1) : 0))
 
   async function markAllRead() {
     const ids = rows.filter(isUnread).map((r) => r.id)
@@ -65,9 +66,9 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
       </form>
       <div className="mb-2 flex flex-wrap gap-1.5">
         {chip('all', 'All', counts.all)}
+        {chip('guests', 'Guests', counts.guests)}
         {chip('needs', 'Needs me', counts.needs, true)}
         {chip('unread', 'Unread', counts.unread)}
-        {chip('lana', 'Lana', counts.lana)}
       </div>
       <div className="mb-1 flex items-center justify-between px-1 text-[11px] text-navy/50">
         <span>{q ? `Results for “${q}”` : `${shown.length} conversation${shown.length === 1 ? '' : 's'}`}{q && <> · <Link href="/inbox" className="text-clay hover:underline">clear</Link></>}</span>

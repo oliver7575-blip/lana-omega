@@ -18,6 +18,7 @@ export interface InboxListRow {
   lanaRetrying?: boolean
   automated?: boolean
   needsAttention?: boolean
+  guestStage?: 'in' | 'future' | null
 }
 
 /** The conversation list with Escalations-style read/unread controls. */
