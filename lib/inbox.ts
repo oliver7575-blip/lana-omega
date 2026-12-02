@@ -1,21 +1,34 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cloudbedsForCaller } from './cloudbeds-caller'
 import { dashList } from './cloudbeds-ops'
+import { lodgifyForCaller } from './lodgify-caller'
+import { dashListLodgify } from './lodgify-ops'
+import { localDate } from './tz'
 
 /** Live in-house rooms from Cloudbeds (checked-out rooms of multi-room stays dropped), cached briefly. */
 const liveRoomCache = new Map<string, { at: number; rooms: Map<string, string> }>()
-async function liveInHouseRooms(): Promise<Map<string, string>> {
+async function liveInHouseRooms(): Promise<{ rooms: Map<string, string>; lodgify: boolean }> {
   try {
     const c = await cloudbedsForCaller()
-    if ('error' in c) return new Map()
+    if ('error' in c) {
+      const l = await lodgifyForCaller()
+      if (!l) return { rooms: new Map(), lodgify: false }
+      const hit = liveRoomCache.get(l.tenantId)
+      if (hit && Date.now() - hit.at < 60_000) return { rooms: hit.rooms, lodgify: true }
+      const today = localDate(new Date(), l.tz)
+      const rows = await dashListLodgify(l.auth, 'inhouse', today, today)
+      const rooms = new Map(rows.filter((r) => r.room && r.room !== '—').map((r) => [r.reservationID, r.room]))
+      liveRoomCache.set(l.tenantId, { at: Date.now(), rooms })
+      return { rooms, lodgify: true }
+    }
     const hit = liveRoomCache.get(c.tenantId)
-    if (hit && Date.now() - hit.at < 60_000) return hit.rooms
+    if (hit && Date.now() - hit.at < 60_000) return { rooms: hit.rooms, lodgify: false }
     const rows = await dashList(c.cb, 'inhouse', '')
     const rooms = new Map(rows.filter((r) => r.room && !r.room.includes('unassigned')).map((r) => [r.reservationID, r.room]))
     liveRoomCache.set(c.tenantId, { at: Date.now(), rooms })
-    return rooms
+    return { rooms, lodgify: false }
   } catch {
-    return new Map()
+    return { rooms: new Map(), lodgify: false }
   }
 }
 
@@ -88,7 +101,7 @@ export async function loadInbox(
     .select('guest_id, status, start_date, end_date, room_label, confirmation_number')
   const resByGuest = new Map((reservations ?? []).map((r) => [r.guest_id as string, (r.status as string) ?? null]))
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
-  const liveRooms = await liveInHouseRooms()
+  const { rooms: liveRooms, lodgify: isLodgify } = await liveInHouseRooms()
   const stageByGuest = new Map<string, 'in' | 'future'>()
   const roomByGuest = new Map<string, string>()
   for (const r of reservations ?? []) {
@@ -102,6 +115,7 @@ export async function loadInbox(
       const live = liveRooms.get(String(r.confirmation_number ?? ''))
       if (live) roomByGuest.set(r.guest_id as string, live)
       else if (m.length > 1 && m[m.length - 1].trim()) roomByGuest.set(r.guest_id as string, m[m.length - 1].trim())
+      else if (isLodgify && String(r.room_label ?? '').trim()) roomByGuest.set(r.guest_id as string, String(r.room_label).trim())
     }
     else if (a && a > today) stageByGuest.set(r.guest_id as string, 'future')
   }
