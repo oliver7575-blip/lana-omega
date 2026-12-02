@@ -239,7 +239,7 @@ export async function generateReply(
           },
           summary: {
             type: 'string',
-            description: 'A short, clear summary of the issue for staff to act on',
+            description: 'A short, clear summary of the issue for staff to act on. Always write it in Spanish, whatever language the guest uses.',
           },
         },
         required: ['category', 'summary'],

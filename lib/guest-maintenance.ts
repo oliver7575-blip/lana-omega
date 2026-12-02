@@ -18,6 +18,7 @@ import {
   type TaskRow,
 } from './maintenance-engine'
 import { sendWhatsAppMessage } from './whatsapp-send'
+import { addLocalDays, fromZoned, zonedParts } from './tz'
 
 const ES_WORDS = /\b(hola|gracias|por favor|habitaci[oó]n|cuarto|no (funciona|hay|sirve|puedo)|necesito|tengo|est[aá]|agua|luz|aire|ayuda|buenas|buenos|puede|pueden|favor|ba[nñ]o)\b/i
 
@@ -43,6 +44,10 @@ export async function createGuestMaintenanceTask(a: {
   summary: string
   room?: string | null
   urgency?: string
+  /** When the first reminder should go out (default: now). */
+  dueAt?: Date | null
+  /** Alert the maintenance contact if nobody has accepted the task after this many minutes. */
+  alertAfterMinutes?: number | null
 }): Promise<GuestTaskResult> {
   try {
     const ctx = await loadEngineContext(a.tenantId, a.db as never)
@@ -72,7 +77,7 @@ export async function createGuestMaintenanceTask(a: {
 
     const picked = await pickStaff(ctx)
     const room = a.room?.trim() || null
-    const title = `Guest request${room ? ` · ${room}` : ''}: ${a.summary.replace(/\s+/g, ' ').slice(0, 110)}`
+    const title = `Solicitud de huésped${room ? ` · Hab. ${room}` : ''}: ${a.summary.replace(/\s+/g, ' ').slice(0, 110)}`
     for (let attempt = 0; attempt < 5; attempt++) {
       const { data, error } = await a.db
         .from('maintenance_tasks')
@@ -81,30 +86,65 @@ export async function createGuestMaintenanceTask(a: {
           task_code: newTaskCode(),
           status: 'scheduled',
           title,
-          description: `${a.summary}\n\nReported by the guest through Lana.`,
+          description: `${a.summary}\n\nReportado por el huésped a través de Lana.`,
           location: room,
           priority: a.urgency === 'urgent' ? 'urgent' : 'routine',
-          due_at: new Date().toISOString(),
+          due_at: (a.dueAt ?? new Date()).toISOString(),
           recurrence_rule: 'none',
           assigned_to: picked?.id ?? null,
           conversation_id: a.conversationId,
           guest_id: a.guestId,
           escalation_id: a.escalationId,
           guest_lang: lang,
+          contact_alert_due_at: (a.alertAfterMinutes ?? (a.dueAt || picked ? 0 : 10)) ? new Date(Date.now() + (a.alertAfterMinutes ?? 10) * 60000).toISOString() : null,
         })
         .select('id, task_code')
         .single()
       if (error?.code === '23505') continue
       if (error || !data) return { created: false }
-      await scheduleReminder(ctx, data.id as string, new Date())
-      await logEvent(ctx, data.id as string, 'created', 'Created from a guest request handled by Lana')
-      // Send the first reminder now instead of waiting for the next scheduled run.
-      void runTenantTick(a.tenantId).catch(() => {})
+      await scheduleReminder(ctx, data.id as string, a.dueAt ?? new Date())
+      await logEvent(ctx, data.id as string, 'created', 'Creada a partir de una solicitud de un huésped atendida por Lana')
+      // Send the first reminder now instead of waiting for the next scheduled run (unless it is meant for later).
+      if (!a.dueAt) void runTenantTick(a.tenantId).catch(() => {})
       return { created: true, code: data.task_code as string, taskId: data.id as string, assignedName: picked?.name ?? null }
     }
     return { created: false }
   } catch {
     return { created: false }
+  }
+}
+
+/** The next time the wall clock in `tz` reads `hhmm` (today if still ahead, otherwise tomorrow). */
+export function nextHoursStart(hhmm: string, tz: string): Date {
+  const [h, m] = hhmm.split(':').map(Number)
+  const now = new Date()
+  const p = zonedParts(now, tz)
+  const today = fromZoned(p.year, p.month, p.day, h || 0, m || 0, tz)
+  return today.getTime() > now.getTime() ? today : addLocalDays(today, 1, tz)
+}
+
+/** The staff member finished the task (replied TERMINADO): tell the guest. Never throws. */
+export async function onGuestTaskCompleted(ctx: EngineContext, task: TaskRow) {
+  try {
+    if (!task.conversation_id || !ctx.whatsapp) return
+    const { data: conv } = await ctx.db.from('conversations').select('channel, guest_id').eq('id', task.conversation_id).maybeSingle()
+    if (!conv || conv.channel !== 'whatsapp' || !conv.guest_id) return
+    const { data: guest } = await ctx.db.from('guests').select('phone').eq('id', conv.guest_id).maybeSingle()
+    const phone = String(guest?.phone ?? '')
+    if (!/^\d{8,}$/.test(phone)) return
+    const text =
+      task.guest_lang === 'es'
+        ? 'Nuestro equipo indica que tu solicitud ya fue atendida. Si algo sigue sin funcionar, escríbenos y lo revisamos de nuevo. 🙏'
+        : 'Our team has let us know your request has been taken care of. If anything is still not right, just write to us and we will look at it again. 🙏'
+    const sent = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)
+    if (!sent.success) {
+      await logEvent(ctx, task.id, 'guest_update_failed', `No se pudo avisar al huésped: ${sent.error ?? 'send failed'}`)
+      return
+    }
+    await ctx.db.from('messages').insert({ tenant_id: ctx.tenantId, conversation_id: task.conversation_id, sender_type: 'lana', content: text })
+    await logEvent(ctx, task.id, 'guest_informed_done', 'Se avisó al huésped que su solicitud fue atendida')
+  } catch {
+    // Courtesy message only.
   }
 }
 
@@ -135,7 +175,7 @@ export async function onGuestTaskAccepted(ctx: EngineContext, task: TaskRow & { 
     }
     await ctx.db.from('messages').insert({ tenant_id: ctx.tenantId, conversation_id: task.conversation_id, sender_type: 'lana', content: text })
     await ctx.db.from('maintenance_tasks').update({ guest_notified_at: new Date().toISOString() }).eq('id', task.id)
-    await logEvent(ctx, task.id, 'guest_informed', 'The guest was told someone is on their way / looking into it')
+    await logEvent(ctx, task.id, 'guest_informed', 'Se avisó al huésped que alguien va en camino o lo está revisando')
   } catch {
     // The guest update is a courtesy; the task itself must carry on.
   }

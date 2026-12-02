@@ -24,7 +24,7 @@ import {
   sendMaintenanceTemplate,
   type TemplateChoice,
 } from './maintenance-template'
-import { onGuestTaskAccepted } from './guest-maintenance'
+import { onGuestTaskAccepted, onGuestTaskCompleted } from './guest-maintenance'
 import { addLocalDays, addLocalMonths, fromZoned, hhmmToMinutes, localDate, zonedParts } from './tz'
 
 type DB = ReturnType<typeof createServiceClient>
@@ -997,6 +997,7 @@ export async function completeTask(ctx: EngineContext, task: TaskRow, how: { sou
   )
   await spawnNext(ctx, task)
   await startFollowUp(ctx, task)
+  await onGuestTaskCompleted(ctx, task)
 
   // Capacity freed up: bring this person's next overdue reminder forward.
   if (task.assigned_to) {
@@ -1137,8 +1138,33 @@ async function ensureCarryOverReminders(ctx: EngineContext, today: string): Prom
   }
 }
 
+/** Urgent guest requests nobody accepted within 10 minutes: tell the maintenance contact (once). */
+async function alertUnacceptedGuestTasks(ctx: EngineContext) {
+  const { data } = await ctx.db
+    .from('maintenance_tasks')
+    .select('*')
+    .eq('tenant_id', ctx.tenantId)
+    .not('contact_alert_due_at', 'is', null)
+    .is('contact_alerted_at', null)
+    .lte('contact_alert_due_at', new Date().toISOString())
+    .in('status', ['scheduled', 'waiting'])
+  for (const t of (data ?? []) as TaskRow[]) {
+    // Claim it first so two runs never alert twice.
+    const { data: claimed } = await ctx.db
+      .from('maintenance_tasks')
+      .update({ contact_alerted_at: new Date().toISOString() })
+      .eq('id', t.id)
+      .is('contact_alerted_at', null)
+      .select('id')
+      .maybeSingle()
+    if (!claimed) continue
+    await alertMaintenanceContact(ctx, t, 'Tarea urgente creada por solicitud de un huésped; nadie la ha aceptado en 10 minutos.')
+  }
+}
+
 export async function runTenantTick(tenantId: string) {
   const ctx = await loadEngineContext(tenantId)
+  await alertUnacceptedGuestTasks(ctx).catch((e) => console.error('[maintenance] guest task alert failed', e))
   const today = localDate(new Date(), ctx.tz)
 
   // 1) Unfinished work from earlier days (checked every run, so it happens right after midnight):

@@ -4,7 +4,7 @@ import { getMapping, sendMappedTemplate } from './message-templates'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EscalationContact } from './escalation-contacts'
 import { hhmmToMinutes, zonedParts } from './tz'
-import { createGuestMaintenanceTask } from './guest-maintenance'
+import { createGuestMaintenanceTask, nextHoursStart } from './guest-maintenance'
 
 export interface EscalationInput {
   category: string
@@ -98,8 +98,17 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
     const tz = (data?.timezone as string) || 'America/Mexico_City'
     held = !isWithinHours(a.contact.hours, tz)
   }
-  // A guest's maintenance problem becomes a task for whoever on the team is free (urgent ones also alert the contact).
-  if (!held && a.contact.key === 'maintenance' && a.conversationId) {
+  // A guest's maintenance problem becomes a task for whoever on the team is free.
+  //  - In working hours: the task goes straight to a free staff member; for urgent ones the contact is alerted
+  //    only if nobody has accepted it after 10 minutes (the maintenance engine does that).
+  //  - Outside working hours: the contact is told now, staff are alerted first thing in the morning.
+  if (a.contact.key === 'maintenance' && a.conversationId) {
+    let tz = 'America/Mexico_City'
+    if (held) {
+      const { data } = await a.db.from('tenants').select('timezone').eq('id', a.tenantId).single()
+      tz = (data?.timezone as string) || tz
+    }
+    const urgent = a.input.urgency === 'urgent'
     const task = await createGuestMaintenanceTask({
       db: a.db,
       tenantId: a.tenantId,
@@ -109,14 +118,15 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
       summary: a.input.summary,
       room: a.input.roomNumber,
       urgency: a.input.urgency,
+      dueAt: held ? nextHoursStart(a.contact.hours!.start, tz) : null,
+      alertAfterMinutes: !held && urgent ? 10 : null,
     })
     if (task.created && task.taskId) {
-      const urgent = a.input.urgency === 'urgent'
-      let alerted = false
-      if (urgent || !task.assignedName) {
-        const note = task.assignedName ? `Task ${task.code} was created and sent to ${task.assignedName}.` : `Task ${task.code} was created, but nobody on the team is free to take it right now.`
-        const res = await notifyStaff(a.phoneNumberId, a.credentials, a.contact.phone, a.guestIdentifier, { ...a.input, summary: `${a.input.summary} (${note})` }, a.messageTemplates, a.guestName)
-        alerted = res.success
+      if (held) {
+        await notifyStaff(a.phoneNumberId, a.credentials, a.contact.phone, a.guestIdentifier, {
+          ...a.input,
+          summary: `${a.input.summary} (Fuera de horario: la tarea ${task.code} se enviará al equipo a primera hora de la mañana.)`,
+        }, a.messageTemplates, a.guestName)
       }
       const { data: esc } = await a.db
         .from('escalations')
@@ -126,7 +136,7 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
           guest_id: a.guestId,
           category: a.input.category,
           urgency: a.input.urgency ?? 'normal',
-          summary: `${a.input.summary} (Maintenance task ${task.code}${task.assignedName ? ` sent to ${task.assignedName}` : ' created'})`,
+          summary: `${a.input.summary} (Tarea de mantenimiento ${task.code}${held ? ', se enviará al equipo a primera hora' : task.assignedName ? ` enviada a ${task.assignedName}` : ' creada'})`,
           room: a.input.roomNumber ?? null,
           delivered: true,
           held: false,
@@ -134,10 +144,11 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
         .select('id')
         .single()
       if (esc?.id) await a.db.from('maintenance_tasks').update({ escalation_id: esc.id }).eq('id', task.taskId)
-      void alerted
       return {
         success: true,
-        note: 'A maintenance task has been created and sent to the team member who is free. Tell the guest the team has been notified and will take care of it; they will get another message as soon as someone is on their way or looking into it, so do not promise a time and do not say anyone has arrived.',
+        note: held
+          ? "It is outside the team's working hours. The maintenance contact has been informed and a task is scheduled so staff are alerted first thing in the morning. Kindly tell the guest the team has been notified, that it is outside working hours, and that someone will take care of it first thing in the morning. They will get another message as soon as someone is on their way or looking into it. Do not promise an exact time."
+          : 'A maintenance task has been created and sent to the team member who is free. Tell the guest the team has been notified and will take care of it; they will get another message as soon as someone is on their way or looking into it, so do not promise a time and do not say anyone has arrived.',
       }
     }
   }
