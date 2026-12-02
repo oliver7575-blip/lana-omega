@@ -21,6 +21,7 @@ const CATEGORIES = [
   { key: 'seasonal', label: 'Seasonal' },
   { key: 'interval', label: 'Every X hrs' },
   { key: 'none', label: 'One-off' },
+  { key: 'guest', label: '🛎 Guest one-off' },
   { key: 'urgent', label: '🚨 Urgent' },
 ]
 const STATUS_TABS = [
@@ -102,7 +103,7 @@ export default function MaintenancePage() {
         const ref = mode === 'completed' ? t.completed_at ?? t.updated_at : t.due_at
         return ref ? localParts(ref, tz).date === dateFilter : false
       })
-      .filter((t) => (category === 'all' ? true : category === 'urgent' ? t.priority === 'urgent' : t.recurrence_rule === category))
+      .filter((t) => (category === 'all' ? true : category === 'urgent' ? t.priority === 'urgent' : category === 'guest' ? Boolean(t.conversation_id) : category === 'none' ? t.recurrence_rule === 'none' && !t.conversation_id : t.recurrence_rule === category))
       .filter((t) => (mode === 'completed' || statusTab === 'all' ? true : t.status === statusTab))
       .sort((a, b) =>
         mode === 'completed'
@@ -263,7 +264,7 @@ export default function MaintenancePage() {
                     {t.priority === 'urgent' && <span className="ml-1.5 text-xs text-red-300">🚨</span>}
                   </p>
                   <p className="mt-0.5 break-words text-xs text-[#9fb3dc]">
-                    {[t.location ? `⌖ ${t.location}` : null, t.status === 'on_hold' ? 'Follow-up' : recurrenceLabel(t), t.status === 'on_hold' ? null : `${t.reminder_count} reminder${t.reminder_count === 1 ? '' : 's'}`, followUpLabel(t), t.paused ? '⏸ Paused' : null, t.status !== 'on_hold' && carriesOver(t) ? 'Carries over' : null].filter(Boolean).join(' · ')}
+                    {[t.location ? `⌖ ${t.location}` : null, t.status === 'on_hold' ? 'Follow-up' : t.conversation_id ? '🛎 Guest one-off' : recurrenceLabel(t), t.status === 'on_hold' ? null : `${t.reminder_count} reminder${t.reminder_count === 1 ? '' : 's'}`, followUpLabel(t), t.paused ? '⏸ Paused' : null, t.status !== 'on_hold' && carriesOver(t) ? 'Carries over' : null].filter(Boolean).join(' · ')}
                     {t.escalation_status === 'required' && <span className="text-[#8fb4ff]"> · Needs attention</span>}
                   </p>
                   <p className="mt-1 text-xs text-navy/70">
@@ -344,7 +345,7 @@ export default function MaintenancePage() {
                     {t.priority === 'urgent' && <span className="ml-2 text-xs text-red-300">🚨 Urgent</span>}
                   </p>
                   <p className="truncate text-xs text-[#9fb3dc]">
-                    {[t.location ? `⌖ ${t.location}` : null, t.priority, t.status === 'on_hold' ? 'Follow-up' : recurrenceLabel(t), t.status === 'on_hold' ? null : `${t.reminder_count} reminder${t.reminder_count === 1 ? '' : 's'}`, followUpLabel(t), t.paused ? '⏸ Paused' : null, t.status !== 'on_hold' && carriesOver(t) ? 'Carries over' : null].filter(Boolean).join(' · ')}
+                    {[t.location ? `⌖ ${t.location}` : null, t.priority, t.status === 'on_hold' ? 'Follow-up' : t.conversation_id ? '🛎 Guest one-off' : recurrenceLabel(t), t.status === 'on_hold' ? null : `${t.reminder_count} reminder${t.reminder_count === 1 ? '' : 's'}`, followUpLabel(t), t.paused ? '⏸ Paused' : null, t.status !== 'on_hold' && carriesOver(t) ? 'Carries over' : null].filter(Boolean).join(' · ')}
                     {t.escalation_status === 'required' && <span className="ml-2 text-[#8fb4ff]">· Needs attention</span>}
                   </p>
                 </button>

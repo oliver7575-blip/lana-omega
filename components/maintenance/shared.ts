@@ -1,5 +1,7 @@
 export interface Task {
   id: string
+  /** Set when Lana created the task from a guest's message. */
+  conversation_id?: string | null
   task_code: string
   title: string
   description: string | null
