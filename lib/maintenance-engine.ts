@@ -24,6 +24,7 @@ import {
   sendMaintenanceTemplate,
   type TemplateChoice,
 } from './maintenance-template'
+import { onGuestTaskAccepted } from './guest-maintenance'
 import { addLocalDays, addLocalMonths, fromZoned, hhmmToMinutes, localDate, zonedParts } from './tz'
 
 type DB = ReturnType<typeof createServiceClient>
@@ -68,6 +69,10 @@ export interface TaskRow {
   paused?: boolean
   carry_over?: boolean
   excluded_staff_id?: string | null
+  conversation_id?: string | null
+  escalation_id?: string | null
+  guest_lang?: string | null
+  guest_notified_at?: string | null
 }
 
 /**
@@ -1029,6 +1034,7 @@ export async function acknowledgeTask(ctx: EngineContext, task: TaskRow, text: s
   await ctx.db.from('maintenance_tasks').update({ status: 'in_progress', updated_at: new Date().toISOString() }).eq('id', task.id)
   await cancelPendingReminders(ctx, task.id)
   await logEvent(ctx, task.id, 'reply_acknowledged', text)
+  await onGuestTaskAccepted(ctx, task)
   if (isCarryOver(task)) {
     // No reminder the same day it is accepted: the first check-in is the next working morning at 8:01.
     const at = await scheduleMorningCheck(ctx, { ...task, status: 'in_progress' })
