@@ -102,7 +102,7 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
   //  - In working hours: the task goes straight to a free staff member; for urgent ones the contact is alerted
   //    only if nobody has accepted it after 10 minutes (the maintenance engine does that).
   //  - Outside working hours: the contact is told now, staff are alerted first thing in the morning.
-  if ((a.contact.key === 'maintenance' || a.contact.key === 'cleaning') && a.conversationId) {
+  if (a.contact.key === 'maintenance' && a.conversationId) {
     let tz = 'America/Mexico_City'
     if (held) {
       const { data } = await a.db.from('tenants').select('timezone').eq('id', a.tenantId).single()
