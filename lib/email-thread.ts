@@ -125,7 +125,7 @@ export async function guestForEmail(
 }
 
 /** The guest's email conversation, created if needed. */
-async function ensureEmailConversation(db: Db, tenantId: string, guestId: string): Promise<string | null> {
+export async function ensureEmailConversation(db: Db, tenantId: string, guestId: string): Promise<string | null> {
   const { data: open } = await db.from('conversations').select('id').eq('tenant_id', tenantId).eq('guest_id', guestId).eq('channel', 'email').neq('status', 'closed').order('created_at', { ascending: false }).limit(1).maybeSingle()
   if (open?.id) return open.id as string
   const { data: created } = await db.from('conversations').insert({ tenant_id: tenantId, guest_id: guestId, channel: 'email', status: 'active', last_message_at: new Date().toISOString() }).select('id').single()

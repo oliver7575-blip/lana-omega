@@ -114,6 +114,17 @@ export async function createGuestMaintenanceTask(a: {
   }
 }
 
+
+/** Emails the guest (same thread) through Lana's email follow-up, for requests that arrived by email. */
+async function emailGuestUpdate(ctx: EngineContext, task: TaskRow, tellGuest: string): Promise<boolean> {
+  if (!task.escalation_id) return false
+  const { data: esc } = await ctx.db.from('escalations').select('email_reply').eq('id', task.escalation_id).maybeSingle()
+  const er = esc?.email_reply as { to?: string } | null
+  if (!er?.to) return false
+  const { sendEmailFollowUp } = await import('./email-reply')
+  return sendEmailFollowUp(ctx.db as never, ctx.tenantId, er as never, tellGuest)
+}
+
 /** The next time the wall clock in `tz` reads `hhmm` (today if still ahead, otherwise tomorrow). */
 export function nextHoursStart(hhmm: string, tz: string): Date {
   const [h, m] = hhmm.split(':').map(Number)
@@ -126,8 +137,13 @@ export function nextHoursStart(hhmm: string, tz: string): Date {
 /** The staff member finished the task (replied TERMINADO): tell the guest. Never throws. */
 export async function onGuestTaskCompleted(ctx: EngineContext, task: TaskRow) {
   try {
-    if (!task.conversation_id || !ctx.whatsapp) return
+    if (!task.conversation_id) return
     const { data: conv } = await ctx.db.from('conversations').select('channel, guest_id').eq('id', task.conversation_id).maybeSingle()
+    if (conv?.channel === 'email') {
+      if (await emailGuestUpdate(ctx, task, 'Your request has been taken care of by our team. If anything is still not right, the guest can write back and we will look at it again.')) await logEvent(ctx, task.id, 'guest_informed_done', 'Se avisó al huésped por correo que su solicitud fue atendida')
+      return
+    }
+    if (!ctx.whatsapp) return
     if (!conv || conv.channel !== 'whatsapp' || !conv.guest_id) return
     const { data: guest } = await ctx.db.from('guests').select('phone').eq('id', conv.guest_id).maybeSingle()
     const phone = String(guest?.phone ?? '')
@@ -158,8 +174,16 @@ export async function onGuestTaskAccepted(ctx: EngineContext, task: TaskRow & { 
         .eq('id', task.escalation_id)
         .is('handled_at', null)
     }
-    if (!task.conversation_id || task.guest_notified_at || !ctx.whatsapp) return
+    if (!task.conversation_id || task.guest_notified_at) return
     const { data: conv } = await ctx.db.from('conversations').select('channel, guest_id').eq('id', task.conversation_id).maybeSingle()
+    if (conv?.channel === 'email') {
+      if (await emailGuestUpdate(ctx, task, 'One of our staff members is now on their way or looking into the request.')) {
+        await ctx.db.from('maintenance_tasks').update({ guest_notified_at: new Date().toISOString() }).eq('id', task.id)
+        await logEvent(ctx, task.id, 'guest_informed', 'Se avisó al huésped por correo que alguien lo está atendiendo')
+      }
+      return
+    }
+    if (!ctx.whatsapp) return
     if (!conv || conv.channel !== 'whatsapp' || !conv.guest_id) return
     const { data: guest } = await ctx.db.from('guests').select('phone').eq('id', conv.guest_id).maybeSingle()
     const phone = String(guest?.phone ?? '')

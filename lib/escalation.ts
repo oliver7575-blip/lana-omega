@@ -91,7 +91,7 @@ export interface DispatchArgs {
  * Sends the staff alert now, or, when the contact has working hours and it is outside them,
  * saves it as "held" so the morning digest sends it. Always records the escalation row.
  */
-export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationResult & { held?: boolean; note?: string }> {
+export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationResult & { held?: boolean; note?: string; taskCreated?: boolean; afterHours?: boolean }> {
   let held = false
   if (a.contact.hours) {
     const { data } = await a.db.from('tenants').select('timezone').eq('id', a.tenantId).single()
@@ -102,7 +102,7 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
   //  - In working hours: the task goes straight to a free staff member; for urgent ones the contact is alerted
   //    only if nobody has accepted it after 10 minutes (the maintenance engine does that).
   //  - Outside working hours: the contact is told now, staff are alerted first thing in the morning.
-  if (a.contact.key === 'maintenance' && a.conversationId) {
+  if ((a.contact.key === 'maintenance' || a.contact.key === 'cleaning') && a.conversationId) {
     let tz = 'America/Mexico_City'
     if (held) {
       const { data } = await a.db.from('tenants').select('timezone').eq('id', a.tenantId).single()
@@ -140,12 +140,15 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
           room: a.input.roomNumber ?? null,
           delivered: true,
           held: false,
+          ...(a.emailReply ? { email_reply: a.emailReply } : {}),
         })
         .select('id')
         .single()
       if (esc?.id) await a.db.from('maintenance_tasks').update({ escalation_id: esc.id }).eq('id', task.taskId)
       return {
         success: true,
+        taskCreated: true,
+        afterHours: held,
         note: held
           ? "It is outside the team's working hours. The maintenance contact has been informed and a task is scheduled so staff are alerted first thing in the morning. Kindly tell the guest the team has been notified, that it is outside working hours, and that someone will take care of it first thing in the morning. They will get another message as soon as someone is on their way or looking into it. Do not promise an exact time."
           : 'A maintenance task has been created and sent to the team member who is free. Tell the guest the team has been notified and will take care of it; they will get another message as soon as someone is on their way or looking into it, so do not promise a time and do not say anyone has arrived.',
