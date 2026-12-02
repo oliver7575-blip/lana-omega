@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { InboxListRow } from './InboxList'
 
-type Filter = 'all' | 'unread' | 'needs' | 'guests'
+type Filter = 'all' | 'unread' | 'needs' | 'guests' | 'taken'
 
 const CHANNEL_CLS: Record<string, string> = {
   whatsapp: 'bg-[#1f8a5b]/35 text-[#8be0b4]',
@@ -24,6 +24,8 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
   // Opening Messages lands on "Needs me" when anything there is waiting, otherwise on "All" (decided once, so the list doesn't jump while working).
   const [filter, setFilter] = useState<Filter>(() => (rows.some(needsMe) ? 'needs' : 'all'))
   const [override, setOverride] = useState<Record<string, boolean>>({})
+  const [statusOv, setStatusOv] = useState<Record<string, string>>({})
+  const taken = (r: InboxListRow) => (r.id in statusOv ? statusOv[r.id] : r.status) === 'human_takeover'
   const isUnread = (r: InboxListRow) => (r.id in override ? override[r.id] : r.unread)
 
   const counts = {
@@ -31,9 +33,17 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
     unread: rows.filter(isUnread).length,
     needs: rows.filter(needsMe).length,
     guests: rows.filter((r) => r.guestStage).length,
+    taken: rows.filter(taken).length,
   }
-  const shown = rows.filter((r) => (filter === 'unread' ? isUnread(r) : filter === 'needs' ? needsMe(r) : filter === 'guests' ? Boolean(r.guestStage) : true))
+  const shown = rows.filter((r) => (filter === 'unread' ? isUnread(r) : filter === 'needs' ? needsMe(r) : filter === 'guests' ? Boolean(r.guestStage) : filter === 'taken' ? taken(r) : true))
     .sort((a, b) => (filter === 'guests' ? (a.guestStage === b.guestStage ? 0 : a.guestStage === 'in' ? -1 : 1) : 0))
+
+  async function handBack(id: string) {
+    setStatusOv((o) => ({ ...o, [id]: 'active' }))
+    const res = await fetch(`/api/conversations/${id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }) })
+    if (!res.ok) setStatusOv((o) => ({ ...o, [id]: 'human_takeover' }))
+    else router.refresh()
+  }
 
   async function markAllRead() {
     const ids = rows.filter(isUnread).map((r) => r.id)
@@ -47,10 +57,10 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
     <button
       key={key}
       onClick={() => setFilter(key)}
-      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] transition ${filter === key ? 'border-white/30 bg-white/15 text-white' : 'border-line text-navy/70 hover:bg-white/[0.05]'}`}
+      className={`flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition ${filter === key ? 'border-white/30 bg-white/15 text-white' : 'border-line text-navy/70 hover:bg-white/[0.05]'}`}
     >
       {label}
-      {n > 0 && <span className={`rounded-full px-1.5 text-[10.5px] leading-4 ${hot ? 'bg-[#ef4d3f] text-white' : 'bg-white/10'}`}>{n}</span>}
+      {n > 0 && <span className={`rounded-full px-1.5 text-[10px] leading-4 ${hot ? 'bg-[#ef4d3f] text-white' : 'bg-white/10'}`}>{n}</span>}
     </button>
   )
 
@@ -64,10 +74,11 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
           className="block w-full rounded-full border border-line bg-surface px-4 py-1.5 text-sm text-navy outline-none placeholder:text-navy/40 focus:border-clay"
         />
       </form>
-      <div className="mb-2 flex flex-wrap gap-1.5">
+      <div className="mb-2 flex flex-wrap gap-1">
         {chip('all', 'All', counts.all)}
         {chip('guests', 'Guests', counts.guests)}
         {chip('needs', 'Needs me', counts.needs, true)}
+        {chip('taken', 'Taken over', counts.taken)}
         {chip('unread', 'Unread', counts.unread)}
       </div>
       <div className="mb-1 flex items-center justify-between px-1 text-[11px] text-navy/50">
@@ -81,12 +92,22 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
           const unread = isUnread(r)
           const sel = r.id === selectedId
           return (
+            <div key={r.id}>
+            {filter === 'taken' && (
+              <button
+                onClick={() => handBack(r.id)}
+                title="Hand this conversation back to Lana"
+                className="mb-0.5 ml-1 flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-[10.5px] text-purple-200 hover:bg-white/[0.06]"
+              >
+                <span className="relative inline-block h-3.5 w-6 rounded-full bg-purple-400/70"><span className="absolute left-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-white" /></span>
+                Hand back to Lana
+              </button>
+            )}
             <Link
-              key={r.id}
               href={`/inbox?c=${r.id}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
               scroll={false}
               onClick={() => { if (unread) setOverride((o) => ({ ...o, [r.id]: false })) }}
-              className={`flex items-start gap-2.5 rounded-xl border-l-2 px-3 py-2.5 transition ${r.status === 'human_takeover' ? 'border-purple-400/50' : 'border-transparent'} ${sel ? 'bg-white/[0.11]' : 'hover:bg-white/[0.05]'}`}
+              className={`flex items-start gap-2.5 rounded-xl border-l-2 px-3 py-2.5 transition ${taken(r) ? 'border-purple-400/50' : 'border-transparent'} ${sel ? 'bg-white/[0.11]' : 'hover:bg-white/[0.05]'}`}
             >
               <div className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper font-display text-base italic text-white">
                 {r.name ? r.name[0].toUpperCase() : '·'}
@@ -97,7 +118,7 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
                   <span className="flex min-w-0 items-center gap-1.5">
                     {r.roomNo && <span className="shrink-0 rounded-md bg-[#e5382b] px-1.5 py-px text-[11px] font-bold text-white shadow-sm">{r.roomNo}</span>}
                     <span className={`truncate text-[13.5px] text-white ${unread ? 'font-semibold' : ''}`}>{r.name || r.phone || 'Guest'}</span>
-                    {r.status === 'human_takeover' && (
+                    {taken(r) && (
                       <svg className="h-3 w-3 shrink-0 text-purple-300/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Taken over by staff"><title>Taken over by staff — Lana is not answering</title><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
                     )}
                   </span>
@@ -117,6 +138,7 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
                 </div>
               </div>
             </Link>
+            </div>
           )
         })}
       </div>
