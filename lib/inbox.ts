@@ -112,7 +112,19 @@ export async function loadInbox(
     if (guestFilter.length === 0) return { rows: [], total: 0 }
     q = q.in('guest_id', guestFilter)
   }
-  const { data: allConvs, count } = await q
+  const { data: firstConvs, count } = await q
+  let allConvs = firstConvs ?? []
+  // The list is capped at the 100 most recent chats; in-house and arriving guests must still be there for the Guests folder.
+  if (!guestFilter && !opts.q && stageByGuest.size) {
+    const have = new Set(allConvs.map((c) => c.id as string))
+    const { data: extra } = await supabase
+      .from('conversations')
+      .select('id, channel, status, guest_id, last_message_at, lana_failed_at, automated_sender')
+      .neq('status', 'closed')
+      .in('guest_id', [...stageByGuest.keys()])
+    allConvs = [...allConvs, ...(extra ?? []).filter((c) => !have.has(c.id as string))]
+    allConvs.sort((a, b) => String(b.last_message_at ?? '').localeCompare(String(a.last_message_at ?? '')))
+  }
   // A guest's email thread is shown inside their other conversation, so it gets no row of its own there.
   const withOtherThread = new Set((allConvs ?? []).filter((c) => c.channel !== 'email' && c.guest_id).map((c) => c.guest_id as string))
   const convs = (allConvs ?? []).filter((c) => !(c.channel === 'email' && c.guest_id && withOtherThread.has(c.guest_id as string)))
