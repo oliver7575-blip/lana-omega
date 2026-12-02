@@ -233,6 +233,7 @@ function Popup({ reservationId, guestName, onClose }: Props & { onClose: () => v
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} disabled={!conv}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
             placeholder={conv?.windowOpen === false ? 'Why are you writing? One short sentence.' : file ? 'Add a caption (optional)…' : 'Write a message…'}
+            style={{ background: '#fff', color: '#1f2937', colorScheme: 'light' }}
             className="min-w-0 flex-1 resize-none rounded-[14px] border border-[#dde2ea] px-3 py-2 text-[13px] outline-none focus:border-[#128c7e] focus:ring-2 focus:ring-[#128c7e]/15" />
           <button disabled={!conv || (!text.trim() && !file) || busy} onClick={send} className={`${priTeal} !h-9 !px-4 !text-[12.5px]`}>{busy ? '…' : 'Send'}</button>
         </div>
