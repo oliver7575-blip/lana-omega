@@ -231,10 +231,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         <div className="ml-8 border-l border-line pl-2">
           {sub('/cloudbeds', 'Dashboard', pathname === '/cloudbeds')}
           {sub('/cloudbeds/calendar', 'Calendar', pathname.startsWith('/cloudbeds/calendar'))}
+          {sub('/reservations', 'Reservations', isReservations, info?.unreadReservations)}
         </div>
-        {item('/reservations', 'Reservations', ListIcon, isReservations, info?.unreadReservations)}
+        {item('/inbox', 'Messages', MailIcon, isInbox)}
         <div className="ml-8 border-l border-line pl-2">
-          {sub('/inbox', 'Messages', isInbox)}
           {sub('/email-inquiries', 'Email Inquiries', pathname.startsWith('/email-inquiries'), info?.unreadEmails)}
         </div>
         {item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
