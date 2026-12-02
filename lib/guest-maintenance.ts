@@ -50,7 +50,11 @@ export async function createGuestMaintenanceTask(a: {
   alertAfterMinutes?: number | null
 }): Promise<GuestTaskResult> {
   try {
-    const ctx = await loadEngineContext(a.tenantId, a.db as never)
+    // Hotels sharing a maintenance team keep their tasks (and staff, reminders, replies) under the home hotel.
+    const { data: own } = await a.db.from('tenants').select('name, maintenance_home_tenant_id').eq('id', a.tenantId).maybeSingle()
+    const homeId = (own?.maintenance_home_tenant_id as string | null) || a.tenantId
+    const hotel = homeId !== a.tenantId ? String(own?.name ?? '') : ''
+    const ctx = await loadEngineContext(homeId, a.db as never)
     const staff = (await loadStaff(ctx)).filter((s) => s.active)
     if (staff.length === 0) return { created: false }
 
@@ -77,17 +81,18 @@ export async function createGuestMaintenanceTask(a: {
 
     const picked = await pickStaff(ctx)
     const room = a.room?.trim() || null
-    const title = `Solicitud de huésped${room ? ` · Hab. ${room}` : ''}: ${a.summary.replace(/\s+/g, ' ').slice(0, 110)}`
+    const title = `Solicitud de huésped${hotel ? ` (${hotel})` : ''}${room ? ` · Hab. ${room}` : ''}: ${a.summary.replace(/\s+/g, ' ').slice(0, 110)}`
     for (let attempt = 0; attempt < 5; attempt++) {
       const { data, error } = await a.db
         .from('maintenance_tasks')
         .insert({
-          tenant_id: a.tenantId,
+          tenant_id: homeId,
+          source_tenant_id: a.tenantId,
           task_code: newTaskCode(),
           status: 'scheduled',
           title,
           description: `${a.summary}\n\nReportado por el huésped a través de Lana.`,
-          location: room,
+          location: hotel && room ? `${hotel} · ${room}` : room,
           priority: a.urgency === 'urgent' ? 'urgent' : 'routine',
           due_at: (a.dueAt ?? new Date()).toISOString(),
           recurrence_rule: 'none',
@@ -105,7 +110,7 @@ export async function createGuestMaintenanceTask(a: {
       await scheduleReminder(ctx, data.id as string, a.dueAt ?? new Date())
       await logEvent(ctx, data.id as string, 'created', 'Creada a partir de una solicitud de un huésped atendida por Lana')
       // Send the first reminder now instead of waiting for the next scheduled run (unless it is meant for later).
-      if (!a.dueAt) void runTenantTick(a.tenantId).catch(() => {})
+      if (!a.dueAt) void runTenantTick(homeId).catch(() => {})
       return { created: true, code: data.task_code as string, taskId: data.id as string, assignedName: picked?.name ?? null }
     }
     return { created: false }
@@ -125,6 +130,13 @@ async function emailGuestUpdate(ctx: EngineContext, task: TaskRow, tellGuest: st
   return sendEmailFollowUp(ctx.db as never, ctx.tenantId, er as never, tellGuest)
 }
 
+/** The hotel the guest belongs to (their WhatsApp number, their conversation) — the home hotel unless the task came from a sister hotel. */
+async function guestHotelCtx(home: EngineContext, task: { source_tenant_id?: string | null }): Promise<EngineContext> {
+  const src = task.source_tenant_id
+  if (!src || src === home.tenantId) return home
+  return loadEngineContext(src, home.db)
+}
+
 /** The next time the wall clock in `tz` reads `hhmm` (today if still ahead, otherwise tomorrow). */
 export function nextHoursStart(hhmm: string, tz: string): Date {
   const [h, m] = hhmm.split(':').map(Number)
@@ -135,12 +147,13 @@ export function nextHoursStart(hhmm: string, tz: string): Date {
 }
 
 /** The staff member finished the task (replied TERMINADO): tell the guest. Never throws. */
-export async function onGuestTaskCompleted(ctx: EngineContext, task: TaskRow) {
+export async function onGuestTaskCompleted(homeCtx: EngineContext, task: TaskRow) {
   try {
+    const ctx = await guestHotelCtx(homeCtx, task)
     if (!task.conversation_id) return
     const { data: conv } = await ctx.db.from('conversations').select('channel, guest_id').eq('id', task.conversation_id).maybeSingle()
     if (conv?.channel === 'email') {
-      if (await emailGuestUpdate(ctx, task, 'Your request has been taken care of by our team. If anything is still not right, the guest can write back and we will look at it again.')) await logEvent(ctx, task.id, 'guest_informed_done', 'Se avisó al huésped por correo que su solicitud fue atendida')
+      if (await emailGuestUpdate(ctx, task, 'Your request has been taken care of by our team. If anything is still not right, the guest can write back and we will look at it again.')) await logEvent(homeCtx, task.id, 'guest_informed_done', 'Se avisó al huésped por correo que su solicitud fue atendida')
       return
     }
     if (!ctx.whatsapp) return
@@ -154,19 +167,20 @@ export async function onGuestTaskCompleted(ctx: EngineContext, task: TaskRow) {
         : 'Our team has let us know your request has been taken care of. If anything is still not right, just write to us and we will look at it again. 🙏'
     const sent = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)
     if (!sent.success) {
-      await logEvent(ctx, task.id, 'guest_update_failed', `No se pudo avisar al huésped: ${sent.error ?? 'send failed'}`)
+      await logEvent(homeCtx, task.id, 'guest_update_failed', `No se pudo avisar al huésped: ${sent.error ?? 'send failed'}`)
       return
     }
     await ctx.db.from('messages').insert({ tenant_id: ctx.tenantId, conversation_id: task.conversation_id, sender_type: 'lana', content: text })
-    await logEvent(ctx, task.id, 'guest_informed_done', 'Se avisó al huésped que su solicitud fue atendida')
+    await logEvent(homeCtx, task.id, 'guest_informed_done', 'Se avisó al huésped que su solicitud fue atendida')
   } catch {
     // Courtesy message only.
   }
 }
 
 /** A staff member accepted the task: tell the guest, and clear the linked escalation. Never throws. */
-export async function onGuestTaskAccepted(ctx: EngineContext, task: TaskRow & { conversation_id?: string | null; escalation_id?: string | null; guest_lang?: string | null; guest_notified_at?: string | null }) {
+export async function onGuestTaskAccepted(homeCtx: EngineContext, task: TaskRow & { conversation_id?: string | null; escalation_id?: string | null; guest_lang?: string | null; guest_notified_at?: string | null }) {
   try {
+    const ctx = await guestHotelCtx(homeCtx, task)
     if (task.escalation_id) {
       await ctx.db
         .from('escalations')
@@ -179,7 +193,7 @@ export async function onGuestTaskAccepted(ctx: EngineContext, task: TaskRow & { 
     if (conv?.channel === 'email') {
       if (await emailGuestUpdate(ctx, task, 'One of our staff members is now on their way or looking into the request.')) {
         await ctx.db.from('maintenance_tasks').update({ guest_notified_at: new Date().toISOString() }).eq('id', task.id)
-        await logEvent(ctx, task.id, 'guest_informed', 'Se avisó al huésped por correo que alguien lo está atendiendo')
+        await logEvent(homeCtx, task.id, 'guest_informed', 'Se avisó al huésped por correo que alguien lo está atendiendo')
       }
       return
     }
@@ -194,12 +208,12 @@ export async function onGuestTaskAccepted(ctx: EngineContext, task: TaskRow & { 
         : 'One of our staff members is now on their way or looking into it. Thank you for your patience! 🙏'
     const sent = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)
     if (!sent.success) {
-      await logEvent(ctx, task.id, 'guest_update_failed', `Could not tell the guest: ${sent.error ?? 'send failed'}`)
+      await logEvent(homeCtx, task.id, 'guest_update_failed', `Could not tell the guest: ${sent.error ?? 'send failed'}`)
       return
     }
     await ctx.db.from('messages').insert({ tenant_id: ctx.tenantId, conversation_id: task.conversation_id, sender_type: 'lana', content: text })
     await ctx.db.from('maintenance_tasks').update({ guest_notified_at: new Date().toISOString() }).eq('id', task.id)
-    await logEvent(ctx, task.id, 'guest_informed', 'Se avisó al huésped que alguien va en camino o lo está revisando')
+    await logEvent(homeCtx, task.id, 'guest_informed', 'Se avisó al huésped que alguien va en camino o lo está revisando')
   } catch {
     // The guest update is a courtesy; the task itself must carry on.
   }

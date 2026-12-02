@@ -73,6 +73,7 @@ export interface TaskRow {
   escalation_id?: string | null
   guest_lang?: string | null
   guest_notified_at?: string | null
+  source_tenant_id?: string | null
 }
 
 /**
