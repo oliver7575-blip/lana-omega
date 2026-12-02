@@ -85,7 +85,7 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
               href={`/inbox?c=${r.id}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
               scroll={false}
               onClick={() => { if (unread) setOverride((o) => ({ ...o, [r.id]: false })) }}
-              className={`flex items-start gap-2.5 rounded-xl px-3 py-2.5 transition ${sel ? 'bg-white/[0.11]' : 'hover:bg-white/[0.05]'}`}
+              className={`flex items-start gap-2.5 rounded-xl border-l-2 px-3 py-2.5 transition ${r.status === 'human_takeover' ? 'border-purple-400/50' : 'border-transparent'} ${sel ? 'bg-white/[0.11]' : 'hover:bg-white/[0.05]'}`}
             >
               <div className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper font-display text-base italic text-white">
                 {r.name ? r.name[0].toUpperCase() : '·'}
@@ -93,14 +93,18 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`truncate text-[13.5px] text-white ${unread ? 'font-semibold' : ''}`}>{r.name || r.phone || 'Guest'}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className={`truncate text-[13.5px] text-white ${unread ? 'font-semibold' : ''}`}>{r.name || r.phone || 'Guest'}</span>
+                    {r.status === 'human_takeover' && (
+                      <svg className="h-3 w-3 shrink-0 text-purple-300/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Taken over by staff"><title>Taken over by staff — Lana is not answering</title><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
+                    )}
+                  </span>
                   <span className="shrink-0 text-[11px] text-navy/45">{r.ago.replace(' ago', '')}</span>
                 </div>
                 <p className={`truncate text-[12.5px] ${unread ? 'text-navy' : 'text-navy/60'}`}>{r.preview}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   <span className={`rounded-full px-2 py-px text-[10px] ${CHANNEL_CLS[r.channel] ?? 'bg-white/10 text-navy/70'}`}>{CHANNEL_LABEL[r.channel] ?? r.channel}</span>
                   {r.needsAttention && <span className="rounded-full bg-[#ef4d3f]/25 px-2 py-px text-[10px] text-[#ffb3ab]">needs me</span>}
-                  {r.status === 'human_takeover' && <span className="rounded-full bg-purple-500/20 px-2 py-px text-[10px] text-purple-300">staff</span>}
                   {r.waitingHours != null && r.waitingHours >= 2 && (
                     <span className={`rounded-full px-2 py-px text-[10px] ${r.waitingHours >= 24 ? 'bg-[#4a1a1a] text-[#ffb3ab]' : 'bg-[#3a2a0c] text-[#ffcf80]'}`}>
                       waiting {r.waitingHours >= 24 ? `${Math.floor(r.waitingHours / 24)}d` : `${Math.floor(r.waitingHours)}h`}
