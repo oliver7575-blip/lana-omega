@@ -501,7 +501,10 @@ export interface DashRow {
 }
 
 function roomLabel(r: Json): string {
-  const rooms = (r.rooms as Json[]) ?? []
+  let rooms = (r.rooms as Json[]) ?? []
+  // A multi-room stay where some rooms are already checked out: only the rooms still in use count.
+  const live = rooms.filter((x) => stayStatus(x.roomStatus, '') !== 'checked_out')
+  if (live.length && live.length < rooms.length) rooms = live
   const names = rooms.map((x) => x.roomName).filter(Boolean) as string[]
   if (names.length) return [...new Set(names)].join(', ')
   const types = rooms.map((x) => x.roomTypeName).filter(Boolean) as string[]

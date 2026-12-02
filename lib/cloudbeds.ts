@@ -116,7 +116,15 @@ function daysFromToday(offset: number): string {
 function toLookupResult(match: Record<string, unknown>): ReservationLookupResult {
   const guestDetail = extractGuestDetail(match)
   const rooms = guestDetail?.rooms ?? []
-  const room = rooms[0]
+  // Multi-room stays: show a room that is still in use, not one the guest has already checked out of.
+  const topRooms = (match.rooms as { roomID?: unknown; roomStatus?: unknown }[] | undefined) ?? []
+  const out = new Set(
+    topRooms
+      .filter((x) => ['checked_out', 'checkedout'].includes(String(x.roomStatus ?? '').toLowerCase().replace(/[\s-]+/g, '_')))
+      .flatMap((x) => [String(x.roomID ?? ''), String((x as { roomName?: unknown }).roomName ?? '')])
+      .filter(Boolean)
+  )
+  const room = rooms.find((x) => !out.has(String((x as { roomID?: unknown }).roomID ?? '')) && !out.has(String(x.roomName ?? ''))) ?? rooms[0]
   return {
     found: true,
     reservationID: match.reservationID as string,
