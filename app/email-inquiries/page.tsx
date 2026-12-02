@@ -79,6 +79,14 @@ export default function EmailInquiriesPage() {
     if (change.category === 'review') load()
   }
 
+  async function ignoreSender(e: Email) {
+    if (!e.from_email) return
+    if (!confirm(`Ignore ${e.from_email}? Their emails leave the panel and future ones are not saved or answered. You can undo it in Settings → Ignored senders.`)) return
+    const res = await fetch('/api/ignored-senders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: e.from_email, label: e.from_name ?? '' }) })
+    if (res.ok) setEmails((list) => list.filter((m) => m.from_email !== e.from_email))
+    else alert((await res.json().catch(() => ({}))).error ?? 'Could not ignore this sender')
+  }
+
   async function markRead(ids: string[], read: boolean) {
     if (!ids.length) return
     setEmails((list) => list.map((e) => (ids.includes(e.id) ? { ...e, read } : e)))
@@ -301,6 +309,11 @@ export default function EmailInquiriesPage() {
                     <button onClick={() => patch(e.id, { status: e.status === 'new' ? 'done' : 'new' })} className="rounded-lg border border-line px-3 py-1.5 text-xs text-navy hover:bg-line/40">
                       {e.status === 'new' ? 'Mark handled' : 'Move back to "To handle"'}
                     </button>
+                    {e.from_email && (
+                      <button onClick={() => ignoreSender(e)} className="rounded-lg border border-line px-3 py-1.5 text-xs text-red-300 hover:bg-line/40">
+                        🚫 Ignore sender
+                      </button>
+                    )}
                     <label className="ml-auto flex items-center gap-1.5 text-xs text-navy/55">
                       Move to
                       <select value={e.category} onChange={(ev) => patch(e.id, { category: ev.target.value })} className="rounded-md border border-line bg-surface px-2 py-1 text-xs text-navy">

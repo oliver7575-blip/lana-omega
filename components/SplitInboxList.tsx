@@ -21,7 +21,8 @@ const needsMe = (r: InboxListRow) => r.status === 'human_takeover' || (r.waiting
 /** Left column of the Messages screen: filters, the conversation list, and the one that is open. */
 export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxListRow[]; selectedId: string | null; q?: string }) {
   const router = useRouter()
-  const [filter, setFilter] = useState<Filter>('all')
+  // Opening Messages lands on "Needs me" when something there is unseen, otherwise on "All" (decided once, so the list doesn't jump while working).
+  const [filter, setFilter] = useState<Filter>(() => (rows.some((r) => needsMe(r) && r.unread) ? 'needs' : 'all'))
   const [override, setOverride] = useState<Record<string, boolean>>({})
   const isUnread = (r: InboxListRow) => (r.id in override ? override[r.id] : r.unread)
 

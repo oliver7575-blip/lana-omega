@@ -348,6 +348,18 @@ export function QuickActions({
     return res.ok ? { ok: true, text: 'Marked unread' } : { ok: false, text: 'Could not update' }
   })
 
+  const ignore = () => {
+    if (!confirm('Ignore this sender? Their conversation leaves the panel, and their future messages are not saved, shown or answered by Lana. You can undo it in Settings → Ignored senders.')) return
+    setBusy('ignore'); setNote(null)
+    fetch('/api/ignored-senders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversationId }) })
+      .then(async (res) => {
+        const j = await res.json().catch(() => ({}))
+        if (res.ok) { router.push('/inbox'); router.refresh() }
+        else { setNote({ ok: false, text: j.error ?? 'Could not ignore this sender' }); setBusy(null) }
+      })
+      .catch(() => { setNote({ ok: false, text: 'Something went wrong' }); setBusy(null) })
+  }
+
   return (
     <div className="space-y-1.5">
       {reservationId && balance > 0 && (
@@ -360,6 +372,7 @@ export function QuickActions({
         <a className={btn} href={openLink} target="_blank" rel="noopener noreferrer">↗ <span>Open in Cloudbeds</span></a>
       )}
       <button className={btn} disabled={busy !== null} onClick={unread}>● <span>Mark as unread</span></button>
+      <button className={`${btn} !text-red-300`} disabled={busy !== null} onClick={ignore}>🚫 <span>Ignore sender</span></button>
       {note && <p className={`px-1 pt-1 text-xs ${note.ok ? 'text-emerald-300' : 'text-red-300'}`}>{note.text}</p>}
     </div>
   )

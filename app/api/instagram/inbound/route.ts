@@ -2,6 +2,7 @@ import { makePaymentTool } from '@/lib/payments/lana-tool'
 import { redactCardData } from '@/lib/card-redaction'
 import { makeReviewTool } from '@/lib/reviews'
 import { NextResponse, after } from 'next/server'
+import { isIgnoredSender } from '@/lib/ignored-senders'
 import { createServiceClient } from '@/lib/supabase/service'
 import { verifyMetaSignature } from '@/lib/verify-webhook'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
@@ -125,6 +126,8 @@ async function handleMessage(tenantId: string, conn: InstagramConnection, accoun
   // Card numbers and security codes never get stored or shown to the model.
   const text = redactCardData([ev.message?.text?.trim(), ...(await describeAttachments(ev))].filter(Boolean).join('\n')).text
   if (!text) return
+
+  if (await isIgnoredSender(supabase, tenantId, { instagramId: senderId })) return
 
   // ---- Guest & conversation ------------------------------------------------
   const guestKey = `ig:${senderId}`

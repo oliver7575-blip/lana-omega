@@ -1,3 +1,5 @@
+import { loadIgnored, matchesIgnored } from '@/lib/ignored-senders'
+import { createServiceClient } from '@/lib/supabase/service'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { readIds } from '@/lib/item-reads'
@@ -35,7 +37,12 @@ export async function GET(request: Request) {
     list.push({ id: a.id as string, filename: a.filename as string, content_type: a.content_type as string | null, size_bytes: a.size_bytes as number | null })
     byEmail.set(a.email_id as string, list)
   }
-  const emails = (data ?? []).map((e) => ({ ...e, read: reads.has(e.id as string), attachments: byEmail.get(e.id as string) ?? [] }))
+  // Blacklisted senders (Settings → Ignored senders) never show here.
+  const { data: tenantRow } = staff ? await supabase.from('staff_users').select('tenant_id').eq('id', staff.id as string).single() : { data: null }
+  const ignored = tenantRow ? await loadIgnored(createServiceClient(), tenantRow.tenant_id as string).catch(() => []) : []
+  const emails = (data ?? [])
+    .filter((e) => !matchesIgnored(ignored, { email: e.from_email as string | null }))
+    .map((e) => ({ ...e, read: reads.has(e.id as string), attachments: byEmail.get(e.id as string) ?? [] }))
   return NextResponse.json({ emails, lastChecked: state?.last_polled_at ?? null, lastError: state?.last_error ?? null })
 }
 

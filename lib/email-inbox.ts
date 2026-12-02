@@ -1,3 +1,4 @@
+import { isIgnoredSender } from './ignored-senders'
 import { emailSource, guestForEmail, logEmailMessage } from './email-thread'
 import { ImapFlow } from 'imapflow'
 import { simpleParser } from 'mailparser'
@@ -106,8 +107,10 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
         const { data: dup } = await db.from('inbound_emails').select('id').eq('tenant_id', tenantId).eq('message_id', messageId).maybeSingle()
         if (dup) continue
 
-        const sorted = await sortEmail(fromEmail, from?.name ?? '', subject, text, parsed.headers)
         const replyTo = parsed.replyTo?.value?.[0]?.address ?? null
+        // Blacklisted sender (Settings → Ignored senders): not stored, shown or answered.
+        if (await isIgnoredSender(db, tenantId, { email: fromEmail }) || (replyTo && (await isIgnoredSender(db, tenantId, { email: replyTo })))) continue
+        const sorted = await sortEmail(fromEmail, from?.name ?? '', subject, text, parsed.headers)
         // No address to reply to at all (no sender, or a no-reply/mailer address with no other reply-to) —
         // there's nothing a person could do by email either, so it's handled from the start.
         const noWayToReply = !canReplyToAddress(replyTo || fromEmail)

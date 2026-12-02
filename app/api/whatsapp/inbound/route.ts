@@ -3,6 +3,7 @@ import { redactCardData } from '@/lib/card-redaction'
 import { makeReviewTool } from '@/lib/reviews'
 import crypto from 'crypto'
 import { NextResponse, after } from 'next/server'
+import { isIgnoredSender } from '@/lib/ignored-senders'
 import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
 import { linkToSender, isLiveReservation } from '@/lib/reservation-link'
@@ -365,6 +366,9 @@ async function processInbound(msg: ExtractedMessage) {
     if ((await processEscalationReply(tenantId, from, msg.text, { phoneNumberId, credentials })).handled) return
     if ((await processMaintenanceButtonReply(tenantId, from, msg.text, 'free')).handled) return
   }
+
+  // Blacklisted sender (Settings → Ignored senders): nothing is stored, shown or answered.
+  if (await isIgnoredSender(supabase, tenantId, { phone: from })) return
 
   // ---- Guest + conversation -------------------------------------------------
 

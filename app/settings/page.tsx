@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import IgnoredSendersSettings from '@/components/IgnoredSendersSettings'
 
 const STARTER_TEMPLATE = [
   'You are the AI concierge for [HOTEL NAME], a [TYPE OF PROPERTY] in [CITY, COUNTRY].',
@@ -676,6 +677,8 @@ export default function SettingsPage() {
           </button>
         </form>
       </div>
+
+      <IgnoredSendersSettings />
 
       {canDelete && (
         <div style={{ marginTop: 48, borderTop: '1px solid #f0c0c0', paddingTop: 16 }}>
