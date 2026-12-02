@@ -9,6 +9,8 @@ import { hotelNowLabel, hotelToday } from './tz'
 import { ensureEmailConversation, guestForEmail, logEmailMessage } from './email-thread'
 import { parseEscalationContacts, findEscalationContact } from './escalation-contacts'
 import type { EncryptedPayload } from './crypto'
+import { cloudbedsForTenant } from './cloudbeds-tenant'
+import { dashList } from './cloudbeds-ops'
 
 /**
  * Lana answering guest emails. She replies only when she can answer from the
@@ -226,15 +228,29 @@ export async function composeEmailReply(
 
   const content = `From: ${mail.fromName} <${mail.fromEmail}>\nSubject: ${mail.subject}\n\n<guest_email>\n${guestMessage.slice(0, 5000)}\n</guest_email>`
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: CONCIERGE_MODEL, max_tokens: 900, system, messages: [{ role: 'user', content }] }),
-    })
-    const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } }
-    if (!res.ok) throw new Error(data.error?.message ?? `HTTP ${res.status}`)
-    const raw = (data.content ?? []).map((b) => b.text ?? '').join('').replace(/```json|```/g, '').trim()
-    const json = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as {
+    // The model sometimes answers with plain text, or runs out of room, instead of the JSON asked for: try once more
+    // with a firmer reminder (and more room) before giving up.
+    let json: Record<string, unknown> | null = null
+    let lastRaw = ''
+    for (let attempt = 0; attempt < 2 && !json; attempt++) {
+      const messages = attempt === 0
+        ? [{ role: 'user', content }]
+        : [{ role: 'user', content: `${content}\n\nAnswer with ONLY the JSON object described in your instructions — start with { and end with }, nothing before or after it.` }]
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: CONCIERGE_MODEL, max_tokens: attempt === 0 ? 1200 : 1800, system, messages }),
+        signal: AbortSignal.timeout(25000),
+      })
+      const text = await res.text()
+      let data: { content?: { type: string; text?: string }[]; error?: { message?: string } } = {}
+      try { data = JSON.parse(text) } catch { /* not JSON (gateway error page) */ }
+      if (!res.ok) { lastRaw = data.error?.message ?? `HTTP ${res.status}`; continue }
+      lastRaw = (data.content ?? []).map((b) => b.text ?? '').join('').replace(/```json|```/g, '').trim()
+      json = parseJsonObject(lastRaw)
+    }
+    if (!json) throw new Error(`no JSON in the answer: ${lastRaw.slice(0, 200)}`)
+    const parsed = json as {
       decision?: string
       reply?: string | null
       needs_staff?: boolean
@@ -244,25 +260,38 @@ export async function composeEmailReply(
       hold_reply_ask_room?: string | null
       reason?: string
     }
-    if (json.decision === 'none') {
-      return { decision: 'none', reply: null, needsStaff: false, reason: String(json.reason ?? 'No reply needed').slice(0, 300) }
+    if (parsed.decision === 'none') {
+      return { decision: 'none', reply: null, needsStaff: false, reason: String(parsed.reason ?? 'No reply needed').slice(0, 300) }
     }
-    const reply = typeof json.reply === 'string' ? json.reply.trim() : ''
-    if (json.decision === 'reply' && reply.length >= 20 && reply.length <= 2000) {
-      return { decision: 'reply', reply, needsStaff: Boolean(json.needs_staff), staffCategory: cleanCategory(json.staff_category), reason: String(json.reason ?? '').slice(0, 300) }
+    const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : ''
+    if (parsed.decision === 'reply' && reply.length >= 20 && reply.length <= 2000) {
+      return { decision: 'reply', reply, needsStaff: Boolean(parsed.needs_staff), staffCategory: cleanCategory(parsed.staff_category), reason: String(parsed.reason ?? '').slice(0, 300) }
     }
-    const hold = typeof json.hold_reply === 'string' ? json.hold_reply.trim() : ''
-    const holdAsk = typeof json.hold_reply_ask_room === 'string' ? json.hold_reply_ask_room.trim() : ''
-    const holdLate = typeof json.hold_reply_after_hours === 'string' ? json.hold_reply_after_hours.trim() : ''
+    const hold = typeof parsed.hold_reply === 'string' ? parsed.hold_reply.trim() : ''
+    const holdAsk = typeof parsed.hold_reply_ask_room === 'string' ? parsed.hold_reply_ask_room.trim() : ''
+    const holdLate = typeof parsed.hold_reply_after_hours === 'string' ? parsed.hold_reply_after_hours.trim() : ''
     return {
-      decision: 'staff', reply: null, needsStaff: true, staffCategory: cleanCategory(json.staff_category),
+      decision: 'staff', reply: null, needsStaff: true, staffCategory: cleanCategory(parsed.staff_category),
       holdReply: hold.length >= 15 && hold.length <= 800 ? hold : null,
       holdReplyAskRoom: holdAsk.length >= 15 && holdAsk.length <= 800 ? holdAsk : null,
       holdReplyAfterHours: holdLate.length >= 15 && holdLate.length <= 800 ? holdLate : null,
-      reason: String(json.reason ?? 'Needs a person').slice(0, 300),
+      reason: String(parsed.reason ?? 'Needs a person').slice(0, 300),
     }
   } catch (err) {
     console.error('[email-reply] writing the reply failed', err)
+    return null
+  }
+}
+
+/** The first complete {...} object in a model answer, or null. */
+function parseJsonObject(raw: string): Record<string, unknown> | null {
+  const a = raw.indexOf('{')
+  const b = raw.lastIndexOf('}')
+  if (a < 0 || b <= a) return null
+  try {
+    const v = JSON.parse(raw.slice(a, b + 1))
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+  } catch {
     return null
   }
 }
@@ -345,7 +374,38 @@ async function inHouseRoom(db: Db, tenantId: string, guestId: string): Promise<s
   return parts.length > 1 && parts[parts.length - 1].trim() ? parts[parts.length - 1].trim() : null
 }
 
-async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: ReplyMail, guestName: string, reason: string, category = 'reservations'): Promise<{ alerted: boolean; afterHours: boolean; unmatched: boolean }> {
+/** Hints the email sorter read from the message (used to find the guest's stay when there is no booking number). */
+export interface GuestHints { guestName?: string | null; room?: string | null; roomRequest?: boolean }
+
+const normName = (v: unknown) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').trim()
+
+/**
+ * The guest's current stay, found among today's in-house reservations in Cloudbeds: by the room they gave, else by
+ * their name (first name, or full name when two guests share it). Only a single, unambiguous match counts.
+ * Used for Airbnb / Booking.com relay emails that carry no booking number.
+ */
+async function inHouseStayByHints(db: Db, tenantId: string, hints: GuestHints): Promise<{ reservationID: string; guestName: string; room: string } | null> {
+  try {
+    const cb = await cloudbedsForTenant(db, tenantId)
+    if (!cb) return null
+    const rows = (await dashList(cb, 'inhouse', hotelToday())).filter((r) => r.room && !/unassigned/i.test(r.room))
+    const room = normName(hints.room).replace(/^(room|habitacion|hab|cuarto|rum|no|nr)\s*/, '').trim()
+    if (room) {
+      const byRoom = rows.filter((r) => r.room.split(',').map((x) => normName(x)).includes(room))
+      if (byRoom.length === 1) return { reservationID: byRoom[0].reservationID, guestName: byRoom[0].guestName, room: byRoom[0].room }
+    }
+    const words = normName(hints.guestName).split(/\s+/).filter((w) => w.length >= 2)
+    if (!words.length) return null
+    const byFirst = rows.filter((r) => normName(r.guestName).split(/\s+/).includes(words[0]))
+    const hits = byFirst.length > 1 && words.length > 1 ? byFirst.filter((r) => words.every((w) => normName(r.guestName).split(/\s+/).includes(w))) : byFirst
+    return hits.length === 1 ? { reservationID: hits[0].reservationID, guestName: hits[0].guestName, room: hits[0].room } : null
+  } catch (e) {
+    console.warn('[email-reply] in-house lookup failed', e instanceof Error ? e.message : e)
+    return null
+  }
+}
+
+async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: ReplyMail, guestName: string, reason: string, category = 'reservations', hints: GuestHints = {}): Promise<{ alerted: boolean; afterHours: boolean; unmatched: boolean; category: string }> {
   const contacts = parseEscalationContacts(tenant.escalation_contacts)
   const key = findEscalationContact(contacts, category) ? category : 'reservations'
   const contact = findEscalationContact(contacts, key)
@@ -357,7 +417,8 @@ async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: R
     .maybeSingle()
   const phoneNumberId = (wa?.config as { phone_number_id?: string } | null)?.phone_number_id
 
-  const summary = `Correo de huésped — ${reason} · ${guestName || mail.fromEmail} (${mail.fromEmail}) · Asunto: ${mail.subject}`
+  const who = hints.guestName || guestName || mail.fromEmail
+  let summary = `Correo de huésped — ${reason} · ${who} (${mail.fromEmail}) · Asunto: ${mail.subject}`
   const emailReply = { to: replyAddress(mail), messageId: mail.messageId, references: mail.references, subject: mail.subject, snippet: (mail.bodyText ?? '').slice(0, 500) }
 
   if (contact && wa?.status === 'connected' && wa.credentials && phoneNumberId) {
@@ -367,27 +428,38 @@ async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: R
     let room: string | undefined
     let unmatched = false
     if (key === 'maintenance' || key === 'cleaning') {
-      const g = await guestForEmail(db, tenantId, { fromEmail: mail.fromEmail, replyTo: mail.replyTo, fromName: mail.fromName, subject: mail.subject, body: mail.bodyText })
-      const r = g ? await inHouseRoom(db, tenantId, g.guestId) : null
+      const mailRef = { fromEmail: mail.fromEmail, replyTo: mail.replyTo, fromName: mail.fromName, subject: mail.subject, body: mail.bodyText }
+      let g = await guestForEmail(db, tenantId, mailRef)
+      let r = g ? await inHouseRoom(db, tenantId, g.guestId) : null
+      if (!r) {
+        // No booking number in the email (e.g. an Airbnb relay), or the saved booking has no room on it:
+        // look for the guest among today's in-house stays.
+        const stay = await inHouseStayByHints(db, tenantId, { ...hints, guestName: hints.guestName || g?.name || null })
+        if (stay) {
+          g ??= await guestForEmail(db, tenantId, { ...mailRef, bookingNumber: stay.reservationID })
+          r = stay.room
+          summary = `Correo de huésped — ${reason} · ${stay.guestName} (#${stay.reservationID}, hab. ${stay.room}) · Asunto: ${mail.subject}`
+        }
+      }
       if (g && r) {
         conversationId = await ensureEmailConversation(db, tenantId, g.guestId)
         guestId = g.guestId
         room = r
       } else {
-        unmatched = key === 'maintenance'
+        unmatched = true
       }
     }
     const result = await dispatchEscalation({
       db, tenantId, contact, phoneNumberId, credentials: wa.credentials as EncryptedPayload,
       guestIdentifier: mail.fromEmail, input: { category: key, summary, urgency: 'normal', ...(room ? { roomNumber: room } : {}) },
-      messageTemplates: tenant.message_templates, guestName: guestName || mail.fromName,
+      messageTemplates: tenant.message_templates, guestName: who,
       conversationId, guestId, emailReply,
     })
     if (!result.success) console.error('[email-reply] staff alert failed')
-    return { alerted: result.success, afterHours: Boolean(result.afterHours), unmatched }
+    return { alerted: result.success, afterHours: Boolean(result.afterHours), unmatched, category: key }
   }
   await db.from('escalations').insert({ tenant_id: tenantId, conversation_id: null, guest_id: null, category: key, urgency: 'normal', summary, room: null, delivered: false, email_reply: emailReply })
-  return { alerted: false, afterHours: false, unmatched: false }
+  return { alerted: false, afterHours: false, unmatched: false, category: key }
 }
 
 export interface EmailReplyContext { to: string; messageId: string; references: string | null; subject: string; snippet: string }
@@ -430,7 +502,11 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
     inReplyTo: ctx.messageId,
     references: [ctx.references, ctx.messageId].filter(Boolean).join(' ') || undefined,
   })
-  if (res.success) await logEmailInConversation(db, tenantId, ctx.to, ctx.subject, text)
+  if (res.success) {
+    await logEmailInConversation(db, tenantId, ctx.to, ctx.subject, text)
+    // Show on the email itself that the guest got the team's answer.
+    await db.from('inbound_emails').update({ reply_text: text, reply_status: 'sent', reply_detail: `Team's answer emailed to ${ctx.to}` }).eq('tenant_id', tenantId).eq('message_id', ctx.messageId)
+  }
   return res.success
 }
 
@@ -450,46 +526,63 @@ export async function answerGeneralEmail(
   tenant: ReplyTenant,
   mail: ReplyMail,
   body: string,
-  category?: string
-): Promise<void> {
-  if (!repliesEnabled(tenant)) return
+  category?: string,
+  hints: GuestHints = {}
+): Promise<{ alerted: boolean; staffCategory: string | null } | null> {
+  if (!repliesEnabled(tenant)) return null
   const setReply = (patch: Record<string, unknown>) => db.from('inbound_emails').update(patch).eq('id', mail.id)
   const markHandled = () => db.from('inbound_emails').update({ status: 'done' }).eq('id', mail.id)
-  const alertable = category === 'reservation'
+  const alertable = category === 'reservation' || Boolean(hints.roomRequest)
 
   const guard = await replyGuard(db, tenantId, mail)
   if (!guard.allow) {
     await setReply({ reply_status: 'not_sent', reply_detail: guard.detail })
-    return
+    return null
   }
   const d = await composeEmailReply(tenant, mail, body, undefined, tenantId)
   if (!d) {
+    // Lana couldn't write anything — a request about the room still has to reach the team.
+    if (hints.roomRequest) {
+      const a = await alertStaff(db, tenantId, tenant, mail, mail.fromName, 'solicitud del huésped sobre su habitación', 'maintenance', hints)
+      await setReply({ reply_status: 'failed', reply_detail: `Lana couldn't write a reply — please answer the guest yourself.${a.alerted ? ' Team alerted on WhatsApp.' : " Couldn't alert the team on WhatsApp — please check."}` })
+      return { alerted: a.alerted, staffCategory: a.category }
+    }
     await setReply({ reply_status: 'failed', reply_detail: "Lana couldn't write a reply — please answer this one yourself." })
     if (!guard.canSend) await markHandled()
-    return
+    return null
   }
   if (d.decision === 'none') {
     await setReply({ reply_status: 'not_sent', reply_detail: `No reply needed — ${d.reason || 'nothing to answer'}.` })
     await markHandled()
-    return
+    return null
   }
   if (d.decision === 'staff' || !d.reply) {
     const reason = d.reason || 'needs a person'
     let detail = `Lana didn't reply — ${reason}.`
     if (alertable || d.holdReply) {
-      const { alerted, afterHours, unmatched } = await alertStaff(db, tenantId, tenant, mail, mail.fromName, reason, d.staffCategory ?? 'reservations')
+      const staffCat = d.staffCategory ?? (hints.roomRequest ? 'maintenance' : 'reservations')
+      const { alerted, afterHours, unmatched, category: sent } = await alertStaff(db, tenantId, tenant, mail, mail.fromName, reason, staffCat, hints)
       detail += alerted ? ' Team alerted on WhatsApp.' : " Couldn't alert the team on WhatsApp — please check."
       // A short "I'll check" note goes to the guest only once the team has been alerted (or the alert is saved for their hours).
+      // When the guest couldn't be matched to a stay, the note asks for their name and room.
       if (alerted && d.holdReply && guard.canSend) {
         const ok = await deliverReply(db, tenantId, mail, `${(unmatched && d.holdReplyAskRoom) || (afterHours && d.holdReplyAfterHours) || d.holdReply}\n\n${emailSignature(tenant)}`, true, `holding reply — ${reason}`)
-        if (ok) { await setReply({ reply_detail: `${detail} Holding reply sent; Lana will email the answer when the team replies.` }); return }
+        if (ok) { await setReply({ reply_detail: `${detail} Holding reply sent${unmatched && d.holdReplyAskRoom ? ' (asked for the room number)' : ''}; Lana will email the answer when the team replies.` }); return { alerted, staffCategory: sent } }
       }
+      await setReply({ reply_status: 'not_sent', reply_detail: detail })
+      if (!guard.canSend) await markHandled()
+      return { alerted, staffCategory: sent }
     }
     await setReply({ reply_status: 'not_sent', reply_detail: detail })
     if (!guard.canSend) await markHandled()
-    return
+    return null
   }
   const sent = await deliverReply(db, tenantId, mail, d.reply, guard.canSend, d.needsStaff ? `part of it needs a person: ${d.reason}` : undefined)
-  if (d.needsStaff && alertable) await alertStaff(db, tenantId, tenant, mail, mail.fromName, d.reason || 'needs a person', d.staffCategory ?? 'reservations')
+  let out: { alerted: boolean; staffCategory: string | null } | null = null
+  if (d.needsStaff && alertable) {
+    const a = await alertStaff(db, tenantId, tenant, mail, mail.fromName, d.reason || 'needs a person', d.staffCategory ?? (hints.roomRequest ? 'maintenance' : 'reservations'), hints)
+    out = { alerted: a.alerted, staffCategory: a.category }
+  }
   if ((sent && !d.needsStaff) || !guard.canSend) await markHandled()
+  return out
 }

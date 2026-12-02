@@ -27,6 +27,12 @@ interface Sorted {
   summary: string
   arrival?: ArrivalInfo | null
   complaint?: boolean
+  /** The guest reports something broken / not working in their room, or asks for something to be brought or done there. */
+  roomRequest?: boolean
+  /** The guest's name as written in the message (Airbnb / Booking.com relays: the guest, not the platform). */
+  guestName?: string | null
+  /** A room number or name the guest gave ("room 15", "habitación 4"). */
+  room?: string | null
   review?: {
     platform?: string | null
     guest_name?: string | null
@@ -159,13 +165,22 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
             const g = await guestForEmail(db, tenantId, { fromEmail, replyTo, fromName: from?.name, subject, body: text })
             if (g) await logEmailMessage(db, tenantId, g.guestId, 'guest', { address: replyTo || fromEmail, source: emailSource(fromEmail), subject, text, at: receivedAt })
           }
-          if (sorted.arrival?.time) {
-            await handleArrivalEmail(tenantId, mail, sorted.arrival)
+          // A request about the room (something broken, a plunger, water…) is never an arrival-time email, and an
+          // arrival time only counts when the guest actually wrote that time — the sorter has invented one before.
+          const arrivalTime = !sorted.roomRequest && sorted.arrival?.time && timeWrittenIn(text, sorted.arrival.time) ? sorted.arrival : null
+          if (sorted.arrival?.time && !arrivalTime) console.warn('[email-inbox] ignored an arrival time that is not in the email', sorted.arrival.time, row.id)
+          let handledAsRoomRequest = false
+          if (arrivalTime) {
+            await handleArrivalEmail(tenantId, mail, arrivalTime)
           } else {
             tenantRow ??= (await db.from('tenants').select(REPLY_TENANT_COLUMNS).eq('id', tenantId).single<ReplyTenant>()).data
-            if (tenantRow) await answerGeneralEmail(db, tenantId, tenantRow, mail, text, sorted.category)
+            if (tenantRow) {
+              const out = await answerGeneralEmail(db, tenantId, tenantRow, mail, text, sorted.category, { guestName: sorted.guestName, room: sorted.room, roomRequest: sorted.roomRequest })
+              handledAsRoomRequest = Boolean(out?.alerted && (out.staffCategory === 'maintenance' || out.staffCategory === 'cleaning'))
+            }
           }
-          if (sorted.complaint && !mail.auto) {
+          // A maintenance / cleaning request that already went to the team (as a task or an alert) isn't sent again as a complaint.
+          if (sorted.complaint && !mail.auto && !handledAsRoomRequest) {
             tenantRow ??= (await db.from('tenants').select(REPLY_TENANT_COLUMNS).eq('id', tenantId).single<ReplyTenant>()).data
             if (tenantRow) {
               const number = text.match(/confirmation number:?\s*(\d{6,})/i)?.[1] ?? null
@@ -214,6 +229,33 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
   }
 }
 
+/**
+ * Whether the guest's text really contains the arrival time the sorter read (e.g. "14:00" ← "2 pm", "14h", "a las 2").
+ * Stops a made-up time from being written to the reservation.
+ */
+export function timeWrittenIn(text: string, time: string): boolean {
+  const [h, m] = time.split(':').map(Number)
+  if (!Number.isFinite(h)) return false
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  const hours = [...new Set([h, h12])].join('|')
+  const mm = String(m).padStart(2, '0')
+  const t = text.toLowerCase()
+  const patterns = [
+    new RegExp(`\\b0?(${hours})[:.h]${mm}\\b`), // 14:00, 2.00, 14h00
+    new RegExp(`\\b0?(${hours})(?:[:.]\\d{2})?\\s*(?:am|pm|a\\.\\s?m\\.?|p\\.\\s?m\\.?|h\\b|hrs?\\b|horas?\\b|uhr\\b)`), // 2 pm, 14 h, 14 hrs
+    new RegExp(`\\b(?:a las|at|around|about|by|sobre las|tipo|cerca de las|kl\\.?|om)\\s*0?(${hours})\\b`), // a las 2, at 14, kl 14
+    /\b(noon|mediod[ií]a|midnight|medianoche)\b/,
+  ]
+  // Hours written as words ("eight pm", "a las ocho", "kl åtta").
+  const words: Record<number, string[]> = {
+    1: ['one', 'una', 'ett'], 2: ['two', 'dos', 'två'], 3: ['three', 'tres', 'tre'], 4: ['four', 'cuatro', 'fyra'],
+    5: ['five', 'cinco', 'fem'], 6: ['six', 'seis', 'sex'], 7: ['seven', 'siete', 'sju'], 8: ['eight', 'ocho', 'åtta'],
+    9: ['nine', 'nueve', 'nio'], 10: ['ten', 'diez', 'tio'], 11: ['eleven', 'once', 'elva'], 12: ['twelve', 'doce', 'tolv'],
+  }
+  if ((words[h12] ?? []).some((w) => new RegExp(`(?:^|[^a-zåäö])${w}(?:[^a-zåäö]|$)`).test(t))) return true
+  return patterns.some((re) => re.test(t))
+}
+
 function htmlToText(html: string): string {
   return html
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
@@ -227,7 +269,11 @@ function htmlToText(html: string): string {
 }
 
 const SORT_PROMPT = `You sort incoming emails for a small boutique hotel. Reply with ONLY a JSON object, no other text:
-{"category": "...", "summary": "...", "complaint": true or false, "review": {...} or null, "arrival": {...} or null}
+{"category": "...", "summary": "...", "complaint": true or false, "room_request": true or false, "guest_name": "..." or null, "room": "..." or null, "review": {...} or null, "arrival": {...} or null}
+
+room_request — true when a guest reports something broken or not working at the hotel (toilet, shower, hot water, AC, Wi-Fi, lights, keys, locks, a window…) or asks for something to be brought to or done in their room (a plunger, towels, drinking water, cleaning…). Such an email is never about an arrival time. When true, category is "reservation".
+guest_name — the guest's name as written in the message (in Booking.com / Airbnb relays it is the guest shown in the message, never "Airbnb" or "Booking.com"), else null.
+room — a room number or name the guest wrote ("room 15", "habitación 4", "#7"), else null. Never guess one.
 
 complaint — true ONLY when a guest (or someone writing about a stay) complains, reports a problem or expresses dissatisfaction that the hotel should act on: a dirty or broken room, noise, a bad experience, rude service, a wrong charge they dispute, something that was promised and not delivered. False for neutral questions, thanks, ordinary requests, and for automated mail. A negative review notification from a platform is "review", not a complaint. When true, "summary" must say in one short English sentence what the problem is.
 
@@ -244,7 +290,7 @@ A review notification from an OTA is "review", not "automated".
 
 summary — one short sentence in English saying what the email is about and what (if anything) the hotel should do.
 
-arrival — only when the email says or asks WHEN the guest will arrive / check in on an existing booking, else null:
+arrival — only when the guest's own words say or ask WHEN they will arrive / check in, with a clock time they actually wrote, else null. Never fill in a check-in time, a default time or a time from the platform's boilerplate:
 {"confirmation_number": the booking or confirmation number shown in the email (e.g. "Confirmation number: 5503861769", an Airbnb code) or null, "time": "HH:MM" in 24-hour format, "kind": "stated" or "request", "check_in_date": "YYYY-MM-DD" if the email shows the check-in date, else null, "guest_name": the guest's name as written in the email or null, "guest_message": the guest's own message, copied as written (without the booking.com / airbnb boilerplate), max 600 characters}
 - kind "stated": the guest says when they will arrive ("we'll arrive around 5 pm", "llegamos a las 8").
 - kind "request": the guest asks whether they may check in at a time ("can we check in at 12:00?", "early check-in at 12:00-13:00"). For a time range use the START of the range.
@@ -266,7 +312,7 @@ async function sortEmail(fromEmail: string, fromName: string, subject: string, t
     const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } }
     if (!res.ok) throw new Error(data.error?.message ?? `HTTP ${res.status}`)
     const raw = (data.content ?? []).map((b) => b.text ?? '').join('').replace(/```json|```/g, '').trim()
-    const json = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as Sorted
+    const json = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as Sorted & { room_request?: boolean; guest_name?: string | null; room?: string | null }
     const valid: EmailCategory[] = ['review', 'inquiry', 'reservation', 'billing', 'job', 'sales', 'other', 'automated']
     return {
       category: valid.includes(json.category) ? json.category : 'other',
@@ -274,6 +320,9 @@ async function sortEmail(fromEmail: string, fromName: string, subject: string, t
       review: json.category === 'review' ? json.review ?? null : null,
       complaint: json.complaint === true && !['automated', 'review', 'job', 'sales'].includes(json.category),
       arrival: json.category !== 'automated' && json.category !== 'review' ? json.arrival ?? null : null,
+      roomRequest: json.room_request === true && !['automated', 'review', 'job', 'sales'].includes(json.category),
+      guestName: typeof json.guest_name === 'string' && json.guest_name.trim() && !/^(airbnb|booking\.?com)$/i.test(json.guest_name.trim()) ? json.guest_name.trim().slice(0, 80) : null,
+      room: typeof json.room === 'string' && json.room.trim() ? json.room.trim().slice(0, 30) : null,
     }
   } catch (err) {
     console.error('[email-inbox] sorting failed', err)

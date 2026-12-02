@@ -75,10 +75,10 @@ export function emailSource(from: string | null | undefined): string {
 export async function guestForEmail(
   db: Db,
   tenantId: string,
-  m: { fromEmail?: string | null; replyTo?: string | null; fromName?: string | null; subject?: string | null; body?: string | null }
+  m: { fromEmail?: string | null; replyTo?: string | null; fromName?: string | null; subject?: string | null; body?: string | null; bookingNumber?: string | null }
 ): Promise<{ guestId: string; name: string | null } | null> {
   try {
-    const number = bookingNumberFromEmail(m)
+    const number = m.bookingNumber || bookingNumberFromEmail(m)
     if (number) {
       const pms = await pmsForTenant(db, tenantId)
       const found = pms ? await pms.lookupReservation(number).catch(() => null) : null
