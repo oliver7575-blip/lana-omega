@@ -9,6 +9,9 @@ import { sendWhatsAppMessage } from './whatsapp-send'
 import type { EncryptedPayload } from './crypto'
 import { sendEmailFollowUp, type EmailReplyContext } from './email-reply'
 
+/** A "guest waiting" alert: it invites the team member to answer, and Lana relays that answer to the guest. */
+const isWaitingAlert = (summary: unknown) => String(summary ?? '').startsWith('Huésped esperando')
+
 export interface WhatsAppLine {
   phoneNumberId: string
   credentials: EncryptedPayload
@@ -37,7 +40,7 @@ Return ONLY a JSON object:
 - answer: the message gives information about one of the escalations or about the hotel itself (a diagnosis, a status, a fix, a decision, a fact about the property).
 - unrelated: it is about something else (for example a maintenance task, a greeting, a personal chat) and nothing should be forwarded or stored.
 - escalation: the number of the escalation it answers (match by room, guest or topic). If unclear and there is only one recent escalation it is probably that one. null if it answers none.
-- tell_guest: leave null unless ALL of these are true: the guest is waiting for, or asked about, exactly what this message answers; the information is useful to them; and it is safe to share (no internal blame, costs, security details or guesses). When in doubt, null. Then give the facts in one or two plain sentences, only what the team member actually said (no promises, no times unless they gave one, no staff names).
+- tell_guest: when the escalation is marked [RELAY], the team member's message is meant for the guest: put what they want the guest to know in tell_guest (their information or decision, plain facts, only what they said), unless it is clearly internal. Otherwise leave null unless ALL of these are true: the guest is waiting for, or asked about, exactly what this message answers; the information is useful to them; and it is safe to share (no internal blame, costs, security details or guesses). When in doubt, null. Then give the facts in one or two plain sentences, only what the team member actually said (no promises, no times unless they gave one, no staff names).
 - fact / subject: only if the message states something worth remembering about the property (e.g. "Room 1 has no hot water, it was built that way"): fact is one neutral English sentence and subject is what it is about ("Room 1"). permanent is true ONLY when the team member clearly says it is lasting (built that way, always, by design). A report that could be either lasting or a fault ("room 1 has no hot water") is NOT clearly lasting: keep permanent false and use ask. A breakdown that will be repaired is not permanent (days_valid is how many days it likely stays true, 1 to 14). null fact if nothing to remember.
 - ask: if you cannot tell something that decides what to do (is it lasting or a fault? which room? should the guest be told something that is not obviously safe to share?), write ONE short question to the team member, in their language. Otherwise null. Never ask more than you need. Never ask which guest or room when all the recent escalations in the list concern the same guest or room: it is about that guest.
 - summary: one short sentence for the escalation log, in English.
@@ -181,7 +184,7 @@ export async function processEscalationReply(
   const list = escs
     .map((e, i) => {
       const g = guestOf(convById.get(e.conversation_id as string))
-      return `${i + 1}. ${e.room ? `Room ${e.room}` : 'no room'} · ${e.category}${g?.name ? ` · guest ${g.name}` : ''} · ${String(e.created_at).slice(0, 16)} UTC · ${String(e.summary).slice(0, 220)}${e.staff_reply ? ' [already answered]' : ''}`
+      return `${i + 1}. ${e.room ? `Room ${e.room}` : 'no room'} · ${e.category}${g?.name ? ` · guest ${g.name}` : ''} · ${String(e.created_at).slice(0, 16)} UTC · ${String(e.summary).slice(0, 220)}${e.staff_reply ? ' [already answered]' : ''}${isWaitingAlert(e.summary) ? ' [RELAY: this alert asked the team member to answer the guest]' : ''}`
     })
     .join('\n')
 
@@ -218,6 +221,8 @@ export async function processEscalationReply(
   }
 
   const conv = esc?.conversation_id ? convById.get(esc.conversation_id as string) : undefined
+  // A reply to a "guest waiting" alert is a message for the guest: pass it on even if the model was cautious.
+  if (esc && isWaitingAlert(esc.summary) && !r.tellGuest) r.tellGuest = text.slice(0, 500)
   const done = await applyOutcome(db, tenantId, wa, tenant, {
     who, text, escalationId: (esc?.id as string) ?? null, conv, guest: guestOf(conv), emailReply: (esc?.email_reply as EmailReplyContext | null) ?? null,
     fact: r.fact, subject: r.subject, permanent: r.permanent, daysValid: r.daysValid, tellGuest: r.tellGuest,
@@ -285,8 +290,8 @@ async function applyOutcome(
       .from('conversations')
       .update({ notes: [conv.notes, `[${stamp} UTC] ${o.who}: ${o.text.slice(0, 400)}`].filter(Boolean).join('\n') })
       .eq('id', conv.id)
-    // Only while Lana has the conversation; a person who took over keeps control.
-    if (conv.channel === 'whatsapp' && conv.status === 'active') {
+    // A team member answering one of Lana's alerts is explicitly asking her to pass it on, also in a conversation a person has taken over (it stays taken over).
+    if (conv.channel === 'whatsapp' && conv.status !== 'closed') {
       const msg = await composeGuestMessage(db, tenantId, conv.id, o.tellGuest, tenant)
       if (msg) {
         const sent = await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, guest.phone, msg)

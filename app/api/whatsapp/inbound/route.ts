@@ -312,6 +312,8 @@ async function recordEchoes(echoes: Echo[]) {
     await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId)
     // Typing in the Business app takes the conversation over too: Lana stays silent until it is handed back.
     await db.from('conversations').update({ status: 'human_takeover' }).eq('id', conversationId).eq('status', 'active')
+    // Someone answered: any open "guest waiting" alert for this chat is done.
+    await db.from('escalations').update({ handled_at: new Date().toISOString(), handled_by: 'auto: team replied in the WhatsApp Business app', status: 'read' }).eq('conversation_id', conversationId).is('handled_at', null).like('summary', 'Huésped esperando%')
   }
 }
 

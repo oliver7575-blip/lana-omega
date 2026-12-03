@@ -206,7 +206,7 @@ async function watchTenant(db: SupabaseClient, tenantId: string, origin: string)
 
   const { data: convs } = await db
     .from('conversations')
-    .select('id, status, lana_failed_at, waiting_alerted_at, automated_sender, silent_reason, guests(name)')
+    .select('id, guest_id, status, lana_failed_at, waiting_alerted_at, automated_sender, silent_reason, guests(name)')
     .eq('tenant_id', tenantId)
     .eq('channel', 'whatsapp')
     .neq('status', 'closed')
@@ -287,6 +287,12 @@ async function watchTenant(db: SupabaseClient, tenantId: string, origin: string)
       )
       if (res.success) {
         await db.from('conversations').update({ waiting_alerted_at: new Date().toISOString() }).eq('id', c.id)
+        // Saved as an escalation so the team member can simply reply to the alert and Lana passes the answer on to the guest.
+        await db.from('escalations').insert({
+          tenant_id: tenantId, conversation_id: c.id, guest_id: (c as unknown as { guest_id?: string | null }).guest_id ?? null,
+          category: contact.key, urgency: waitMin >= WAITING_URGENT_HOURS * 60 ? 'urgent' : 'normal', room: null, delivered: true,
+          summary: `Huésped esperando — ${guestName} lleva ${hours} h sin respuesta. Último mensaje: “${last}”`,
+        })
         result.alerted++
       }
     }

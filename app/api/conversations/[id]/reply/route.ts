@@ -101,6 +101,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .update({ status: 'human_takeover' })
     .in('id', [...new Set([id, target.id])])
     .eq('status', 'active')
+  await supabase
+    .from('escalations')
+    .update({ handled_at: new Date().toISOString(), handled_by: 'auto: team replied in the panel', status: 'read' })
+    .in('conversation_id', [...new Set([id, target.id])])
+    .is('handled_at', null)
+    .like('summary', 'Huésped esperando%')
 
   // Actually deliver the reply for channels that need an explicit outbound
   // send. WhatsApp requires this; widget conversations are read by the
