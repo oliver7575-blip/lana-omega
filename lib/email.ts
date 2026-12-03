@@ -119,6 +119,9 @@ export async function sendTenantEmail(
       subject,
       html,
       text: opts.text ?? htmlToText(html),
+      // Quoted-printable (the default for long lines) gets hard-wrapped every ~76 characters by relays such as
+      // Booking.com's guest chat; base64 keeps each paragraph as one line.
+      textEncoding: 'base64',
       ...(opts.inReplyTo ? { inReplyTo: opts.inReplyTo } : {}),
       ...(opts.references ? { references: opts.references } : {}),
       // Lets you tell Omega's emails apart from Beta's (Gmail → Show original).
