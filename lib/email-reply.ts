@@ -532,19 +532,27 @@ export async function answerGeneralEmail(
   if (!repliesEnabled(tenant)) return null
   const setReply = (patch: Record<string, unknown>) => db.from('inbound_emails').update(patch).eq('id', mail.id)
   const markHandled = () => db.from('inbound_emails').update({ status: 'done' }).eq('id', mail.id)
-  const alertable = category === 'reservation' || Boolean(hints.roomRequest)
-
   const guard = await replyGuard(db, tenantId, mail)
   if (!guard.allow) {
     await setReply({ reply_status: 'not_sent', reply_detail: guard.detail })
     return null
   }
+  // A real guest inquiry that can't be answered by email (Airbnb/Lodgify relay, no-reply address): a person has to
+  // answer it in the platform, so the team is always alerted — it is never silently marked handled.
+  const needsPlatformReply = !guard.canSend && (category === 'inquiry' || category === 'reservation')
+  const alertable = category === 'reservation' || Boolean(hints.roomRequest) || needsPlatformReply
   const d = await composeEmailReply(tenant, mail, body, undefined, tenantId)
   if (!d) {
     // Lana couldn't write anything — a request about the room still has to reach the team.
     if (hints.roomRequest) {
       const a = await alertStaff(db, tenantId, tenant, mail, mail.fromName, 'solicitud del huésped sobre su habitación', 'maintenance', hints)
       await setReply({ reply_status: 'failed', reply_detail: `Lana couldn't write a reply — please answer the guest yourself.${a.alerted ? ' Team alerted on WhatsApp.' : " Couldn't alert the team on WhatsApp — please check."}` })
+      return { alerted: a.alerted, staffCategory: a.category }
+    }
+    if (needsPlatformReply) {
+      const a = await alertStaff(db, tenantId, tenant, mail, mail.fromName, 'consulta de huésped que hay que responder en la plataforma (Airbnb/Lodgify)', 'reservations', hints)
+      await setReply({ reply_status: 'failed', reply_detail: `Lana couldn't write a reply — please answer this one yourself in Airbnb / Lodgify.${a.alerted ? ' Team alerted on WhatsApp.' : " Couldn't alert the team on WhatsApp — please check."}` })
+      if (a.alerted) await markHandled()
       return { alerted: a.alerted, staffCategory: a.category }
     }
     await setReply({ reply_status: 'failed', reply_detail: "Lana couldn't write a reply — please answer this one yourself." })
@@ -570,7 +578,7 @@ export async function answerGeneralEmail(
         if (ok) { await setReply({ reply_detail: `${detail} Holding reply sent${unmatched && d.holdReplyAskRoom ? ' (asked for the room number)' : ''}; Lana will email the answer when the team replies.` }); return { alerted, staffCategory: sent } }
       }
       await setReply({ reply_status: 'not_sent', reply_detail: detail })
-      if (!guard.canSend) await markHandled()
+      if (!guard.canSend && (alerted || !needsPlatformReply)) await markHandled()
       return { alerted, staffCategory: sent }
     }
     await setReply({ reply_status: 'not_sent', reply_detail: detail })
@@ -579,9 +587,10 @@ export async function answerGeneralEmail(
   }
   const sent = await deliverReply(db, tenantId, mail, d.reply, guard.canSend, d.needsStaff ? `part of it needs a person: ${d.reason}` : undefined)
   let out: { alerted: boolean; staffCategory: string | null } | null = null
-  if (d.needsStaff && alertable) {
-    const a = await alertStaff(db, tenantId, tenant, mail, mail.fromName, d.reason || 'needs a person', d.staffCategory ?? (hints.roomRequest ? 'maintenance' : 'reservations'), hints)
+  if ((d.needsStaff && alertable) || needsPlatformReply) {
+    const a = await alertStaff(db, tenantId, tenant, mail, mail.fromName, d.needsStaff ? d.reason || 'needs a person' : 'consulta de huésped: responder en la plataforma (Airbnb/Lodgify), hay un borrador sugerido en Email Inquiries', d.needsStaff ? (d.staffCategory ?? (hints.roomRequest ? 'maintenance' : 'reservations')) : 'reservations', hints)
     out = { alerted: a.alerted, staffCategory: a.category }
+    if (needsPlatformReply && !a.alerted) return out
   }
   if ((sent && !d.needsStaff) || !guard.canSend) await markHandled()
   return out
