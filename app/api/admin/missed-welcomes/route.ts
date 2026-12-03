@@ -12,6 +12,7 @@ export const maxDuration = 60
  * GET ?hours=48            → lists recent bookings with no welcome attempt on record
  * GET ?hours=48&send=1     → sends the missing welcomes (each booking is only ever welcomed once)
  * Optional &q=name filters by guest name.
+ * GET ?id=5904433682&send=1 → welcomes one specific booking (PMS or Booking.com/Airbnb number), however old.
  */
 export async function GET(request: Request) {
   const c = await cloudbedsForCaller()
@@ -23,6 +24,12 @@ export async function GET(request: Request) {
   const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
 
   const db = createServiceClient()
+  const one = (url.searchParams.get('id') ?? '').trim()
+  if (one) {
+    if (!send) return NextResponse.json({ mode: 'preview (add &send=1 to send)', id: one })
+    const res = (await processNewReservation(tenantId, one, 'catch-up')) as { step?: string; ok?: boolean; detail?: string; reservation?: { guestName?: string }; newReservation?: { whatsapp?: unknown; email?: unknown }; arrival?: { whatsapp?: unknown; email?: unknown } | null }
+    return NextResponse.json({ id: one, guest: res.reservation?.guestName, step: res.step, ok: res.ok, detail: res.detail, welcome: { whatsapp: res.newReservation?.whatsapp, email: res.newReservation?.email }, arrivalInfo: res.arrival ? { whatsapp: res.arrival.whatsapp, email: res.arrival.email } : null })
+  }
   const pms = await pmsForTenant(db, tenantId)
   if (!pms) return NextResponse.json({ error: 'No PMS connected' }, { status: 400 })
   const recent = await pms.getRecentlyCreatedReservations(hours)
