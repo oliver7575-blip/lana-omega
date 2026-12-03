@@ -64,6 +64,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .single()
   if (error || !message) return NextResponse.json({ error: `Failed to log the message: ${error?.message}`, deliveryResult }, { status: 500 })
   await supabase.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', id)
+  await supabase.from('conversations').update({ status: 'human_takeover' }).eq('id', id).eq('status', 'active')
 
   return NextResponse.json({ message, deliveryResult })
 }

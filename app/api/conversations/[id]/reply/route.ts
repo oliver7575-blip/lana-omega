@@ -95,6 +95,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .update({ last_message_at: new Date().toISOString() })
     .in('id', [...new Set([id, target.id])])
 
+  // A manual reply from the panel takes the conversation over: Lana stays silent until it is handed back.
+  await supabase
+    .from('conversations')
+    .update({ status: 'human_takeover' })
+    .in('id', [...new Set([id, target.id])])
+    .eq('status', 'active')
+
   // Actually deliver the reply for channels that need an explicit outbound
   // send. WhatsApp requires this; widget conversations are read by the
   // guest on their next poll of the same page, so no outbound push is

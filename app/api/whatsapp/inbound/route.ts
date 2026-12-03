@@ -310,6 +310,8 @@ async function recordEchoes(echoes: Echo[]) {
     if (!conversationId) continue
     await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: 'staff', content: e.text, external_id: e.id, media_type: e.mediaType })
     await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId)
+    // Typing in the Business app takes the conversation over too: Lana stays silent until it is handed back.
+    await db.from('conversations').update({ status: 'human_takeover' }).eq('id', conversationId).eq('status', 'active')
   }
 }
 
