@@ -4,7 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { decryptCredentials, type EncryptedPayload } from '@/lib/crypto'
 
 /** Staff-only, read-only: which Meta apps are subscribed to this hotel's WhatsApp account, and where each sends its webhooks. */
-export async function GET() {
+export async function GET(request: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -23,7 +23,18 @@ export async function GET() {
     const r = await fetch(`https://graph.facebook.com/v21.0/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) })
     return { status: r.status, body: await r.json().catch(() => null) }
   }
+  // ?subscribe=1 subscribes the app behind this hotel's saved WhatsApp token to the WhatsApp account, so the
+  // webhook fields chosen on that app (e.g. smb_message_echoes) are sent to it. Existing subscriptions are untouched.
+  let subscribed: unknown
+  if (new URL(request.url).searchParams.get('subscribe') === '1') {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${wabaId}/subscribed_apps`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) })
+    subscribed = { status: r.status, body: await r.json().catch(() => null) }
+  }
+  const tokenInfo = await get(`debug_token?input_token=${encodeURIComponent(token)}`)
+  const ti = (tokenInfo.body as { data?: { app_id?: string; application?: string; type?: string } } | null)?.data
   return NextResponse.json({
+    tokenBelongsToApp: ti ? { id: ti.app_id, name: ti.application, type: ti.type } : tokenInfo,
+    ...(subscribed ? { subscribeResult: subscribed } : {}),
     phoneNumberId: (wa.config as { phone_number_id?: string }).phone_number_id,
     wabaId,
     subscribedApps: await get(`${wabaId}/subscribed_apps`),
