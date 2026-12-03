@@ -22,7 +22,7 @@ import { buildLiveNotesSection } from '@/lib/live-notes'
 import { processMaintenanceButtonReply } from '@/lib/maintenance-reply'
 import { processEscalationReply, processPendingAnswer } from '@/lib/escalation-replies'
 import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent } from '@/lib/lana-reliability'
-import { findGuestByPhone } from '@/lib/guest-records'
+import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
 
 // Meta must get a fast 200. All real work runs in after(), which keeps the
 // function alive (up to maxDuration) after the response has been sent.
@@ -267,6 +267,52 @@ async function appSecretFor(body: Record<string, unknown>): Promise<string | nul
   }
 }
 
+interface Echo { phoneNumberId: string; to: string; id: string; text: string; mediaType: string | null }
+
+/** Messages sent from the WhatsApp Business app on the hotel's number (webhook field smb_message_echoes). */
+function extractEchoes(body: Record<string, unknown>): Echo[] {
+  const out: Echo[] = []
+  const entries = (body.entry as { changes?: { field?: string; value?: Record<string, unknown> }[] }[]) ?? []
+  for (const entry of entries) {
+    for (const change of entry.changes ?? []) {
+      const v = change.value ?? {}
+      const list = (v.message_echoes as Record<string, unknown>[] | undefined) ?? []
+      const phoneNumberId = (v.metadata as { phone_number_id?: string } | undefined)?.phone_number_id ?? ''
+      for (const m of list) {
+        const type = String(m.type ?? 'text')
+        const body = (m.text as { body?: string } | undefined)?.body
+        const caption = ((m[type] as { caption?: string } | undefined)?.caption) ?? ''
+        const text = type === 'text' ? body ?? '' : `[${type === 'image' ? 'Photo' : type === 'audio' ? 'Voice message' : type === 'document' ? 'Document' : type === 'video' ? 'Video' : type === 'sticker' ? 'Sticker' : 'Message'} sent from the WhatsApp Business app]${caption ? ` ${caption}` : ''}`
+        if (!m.to || !m.id || !text) continue
+        out.push({ phoneNumberId, to: String(m.to), id: String(m.id), text, mediaType: type === 'text' ? null : type })
+      }
+    }
+  }
+  return out
+}
+
+async function recordEchoes(echoes: Echo[]) {
+  const db = createServiceClient()
+  for (const e of echoes) {
+    const { data: integration } = await db
+      .from('tenant_integrations')
+      .select('tenant_id')
+      .eq('integration_type', 'whatsapp')
+      .eq('config->>phone_number_id', e.phoneNumberId)
+      .maybeSingle()
+    if (!integration) continue
+    const tenantId = integration.tenant_id as string
+    const { data: dup } = await db.from('messages').select('id').eq('tenant_id', tenantId).eq('external_id', e.id).maybeSingle()
+    if (dup) continue
+    const guest = await findGuestByPhone(db, tenantId, e.to)
+    if (!guest) continue // a chat with someone who has never written to Lana: nothing to attach it to
+    const conversationId = await ensureConversation(db, tenantId, guest.id as string)
+    if (!conversationId) continue
+    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: 'staff', content: e.text, external_id: e.id, media_type: e.mediaType })
+    await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId)
+  }
+}
+
 export async function POST(request: Request) {
   const rawBody = await request.text()
   const signature = request.headers.get('x-hub-signature-256')
@@ -310,6 +356,19 @@ export async function POST(request: Request) {
   }
 
   logFailedDeliveries(parsedBody)
+
+  // Messages the team typed in the WhatsApp Business app (coexistence "echoes") belong in the panel too.
+  const echoes = extractEchoes(parsedBody)
+  if (echoes.length) {
+    after(async () => {
+      try {
+        await recordEchoes(echoes)
+      } catch (err) {
+        console.error('[whatsapp-echo] recording failed', err)
+      }
+    })
+    return NextResponse.json({ received: true, echoes: echoes.length })
+  }
 
   const extracted = extractMessage(parsedBody)
   if (!extracted) {
