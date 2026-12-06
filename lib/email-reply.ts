@@ -405,6 +405,33 @@ async function inHouseStayByHints(db: Db, tenantId: string, hints: GuestHints): 
   }
 }
 
+/**
+ * Booking relays (Airbnb) put the stay dates in the subject ("…, 6–10 Dec"). When the guest can't be pinned to one stay,
+ * the in-house / arriving stays with exactly those dates are the shortlist given to staff.
+ */
+async function candidateStaysBySubject(db: Db, tenantId: string, subject: string): Promise<{ guestName: string; room: string; reservationID: string }[]> {
+  try {
+    const m = /(\d{1,2})\s*[–-]\s*(\d{1,2})\s+([A-Za-z]{3})/.exec(subject)
+    if (!m) return []
+    const mon = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[3].toLowerCase())
+    if (mon < 0) return []
+    const today = hotelToday()
+    const year = Number(today.slice(0, 4))
+    const iso = (d: string) => `${year}-${String(mon + 1).padStart(2, '0')}-${d.padStart(2, '0')}`
+    const start = iso(m[1])
+    const end = iso(m[2])
+    const cb = await cloudbedsForTenant(db, tenantId)
+    if (!cb) return []
+    const [inhouse, arrivals] = await Promise.all([dashList(cb, 'inhouse', today), dashList(cb, 'arrivals', today)])
+    const seen = new Set<string>()
+    return [...inhouse, ...arrivals]
+      .filter((r) => r.startDate.slice(0, 10) === start && r.endDate.slice(0, 10) === end && !seen.has(r.reservationID) && seen.add(r.reservationID))
+      .map((r) => ({ guestName: r.guestName, room: r.room, reservationID: r.reservationID }))
+  } catch {
+    return []
+  }
+}
+
 async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: ReplyMail, guestName: string, reason: string, category = 'reservations', hints: GuestHints = {}): Promise<{ alerted: boolean; afterHours: boolean; unmatched: boolean; category: string }> {
   const contacts = parseEscalationContacts(tenant.escalation_contacts)
   const key = findEscalationContact(contacts, category) ? category : 'reservations'
@@ -456,7 +483,11 @@ async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: R
     if (unmatched) {
       const fallback = findEscalationContact(contacts, 'reservations')
       if (fallback) { target = fallback; sendKey = 'reservations' }
-      summary = `FALTA NÚMERO DE HABITACIÓN — todavía no se avisó a ${key === 'cleaning' ? 'limpieza' : 'mantenimiento'}; hay que preguntar al huésped su habitación. ${summary}`
+      const cands = await candidateStaysBySubject(db, tenantId, mail.subject)
+      const shortlist = cands.length
+        ? ` Por las fechas del correo, podría ser: ${cands.slice(0, 6).map((c) => `${c.guestName} (hab. ${c.room}, #${c.reservationID})`).join(' o ')}.`
+        : ''
+      summary = `FALTA NÚMERO DE HABITACIÓN — todavía no se avisó a ${key === 'cleaning' ? 'limpieza' : 'mantenimiento'}; hay que preguntar al huésped su habitación.${shortlist} ${summary}`
     }
     const result = await dispatchEscalation({
       db, tenantId, contact: target, phoneNumberId, credentials: wa.credentials as EncryptedPayload,
