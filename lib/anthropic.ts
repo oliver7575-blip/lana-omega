@@ -19,6 +19,7 @@ interface ReservationTool {
 interface EscalationToolInput {
   category: string
   roomNumber?: string
+  commonArea?: boolean
   summary: string
   urgency?: 'low' | 'normal' | 'urgent'
 }
@@ -235,7 +236,11 @@ export async function generateReply(
           },
           roomNumber: {
             type: 'string',
-            description: "The guest's room number, if relevant and known",
+            description: "The guest's room number. REQUIRED for maintenance and cleaning issues: always establish which room the problem is in before escalating (ask the guest if you don't know it).",
+          },
+          commonArea: {
+            type: 'boolean',
+            description: 'true only when the problem is in a shared area (pool, reception, rooftop, corridor) and not in a guest room, so no room number applies.',
           },
           summary: {
             type: 'string',
@@ -449,7 +454,13 @@ export async function generateReply(
           const num = String(block.input.confirmationNumber ?? '').trim()
           result = await reservationTool.lookupReservation(num || undefined, String(block.input.lastName ?? '').trim() || undefined)
         } else if (block.name === 'escalate_to_staff' && escalationTool) {
-          result = await escalationTool.escalateToStaff(block.input as unknown as EscalationToolInput)
+          const esc = block.input as unknown as EscalationToolInput
+          if ((esc.category === 'maintenance' || esc.category === 'cleaning') && !String(esc.roomNumber ?? '').trim() && !esc.commonArea) {
+            // Staff can't act on a room problem without knowing the room: never send it without one.
+            result = { success: false, error: "NOT SENT. The room number is missing. Ask the guest which room they are in (or the name on the booking) and wait for the answer before calling this again. Do not tell the guest anyone was notified. If this is genuinely about a shared area (pool, reception, rooftop, corridor) and not a guest room, call again with commonArea: true." }
+          } else {
+            result = await escalationTool.escalateToStaff(esc)
+          }
         } else if (block.name === 'update_arrival_time' && arrivalUpdateTool) {
           result = await arrivalUpdateTool.updateArrivalTime(
             block.input as unknown as ArrivalUpdateToolInput

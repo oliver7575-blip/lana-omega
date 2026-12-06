@@ -449,14 +449,23 @@ async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: R
         unmatched = true
       }
     }
+    // Room unknown: maintenance / cleaning are not alerted (they can't act without a room). The reservations contact
+    // is told instead, and the guest is asked for their room, so the task is only created once the room is known.
+    let target = contact
+    let sendKey = key
+    if (unmatched) {
+      const fallback = findEscalationContact(contacts, 'reservations')
+      if (fallback) { target = fallback; sendKey = 'reservations' }
+      summary = `FALTA NÚMERO DE HABITACIÓN — todavía no se avisó a ${key === 'cleaning' ? 'limpieza' : 'mantenimiento'}; hay que preguntar al huésped su habitación. ${summary}`
+    }
     const result = await dispatchEscalation({
-      db, tenantId, contact, phoneNumberId, credentials: wa.credentials as EncryptedPayload,
-      guestIdentifier: mail.fromEmail, input: { category: key, summary, urgency: 'normal', ...(room ? { roomNumber: room } : {}) },
+      db, tenantId, contact: target, phoneNumberId, credentials: wa.credentials as EncryptedPayload,
+      guestIdentifier: mail.fromEmail, input: { category: sendKey, summary, urgency: 'normal', ...(room ? { roomNumber: room } : {}) },
       messageTemplates: tenant.message_templates, guestName: who,
       conversationId, guestId, emailReply,
     })
     if (!result.success) console.error('[email-reply] staff alert failed')
-    return { alerted: result.success, afterHours: Boolean(result.afterHours), unmatched, category: key }
+    return { alerted: result.success, afterHours: Boolean(result.afterHours), unmatched, category: sendKey }
   }
   await db.from('escalations').insert({ tenant_id: tenantId, conversation_id: null, guest_id: null, category: key, urgency: 'normal', summary, room: null, delivered: false, email_reply: emailReply })
   return { alerted: false, afterHours: false, unmatched: false, category: key }
