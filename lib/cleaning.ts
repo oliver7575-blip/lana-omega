@@ -180,7 +180,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
     roomsToday(cb, today),
     db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation, ready_notified_at').eq('tenant_id', tenantId),
     openCleaningRequests(db, tenantId),
-    db.from('cleaning_staff').select('name, room_ids, active').eq('tenant_id', tenantId),
+    db.from('cleaning_staff').select('id, name, room_ids, active, clocked_in, clocked_in_at').eq('tenant_id', tenantId),
   ])
   const rec = new Map(((rows ?? []) as CleaningRow[]).map((r) => [r.room_id, r]))
   const matched = new Set<string>()
@@ -244,7 +244,12 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
   })
 
   board.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-  return { today, rooms: board, otherRequests: requests.filter((q) => !matched.has(q.id)) }
+  return {
+    today,
+    rooms: board,
+    otherRequests: requests.filter((q) => !matched.has(q.id)),
+    staff: (staff ?? []).filter((m) => m.active).map((m) => ({ id: m.id as string, name: m.name as string, clockedIn: Boolean(m.clocked_in), clockedInAt: (m.clocked_in_at as string | null) ?? null })),
+  }
 }
 
 async function logEvent(db: SupabaseClient, tenantId: string, roomId: string, roomName: string, type: string, detail: string) {

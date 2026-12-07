@@ -90,3 +90,22 @@ alter publication supabase_realtime add table public.cleaning_requests;
 -- "Room ready" email template (applied 2026-12-08).
 alter table public.email_templates drop constraint email_templates_purpose_check;
 alter table public.email_templates add constraint email_templates_purpose_check check (purpose = any (array['new_reservation','arrival_reminder','arrival_time_reminder','post_stay','room_ready']));
+
+-- Clock in / out and each cleaner's private page link (applied 2026-12-08).
+alter table public.cleaning_staff
+  add column if not exists clocked_in boolean not null default false,
+  add column if not exists clocked_in_at timestamptz,
+  add column if not exists access_token text not null default replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+create unique index if not exists cleaning_staff_access_token on public.cleaning_staff (access_token);
+create table if not exists public.cleaning_shifts (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  staff_id uuid not null references public.cleaning_staff(id) on delete cascade,
+  clock_in timestamptz not null default now(),
+  clock_out timestamptz
+);
+create index if not exists cleaning_shifts_staff on public.cleaning_shifts (staff_id, clock_in desc);
+alter table public.cleaning_shifts enable row level security;
+create policy cleaning_shifts_tenant_isolation on public.cleaning_shifts for all
+  using (tenant_id = current_tenant_id()) with check (tenant_id = current_tenant_id());
+alter publication supabase_realtime add table public.cleaning_staff;

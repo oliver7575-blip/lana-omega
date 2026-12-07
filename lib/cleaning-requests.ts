@@ -3,17 +3,18 @@
  *
  * Who is alerted, in order:
  *   1. the cleaning staff member the room is assigned to (Cleaning panel → Cleaning staff → rooms),
- *   2. if they are not available (day off, outside their hours) or don't accept within 10 minutes /
- *      answer NO PUEDO: any other available cleaning staff member (lightest load first),
- *   3. if no cleaning staff is available: an available maintenance staff member, asked to help,
- *   4. if nobody is available: the request waits until the team starts in the morning; the cleaning
- *      contact (Settings → escalation contacts) is told, and so is the guest.
+ *   2. if they are not clocked in, don't accept within 10 minutes or answer NO PUEDO: any other
+ *      clocked-in cleaning staff member (lightest load first),
+ *   3. if no cleaning staff is clocked in: an available maintenance staff member, asked to help,
+ *   4. if nobody is available: the request waits until a cleaner clocks in (at night: first thing in the
+ *      morning); the cleaning contact (Settings → escalation contacts) is told, and so is the guest.
+ * Cleaning staff are available only while clocked in (their own page, /cleaner/<link>, or the panel).
  * The guest is kept up to date: when someone accepts ("on the way"), when it must wait until the
  * morning, and when it is done. Staff answer on WhatsApp with ACEPTO / NO PUEDO / LISTO.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from './supabase/service'
-import { addLocalDays, fromZoned, hhmmToMinutes, localDate, zonedParts } from './tz'
+import { hhmmToMinutes, localDate, zonedParts } from './tz'
 import { samePhone } from './phone'
 import { sendWhatsAppMessage } from './whatsapp-send'
 import { getMapping, sendMappedTemplate } from './message-templates'
@@ -39,6 +40,10 @@ export interface CleaningStaffRow {
   unavailable_from: string | null
   unavailable_until: string | null
   room_ids: string[]
+  clocked_in: boolean
+  clocked_in_at: string | null
+  access_token: string
+  tenant_id: string
 }
 
 interface MaintStaffRow {
@@ -99,13 +104,15 @@ function minutesNow(tz: string): number {
   return p.hour * 60 + p.minute
 }
 
-/** Working now: active, not a day off, inside their hours. */
-export function cleanerAvailable(s: CleaningStaffRow, tz: string): boolean {
-  if (!s.active || offToday(s, tz)) return false
-  const start = hhmmToMinutes(s.work_start?.slice(0, 5)) ?? 8 * 60
-  const end = hhmmToMinutes(s.work_end?.slice(0, 5)) ?? 17 * 60
+/** A cleaner gets requests only while clocked in. */
+export function cleanerAvailable(s: CleaningStaffRow): boolean {
+  return s.active && s.clocked_in
+}
+
+/** Night (before 8:00 or from 17:00 hotel time): a waiting request is promised for first thing in the morning. */
+function isNight(tz: string): boolean {
   const m = minutesNow(tz)
-  return m >= start && m < end
+  return m < 8 * 60 || m >= 17 * 60
 }
 
 function maintAvailable(s: MaintStaffRow, tz: string): boolean {
@@ -116,26 +123,6 @@ function maintAvailable(s: MaintStaffRow, tz: string): boolean {
   const m = minutesNow(tz)
   const quiet = qs < qe ? m >= qs && m < qe : m >= qs || m < qe
   return !quiet
-}
-
-/** When the cleaning team next starts work (the earliest start among active staff, on a day someone works). */
-function nextMorning(staff: CleaningStaffRow[], tz: string): Date {
-  const active = staff.filter((s) => s.active)
-  const now = new Date()
-  for (let d = 0; d < 8; d++) {
-    const day = addLocalDays(now, d, tz)
-    const p = zonedParts(day, tz)
-    const date = localDate(day, tz)
-    const working = active.filter(
-      (s) => !(s.weekly_days_off ?? []).includes(p.weekday) && !(s.unavailable_from && s.unavailable_until && date >= s.unavailable_from && date <= s.unavailable_until)
-    )
-    if (!working.length) continue
-    const start = Math.min(...working.map((s) => hhmmToMinutes(s.work_start?.slice(0, 5)) ?? 8 * 60))
-    const at = fromZoned(p.year, p.month, p.day, Math.floor(start / 60), start % 60, tz)
-    if (at.getTime() > now.getTime()) return at
-  }
-  const p = zonedParts(addLocalDays(now, 1, tz), tz)
-  return fromZoned(p.year, p.month, p.day, 8, 0, tz)
 }
 
 async function loadCleaners(db: SupabaseClient, tenantId: string): Promise<CleaningStaffRow[]> {
@@ -210,7 +197,7 @@ async function alertContact(db: SupabaseClient, req: RequestRow, text: string) {
   await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, contact.phone, text)
 }
 
-type GuestUpdate = 'accepted' | 'morning' | 'done'
+type GuestUpdate = 'accepted' | 'morning' | 'wait' | 'done'
 const GUEST_TEXT: Record<GuestUpdate, { es: string; en: string; email: string }> = {
   accepted: {
     es: 'Ya avisamos a nuestro equipo de limpieza y alguien va en camino con tu solicitud. 🙏',
@@ -221,6 +208,11 @@ const GUEST_TEXT: Record<GuestUpdate, { es: string; en: string; email: string }>
     es: 'Lo sentimos, en este momento no hay nadie de nuestro equipo de limpieza disponible para atender tu solicitud. Nos encargaremos a primera hora de la mañana. ¡Gracias por tu paciencia! 🙏',
     en: "We're sorry, nobody from our housekeeping team is available to see to your request right now. We'll take care of it first thing in the morning. Thank you for your patience! 🙏",
     email: "Nobody from the housekeeping team is available to handle the request right now; it will be taken care of first thing in the morning.",
+  },
+  wait: {
+    es: 'Lo sentimos, en este momento nuestro equipo de limpieza está ocupado. Tu solicitud está registrada y la atenderemos en cuanto alguien esté disponible. ¡Gracias por tu paciencia! 🙏',
+    en: "We're sorry, our housekeeping team is busy right now. Your request is noted and we'll see to it as soon as someone is available. Thank you for your patience! 🙏",
+    email: 'The housekeeping team is busy right now; the request is noted and will be handled as soon as someone is available.',
   },
   done: {
     es: 'Nuestro equipo indica que tu solicitud ya fue atendida. Si necesitas algo más, escríbenos. 😊',
@@ -276,7 +268,7 @@ async function updateGuest(db: SupabaseClient, req: RequestRow, what: GuestUpdat
  * Finds the next person for a request and alerts them. Returns what happened.
  * `tellGuestIfHeld`: false when the request was just created (Lana tells the guest in her own reply).
  */
-export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGuestIfHeld: boolean): Promise<{ outcome: 'notified' | 'held'; kind?: 'cleaning' | 'maintenance'; name?: string }> {
+export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGuestIfHeld: boolean): Promise<{ outcome: 'notified' | 'held'; kind?: 'cleaning' | 'maintenance'; name?: string; night?: boolean }> {
   const tz = await tenantTz(db, req.tenant_id)
   const cleaners = await loadCleaners(db, req.tenant_id)
   const tried = new Set(req.tried_staff_ids ?? [])
@@ -290,7 +282,7 @@ export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGues
   const load = new Map<string, number>()
   for (const r of open ?? []) if (r.assigned_staff_id) load.set(r.assigned_staff_id as string, (load.get(r.assigned_staff_id as string) ?? 0) + 1)
 
-  const free = cleaners.filter((s) => cleanerAvailable(s, tz) && !tried.has(s.id))
+  const free = cleaners.filter((s) => cleanerAvailable(s) && !tried.has(s.id))
   const designated = req.room_id ? free.find((s) => (s.room_ids ?? []).includes(req.room_id!)) : undefined
   const pick = designated ?? [...free].sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.name.localeCompare(b.name))[0]
 
@@ -313,22 +305,21 @@ export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGues
   const maint = (await loadMaint(db, req.tenant_id)).filter((s) => maintAvailable(s, tz) && !tried.has(s.id)).sort((a, b) => a.name.localeCompare(b.name))
   if (maint[0]) return notify(maint[0].id, maint[0].name, maint[0].phone, 'maintenance', 'apoyo de mantenimiento')
 
-  // Nobody can do it now: first thing in the morning.
-  const due = nextMorning(cleaners, tz)
+  // Nobody can do it now: it waits until a cleaner clocks in (at night that means first thing in the morning).
+  const night = isNight(tz)
   const wasHeld = req.status === 'held'
-  const patch = { status: 'held', assigned_kind: null, assigned_staff_id: null, assigned_name: null, due_at: due.toISOString(), tried_staff_ids: [] }
+  const patch = { status: 'held', assigned_kind: null, assigned_staff_id: null, assigned_name: null, due_at: null, tried_staff_ids: [] }
   Object.assign(req, patch)
-  const when = new Intl.DateTimeFormat('es-MX', { timeZone: tz, weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(due)
-  await addLog(db, req, `Nadie disponible; se enviará ${when}`, patch)
+  await addLog(db, req, night ? 'Nadie disponible; se enviará cuando alguien de limpieza registre su entrada (mañana temprano)' : 'Nadie disponible; se enviará cuando alguien de limpieza registre su entrada', patch)
   if (!wasHeld) {
     await alertContact(
       db,
       req,
-      `🧹 LIMPIEZA #${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}\n${req.summary}\nNo hay nadie disponible ahora; se enviará al equipo ${when}.`
+      `🧹 LIMPIEZA #${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}\n${req.summary}\nNo hay nadie disponible ahora; se enviará en cuanto alguien de limpieza registre su entrada.`
     )
-    if (tellGuestIfHeld) await updateGuest(db, req, 'morning')
+    if (tellGuestIfHeld) await updateGuest(db, req, night ? 'morning' : 'wait')
   }
-  return { outcome: 'held' }
+  return { outcome: 'held', night }
 }
 
 /** Matches a room the guest named ("3", "Habitación 3") to a PMS room. */
@@ -380,7 +371,7 @@ export async function createCleaningRequest(a: {
       held: dupe.status === 'held',
       note:
         dupe.status === 'held'
-          ? 'This request is already saved for the housekeeping team first thing in the morning. Kindly remind the guest of that; do not say anyone was notified just now.'
+          ? 'This request is already saved and goes to the housekeeping team as soon as someone is available (at night: first thing in the morning). Kindly remind the guest of that; do not say anyone was notified just now.'
           : 'This request is already with the housekeeping team. Tell the guest it is in hand and they will hear from us when someone is on the way. Do not name staff.',
     }
   }
@@ -436,7 +427,9 @@ export async function createCleaningRequest(a: {
     return {
       success: true,
       held: true,
-      note: "Nobody from housekeeping is available right now (the team has finished for the day). The request is saved and goes to the team first thing in the morning. Kindly acknowledge the guest's request, explain the team has finished for the day, and tell them it will be taken care of first thing in the morning. Do not promise an exact time and do not say anyone was notified just now.",
+      note: r.night
+        ? "Nobody from housekeeping is available right now (the team has finished for the day). The request is saved and goes to the team first thing in the morning. Kindly acknowledge the guest's request, explain the team has finished for the day, and tell them it will be taken care of first thing in the morning. Do not promise an exact time and do not say anyone was notified just now."
+        : "Nobody from housekeeping is free right now. The request is saved and goes to the first team member who becomes available. Kindly acknowledge the request, apologise that the team is busy at the moment, and tell the guest it will be seen to as soon as someone is available. Do not promise a time and do not say anyone was notified just now.",
     }
   }
   return {
@@ -455,7 +448,7 @@ export async function runCleaningTick(tenantId: string, db: SupabaseClient = cre
       await addLog(db, req, `${req.assigned_name ?? 'El staff'} no respondió en ${ACCEPT_MINUTES} min`, { tried_staff_ids: req.tried_staff_ids })
       await routeRequest(db, req, true)
       moved++
-    } else if (req.status === 'held' && req.due_at && Date.parse(req.due_at) <= Date.now()) {
+    } else if (req.status === 'held' && req.due_at && Date.parse(req.due_at) <= Date.now() && (await loadCleaners(db, tenantId)).some(cleanerAvailable)) {
       req.tried_staff_ids = []
       await routeRequest(db, req, false)
       moved++
@@ -465,6 +458,41 @@ export async function runCleaningTick(tenantId: string, db: SupabaseClient = cre
     }
   }
   return { tenantId, cleaningMoved: moved }
+}
+
+/** A staff member takes the request: the guest is told someone is on the way, and the escalation is cleared. */
+export async function acceptRequest(db: SupabaseClient, req: RequestRow, staffName: string) {
+  await addLog(db, req, `Aceptada por ${staffName}`, { status: 'accepted', accepted_at: new Date().toISOString() })
+  if (req.escalation_id) {
+    await db.from('escalations').update({ handled_at: new Date().toISOString(), handled_by: `auto: limpieza aceptada por ${staffName}`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
+  }
+  await updateGuest(db, req, 'accepted')
+}
+
+/** Clock in: the cleaner becomes available, and anything waiting for someone goes out right away. */
+export async function clockIn(db: SupabaseClient, staff: CleaningStaffRow) {
+  if (staff.clocked_in) return
+  const now = new Date().toISOString()
+  await db.from('cleaning_staff').update({ clocked_in: true, clocked_in_at: now }).eq('id', staff.id)
+  await db.from('cleaning_shifts').insert({ tenant_id: staff.tenant_id, staff_id: staff.id, clock_in: now })
+  const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', staff.tenant_id).in('status', ['held', 'pending']).order('created_at')
+  for (const req of (data ?? []) as RequestRow[]) {
+    req.tried_staff_ids = []
+    await routeRequest(db, req, false)
+  }
+}
+
+/** Clock out: the cleaner is no longer available; their open requests go to the next in line. */
+export async function clockOut(db: SupabaseClient, staff: CleaningStaffRow) {
+  if (!staff.clocked_in) return
+  await db.from('cleaning_staff').update({ clocked_in: false, clocked_in_at: null }).eq('id', staff.id)
+  await db.from('cleaning_shifts').update({ clock_out: new Date().toISOString() }).eq('staff_id', staff.id).is('clock_out', null)
+  const { data } = await db.from('cleaning_requests').select('*').eq('assigned_staff_id', staff.id).in('status', ['notified', 'accepted'])
+  for (const req of (data ?? []) as RequestRow[]) {
+    req.tried_staff_ids = [...new Set([...(req.tried_staff_ids ?? []), staff.id])]
+    await addLog(db, req, `${staff.name} registró su salida; se pasa a la siguiente persona`, { tried_staff_ids: req.tried_staff_ids })
+    await routeRequest(db, req, true)
+  }
 }
 
 /** Marks a request done (from the panel or a LISTO reply): tells the guest, clears the escalation. */
@@ -529,12 +557,8 @@ export async function processCleaningStaffReply(
   const reply = (t: string) => sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, t)
 
   if (action === 'accept') {
-    await addLog(db, req, `Aceptada por ${staffName}`, { status: 'accepted', accepted_at: new Date().toISOString() })
-    if (req.escalation_id) {
-      await db.from('escalations').update({ handled_at: new Date().toISOString(), handled_by: `auto: limpieza aceptada por ${staffName}`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
-    }
+    await acceptRequest(db, req, staffName)
     await reply(`Gracias ${first}. Le aviso al huésped que vas en camino. Cuando termines responde LISTO${mine.length > 1 ? ` #${req.code}` : ''}.`)
-    await updateGuest(db, req, 'accepted')
   } else if (action === 'decline') {
     req.tried_staff_ids = [...new Set([...(req.tried_staff_ids ?? []), req.assigned_staff_id!])]
     await addLog(db, req, `${staffName} no puede`, { tried_staff_ids: req.tried_staff_ids })

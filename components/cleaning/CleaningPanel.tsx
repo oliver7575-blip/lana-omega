@@ -47,7 +47,7 @@ interface Room {
   requests: Request[]
   cleaners: string[]
 }
-interface Board { today: string; rooms: Room[]; otherRequests: Request[]; events: { id: string; room_name: string; event_type: string; detail: string; created_at: string }[]; timezone: string }
+interface Board { today: string; rooms: Room[]; otherRequests: Request[]; staff: { id: string; name: string; clockedIn: boolean; clockedInAt: string | null }[]; events: { id: string; room_name: string; event_type: string; detail: string; created_at: string }[]; timezone: string }
 
 const OCC: Record<Occupancy, { label: string; icon: string; cls: string }> = {
   vacant: { label: 'Vacant', icon: '○', cls: 'border-white/15 bg-white/[0.04] text-[#9fb3dc]' },
@@ -239,7 +239,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
 
   return (
     <>
-      <LiveRefresh tables={['room_cleaning', 'escalations', 'cleaning_requests']} onChange={load} pollMs={60000} />
+      <LiveRefresh tables={['room_cleaning', 'escalations', 'cleaning_requests', 'cleaning_staff']} onChange={load} pollMs={60000} />
       <div className="mb-4 flex min-h-[56px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex h-[26px] items-center gap-3">
@@ -264,6 +264,18 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
       )}
       {error && <div className="mb-3 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2 text-[13px] text-red-200">{error}</div>}
 
+      {board && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]">
+          <span className="text-[#9fb3dc]">On shift:</span>
+          {board.staff.length === 0 && <span className="text-[#9fb3dc]/70">No cleaning staff yet — add them under Cleaning staff.</span>}
+          {board.staff.map((m) => (
+            <span key={m.id} className={`rounded-full border px-2 py-0.5 ${m.clockedIn ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200' : 'border-white/10 bg-white/[0.04] text-[#9fb3dc]/70'}`}>
+              {m.clockedIn ? '🟢' : '⚪'} {m.name}
+            </span>
+          ))}
+          {board.staff.length > 0 && !board.staff.some((m) => m.clockedIn) && <span className="text-amber-200/90">Nobody clocked in — guest requests go to maintenance, or wait.</span>}
+        </div>
+      )}
       <p className="mb-3 text-[11.5px] text-[#9fb3dc]">
         Occupied rooms turn dirty every 2nd day: 🧽 half clean on the 2nd day, 🛏 full clean (new sheets &amp; towels) on the 4th, counted from arrival. Check-out day is always a 🛏 full clean.
       </p>

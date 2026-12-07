@@ -4,11 +4,6 @@ import { useEffect, useState } from 'react'
 import Modal from '@/components/maintenance/Modal'
 import { inputCls, labelCls } from '@/components/maintenance/shared'
 
-const DAYS: { label: string; value: number }[] = [
-  { label: 'Mon', value: 1 }, { label: 'Tue', value: 2 }, { label: 'Wed', value: 3 }, { label: 'Thu', value: 4 },
-  { label: 'Fri', value: 5 }, { label: 'Sat', value: 6 }, { label: 'Sun', value: 0 },
-]
-
 export interface CleaningStaff {
   id: string
   name: string
@@ -21,27 +16,21 @@ export interface CleaningStaff {
   unavailable_from: string | null
   unavailable_until: string | null
   room_ids: string[]
+  clocked_in: boolean
+  clocked_in_at: string | null
+  access_token: string
 }
 
 interface Form {
   name: string
   phone: string
-  language: string
-  work_start: string
-  work_end: string
-  weekly_days_off: number[]
-  unavailable_from: string
-  unavailable_until: string
   room_ids: string[]
   active: boolean
 }
 
-const EMPTY: Form = { name: '', phone: '+52', language: 'es', work_start: '08:00', work_end: '17:00', weekly_days_off: [], unavailable_from: '', unavailable_until: '', room_ids: [], active: true }
+const EMPTY: Form = { name: '', phone: '+52', room_ids: [], active: true }
 
-const toForm = (s: CleaningStaff): Form => ({
-  name: s.name, phone: `+${s.phone}`, language: s.language ?? 'es', work_start: (s.work_start ?? '08:00').slice(0, 5), work_end: (s.work_end ?? '17:00').slice(0, 5),
-  weekly_days_off: s.weekly_days_off ?? [], unavailable_from: s.unavailable_from ?? '', unavailable_until: s.unavailable_until ?? '', room_ids: s.room_ids ?? [], active: s.active,
-})
+const toForm = (s: CleaningStaff): Form => ({ name: s.name, phone: `+${s.phone}`, room_ids: s.room_ids ?? [], active: s.active })
 
 async function api<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
@@ -77,7 +66,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
     setSaving(true)
     setError(null)
     try {
-      const body = { ...form, unavailable_from: form.unavailable_from || null, unavailable_until: form.unavailable_until || null }
+      const body = { ...form }
       if (editingId) await api(`/api/cleaning/staff/${editingId}`, 'PATCH', body)
       else await api('/api/cleaning/staff', 'POST', body)
       setEditingId(null)
@@ -96,6 +85,22 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
     onChanged()
   }
 
+  async function clock(s: CleaningStaff) {
+    try {
+      await api(`/api/cleaning/staff/${s.id}`, 'PATCH', { clock: s.clocked_in ? 'out' : 'in' })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not change the clock')
+    }
+    await load()
+    onChanged()
+  }
+
+  const linkFor = (s: CleaningStaff) => `${window.location.origin}/cleaner/${s.access_token}`
+  const [copied, setCopied] = useState<string | null>(null)
+  async function copyLink(s: CleaningStaff) {
+    try { await navigator.clipboard.writeText(linkFor(s)); setCopied(s.id); setTimeout(() => setCopied(null), 2000) } catch { prompt('Copy this link and send it to ' + s.name, linkFor(s)) }
+  }
+
   async function remove(s: CleaningStaff) {
     if (!confirm(`Remove ${s.name}? Their rooms will have no assigned cleaner.`)) return
     await api(`/api/cleaning/staff/${s.id}`, 'DELETE')
@@ -109,7 +114,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
   return (
     <Modal
       title={editingId ? 'Edit cleaning staff' : 'Cleaning staff'}
-      subtitle="Each person gets the guest requests from their own rooms first. If they can't, anyone free gets it, then maintenance."
+      subtitle="Only clocked-in staff get guest requests: the room's own cleaner first, then anyone clocked in, then maintenance. Each person clocks in and out on their own page (send them their link)."
       onClose={onClose}
       footer={
         <>
@@ -127,7 +132,12 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-white">{s.name}</p>
               <p className="truncate text-xs text-navy/55">
-                +{s.phone} · {s.work_start.slice(0, 5)}–{s.work_end.slice(0, 5)} · Rooms: {(s.room_ids ?? []).length ? s.room_ids.map(roomName).join(', ') : 'none'}
+                +{s.phone} · Rooms: {(s.room_ids ?? []).length ? s.room_ids.map(roomName).join(', ') : 'none'}
+              </p>
+              <p className={`text-xs ${s.clocked_in ? 'text-emerald-300' : 'text-[#9fb3dc]'}`}>
+                {s.clocked_in ? `🟢 Clocked in${s.clocked_in_at ? ` since ${new Date(s.clocked_in_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}` : '⚪ Clocked out'}
+                <button onClick={() => clock(s)} className="ml-2 underline hover:text-white">{s.clocked_in ? 'Clock out' : 'Clock in'}</button>
+                <button onClick={() => copyLink(s)} className="ml-2 text-[#8fb4ff] underline hover:text-white">{copied === s.id ? 'Link copied ✓' : 'Copy their link'}</button>
               </p>
             </div>
             <button onClick={() => toggle(s)} aria-label="Available" title={s.active ? 'Active' : 'Inactive'} className={`relative h-6 w-11 shrink-0 rounded-full transition ${s.active ? 'bg-[#35b876]' : 'bg-slate-600'}`}>
@@ -148,14 +158,6 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
           <div>
             <label className={labelCls}>WhatsApp number *</label>
             <input className={inputCls} value={form.phone} onChange={(e) => set('phone', e.target.value)} />
-          </div>
-          <div>
-            <label className={labelCls}>Works from (hotel time)</label>
-            <input type="time" className={inputCls} value={form.work_start} onChange={(e) => set('work_start', e.target.value)} />
-          </div>
-          <div>
-            <label className={labelCls}>Until</label>
-            <input type="time" className={inputCls} value={form.work_end} onChange={(e) => set('work_end', e.target.value)} />
           </div>
         </div>
 
@@ -183,35 +185,9 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
           </div>
         </div>
 
-        <div>
-          <label className={labelCls}>Weekly days off</label>
-          <div className="flex flex-wrap gap-2">
-            {DAYS.map((d) => {
-              const on = form.weekly_days_off.includes(d.value)
-              return (
-                <button key={d.value} onClick={() => set('weekly_days_off', on ? form.weekly_days_off.filter((x) => x !== d.value) : [...form.weekly_days_off, d.value])}
-                  className={`rounded-lg border px-3 py-1.5 text-sm ${on ? 'border-[#3ccf8a] bg-[#3ccf8a]/20 text-[#8fb4ff]' : 'border-[#8fb4ff]/25 text-navy/70 hover:border-[#8fb4ff]/50'}`}>
-                  {d.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={labelCls}>Days off from</label>
-            <input type="date" className={inputCls} value={form.unavailable_from} onChange={(e) => set('unavailable_from', e.target.value)} />
-          </div>
-          <div>
-            <label className={labelCls}>Days off until</label>
-            <input type="date" className={inputCls} value={form.unavailable_until} onChange={(e) => set('unavailable_until', e.target.value)} />
-          </div>
-        </div>
-
         <label className="flex items-center gap-2.5 text-sm text-navy/85">
           <input type="checkbox" checked={form.active} onChange={(e) => set('active', e.target.checked)} className="h-4 w-4 accent-[#3ccf8a]" />
-          Active (gets guest requests)
+          Active (switch off for someone who has left — they can no longer clock in)
         </label>
         {error && <p className="text-sm text-red-300">{error}</p>}
       </div>

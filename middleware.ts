@@ -33,6 +33,8 @@ export async function middleware(request: NextRequest) {
   const isResetPasswordPage = request.nextUrl.pathname.startsWith('/reset-password')
   const isResendConfirmationPage = request.nextUrl.pathname.startsWith('/resend-confirmation')
   const isWidgetTestPage = request.nextUrl.pathname.startsWith('/widget-test')
+  // Cleaning staff's own page (clock in/out, their rooms) — opened with their private link, no login.
+  const isCleanerPage = request.nextUrl.pathname.startsWith('/cleaner/')
   const isApiRoute = request.nextUrl.pathname.startsWith('/api')
   const isAuthCallback = request.nextUrl.pathname.startsWith('/auth/callback')
 
@@ -43,6 +45,7 @@ export async function middleware(request: NextRequest) {
     isResetPasswordPage ||
     isResendConfirmationPage ||
     isWidgetTestPage ||
+    isCleanerPage ||
     isAuthCallback
 
   if (!user && !isPublicPage && !isApiRoute) {

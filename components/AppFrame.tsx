@@ -24,7 +24,7 @@ import {
 } from './Icons'
 
 // Pages shown without the sidebar.
-const BARE = ['/login', '/signup', '/forgot-password', '/reset-password', '/resend-confirmation', '/widget-test']
+const BARE = ['/login', '/signup', '/forgot-password', '/reset-password', '/resend-confirmation', '/widget-test', '/cleaner/']
 // Older pages with plain markup get Beta's dark theme through .legacy-dark.
 const LEGACY = ['/settings', '/staff', '/waitlist', '/integrations', '/automations']
 
@@ -103,7 +103,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     return () => { window.removeEventListener('mousemove', onMove); document.documentElement.removeEventListener('mouseleave', onLeave) }
   }, [focus, pinned])
 
-  if (pathname.startsWith('/login')) return <>{children}</>
+  if (pathname.startsWith('/login') || pathname.startsWith('/cleaner/')) return <>{children}</>
 
   if (bare) {
     return (
