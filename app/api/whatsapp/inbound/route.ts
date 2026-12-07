@@ -23,6 +23,7 @@ import { processMaintenanceButtonReply } from '@/lib/maintenance-reply'
 import { processEscalationReply, processPendingAnswer } from '@/lib/escalation-replies'
 import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent } from '@/lib/lana-reliability'
 import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
+import { classifySender, NON_GUEST_INSTRUCTION } from '@/lib/non-guest'
 
 // Meta must get a fast 200. All real work runs in after(), which keeps the
 // function alive (up to maxDuration) after the response has been sent.
@@ -641,6 +642,27 @@ async function replyToConversation(args: {
     return { answered: false, reason: 'Looks like an automated sender' }
   }
 
+  // Advertising / marketing / non-guest messages: Lana does not engage. Only checked for senders who have no
+  // reservation with the hotel and while no one on the team has written in the chat.
+  {
+    const { count: stays } = await supabase.from('guest_reservations').select('id', { count: 'exact', head: true }).eq('guest_id', guest.id as string)
+    const { count: teamMsgs } = await supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId).eq('sender_type', 'staff')
+    if (!stays && !teamMsgs) {
+      const { data: recent } = await supabase
+        .from('messages')
+        .select('content')
+        .eq('conversation_id', conversationId)
+        .eq('sender_type', 'guest')
+        .order('created_at', { ascending: false })
+        .limit(4)
+      const kind = await classifySender((recent ?? []).map((m) => String(m.content ?? '')).reverse())
+      if (kind === 'solicitation') {
+        await supabase.from('conversations').update({ automated_sender: true, silent_reason: 'marketing_solicitation' }).eq('id', conversationId)
+        return { answered: false, reason: 'Advertising / not a guest' }
+      }
+    }
+  }
+
   // WhatsApp switched off under Integrations → Guest channels: the message
   // stays in the inbox for staff, but Lana doesn't reply.
   const { data: channelRow } = await supabase.from('tenants').select('channel_settings').eq('id', tenantId).single()
@@ -958,7 +980,8 @@ async function replyToConversation(args: {
     (await buildLiveNotesSection(tenantId)) +
     buildBookingLinkInstruction(tenant?.booking_config as Record<string, unknown>) +
     (pms?.checkAvailability ? AVAILABILITY_INSTRUCTION : '') +
-    channelInstruction
+    channelInstruction +
+    NON_GUEST_INSTRUCTION
 
   // The newest guest message this reply is answering. If another one arrives while the reply is
   // being written, this reply is dropped and the newer message's own run answers everything at once.
