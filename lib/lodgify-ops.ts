@@ -103,7 +103,8 @@ export async function listReservationsLodgify(auth: LodgifyAuth, page: number, t
   const sorted = all
     .filter((b) => b.is_unavailable !== true)
     .filter((b) => mapLodgifyStatus(b) !== 'canceled')
-    .sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))
+    // Newest first. Booking ids only ever go up, so they order bookings reliably even when a booking has no created_at.
+    .sort((a, b) => (Number(str(b.id)) || 0) - (Number(str(a.id)) || 0) || str(b.created_at).localeCompare(str(a.created_at)))
   const start = (Math.max(1, page) - 1) * size
   const rows = sorted.slice(start, start + size).map((b) => {
     const pid = str(b.property_id)
