@@ -24,7 +24,7 @@ import { processEscalationReply, processPendingAnswer } from '@/lib/escalation-r
 import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent } from '@/lib/lana-reliability'
 import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
 import { hotelToday } from '@/lib/tz'
-import { classifySender, NON_GUEST_INSTRUCTION, NO_STAFF_ATTRIBUTION } from '@/lib/non-guest'
+import { classifySender, NON_GUEST_INSTRUCTION, NO_STAFF_ATTRIBUTION, NEW_MESSAGES_ONLY } from '@/lib/non-guest'
 
 // Meta must get a fast 200. All real work runs in after(), which keeps the
 // function alive (up to maxDuration) after the response has been sent.
@@ -995,7 +995,8 @@ async function replyToConversation(args: {
     (pms?.checkAvailability ? AVAILABILITY_INSTRUCTION : '') +
     channelInstruction +
     NON_GUEST_INSTRUCTION +
-    NO_STAFF_ATTRIBUTION
+    NO_STAFF_ATTRIBUTION +
+    NEW_MESSAGES_ONLY
 
   // The newest guest message this reply is answering. If another one arrives while the reply is
   // being written, this reply is dropped and the newer message's own run answers everything at once.
