@@ -28,6 +28,8 @@ interface EscalationTool {
   /** Which staff categories exist for this hotel and when to use each. */
   categories: { key: string; description?: string }[]
   escalateToStaff: (input: EscalationToolInput) => Promise<unknown>
+  /** The room of the guest's current stay, when the system already knows it (so the guest is never asked for it). */
+  knownRoom?: () => string | undefined
 }
 
 export interface RoomPhotosResult {
@@ -455,6 +457,10 @@ export async function generateReply(
           result = await reservationTool.lookupReservation(num || undefined, String(block.input.lastName ?? '').trim() || undefined)
         } else if (block.name === 'escalate_to_staff' && escalationTool) {
           const esc = block.input as unknown as EscalationToolInput
+          if (!String(esc.roomNumber ?? '').trim() && !esc.commonArea) {
+            const known = escalationTool.knownRoom?.()
+            if (known) esc.roomNumber = known
+          }
           if ((esc.category === 'maintenance' || esc.category === 'cleaning') && !String(esc.roomNumber ?? '').trim() && !esc.commonArea) {
             // Staff can't act on a room problem without knowing the room: never send it without one.
             result = { success: false, error: "NOT SENT. The room number is missing. Ask the guest which room they are in (or the name on the booking) and wait for the answer before calling this again. Do not tell the guest anyone was notified. If this is genuinely about a shared area (pool, reception, rooftop, corridor) and not a guest room, call again with commonArea: true." }

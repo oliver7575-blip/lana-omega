@@ -23,6 +23,7 @@ import { processMaintenanceButtonReply } from '@/lib/maintenance-reply'
 import { processEscalationReply, processPendingAnswer } from '@/lib/escalation-replies'
 import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent } from '@/lib/lana-reliability'
 import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
+import { hotelToday } from '@/lib/tz'
 import { classifySender, NON_GUEST_INSTRUCTION } from '@/lib/non-guest'
 
 // Meta must get a fast 200. All real work runs in after(), which keeps the
@@ -737,12 +738,14 @@ async function replyToConversation(args: {
       }
     : undefined
 
+  const knownRoomRef: { v?: string } = {}
   const escalationContacts = parseEscalationContacts(tenant?.escalation_contacts)
   const messageTemplates = tenant?.message_templates
   const escalationTool =
     escalationContacts.length > 0
       ? {
           categories: escalationContacts.map((c) => ({ key: c.key, description: c.description })),
+          knownRoom: () => knownRoomRef.v,
           escalateToStaff: async (input: {
             category: string
             roomNumber?: string
@@ -855,10 +858,11 @@ async function replyToConversation(args: {
       : ''
 
   let knownGuestContext = ''
+  let roomContext = ''
   if (pms) {
     const { data: savedReservation } = await supabase
       .from('guest_reservations')
-      .select('confirmation_number')
+      .select('confirmation_number, room_label, status, end_date')
       .eq('tenant_id', tenantId)
       .eq('guest_id', guest.id)
       .maybeSingle()
@@ -899,10 +903,18 @@ async function replyToConversation(args: {
             )
           }
         }
-      } catch {
+      } catch (e) {
         // Best-effort only — if Cloudbeds can't be reached, treat the guest as
         // unidentified rather than trust stale data.
+        console.warn('[whatsapp] known-guest lookup failed', e instanceof Error ? e.message : e)
       }
+      if (!live) console.warn(`[whatsapp] no live reservation found for guest ${String(guest.id)} (saved: ${String(savedReservation?.confirmation_number ?? 'none')})`)
+      // The room: the live booking's room, else the one saved on the guest's current stay (so the guest is never asked for it).
+      const liveRoom = live ? String((live as { roomName?: unknown }).roomName ?? '').split(',')[0].trim() : ''
+      const savedRoom = String(savedReservation?.room_label ?? '').split('·')[1]?.trim() ?? ''
+      const savedCurrent = savedReservation && !['canceled', 'cancelled', 'checked_out', 'no_show'].includes(String(savedReservation.status ?? '').toLowerCase()) && String(savedReservation.end_date ?? '9999') >= hotelToday()
+      knownRoomRef.v = liveRoom || (savedCurrent ? savedRoom : '') || undefined
+      if (knownRoomRef.v) roomContext = `ROOM: This guest's room is ${knownRoomRef.v}. Never ask them for their room number; use it when you escalate.\n\n`
       if (live) {
         knownGuestContext = `KNOWN GUEST CONTEXT\n\nThis guest's identity and active reservation have already been confirmed. Their reservation details:\n${JSON.stringify(live)}\n\nDo not ask them for their name or confirmation number again unless they explicitly want to look up or update a different reservation. Use these details directly — for example, when they share an arrival time, update it on this reservation (reservationID ${String(live.reservationID ?? '')}) straight away.\n\n`
       }
@@ -972,6 +984,7 @@ async function replyToConversation(args: {
   const systemPrompt =
     returningContext +
     knownGuestContext +
+    roomContext +
     contactDirectoryContext +
     guestNameContext +
     (tenant?.ai_persona_prompt ??
