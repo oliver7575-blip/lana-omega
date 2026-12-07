@@ -34,3 +34,6 @@ create policy room_cleaning_events_tenant_isolation on public.room_cleaning_even
 
 -- Live updates in the panel (applied 2026-12-07).
 alter publication supabase_realtime add table public.room_cleaning;
+
+-- A scheduled stay-over clean skipped for one day (applied 2026-12-07).
+alter table public.room_cleaning add column if not exists skip_date date;

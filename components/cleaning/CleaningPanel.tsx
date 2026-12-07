@@ -7,7 +7,7 @@ import { fmtLocalDateTime } from '@/components/maintenance/shared'
 import PanelSwitch from './PanelSwitch'
 
 type Occupancy = 'vacant' | 'occupied' | 'departing' | 'checked_out' | 'arriving' | 'arrived' | 'turnover'
-type Need = 'checkout' | 'service' | 'none'
+type Need = 'checkout' | 'full' | 'half' | 'none'
 interface Stay { reservationID: string; guestName: string; status: string; start: string; end: string }
 interface Request { id: string; room: string | null; summary: string; createdAt: string; conversationId: string | null }
 interface Room {
@@ -24,6 +24,9 @@ interface Room {
   statusAt: string | null
   statusBy: string | null
   serviceToday: boolean
+  stayDay: number | null
+  scheduled: 'full' | 'half' | null
+  skippedToday: boolean
   readyForArrival: boolean
   notified: boolean
   requests: Request[]
@@ -58,14 +61,19 @@ async function api<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
 }
 
 function NeedBadge({ r }: { r: Room }) {
-  if (r.need === 'none') return <span className="text-[12px] text-[#9fb3dc]/70">— No cleaning</span>
-  const label = r.need === 'service' ? 'Stay-over service' : 'Full clean'
+  if (r.need === 'none') {
+    return <span className="text-[12px] text-[#9fb3dc]/70">{r.skippedToday ? '⏭ Skipped today' : '— No cleaning'}</span>
+  }
+  const label = r.need === 'half' ? 'Half clean' : r.need === 'full' ? 'Full clean · sheets & towels' : 'Check-out clean'
+  const icon = r.need === 'half' ? '🧽' : r.need === 'full' ? '🛏' : '🧹'
   const cls = r.doneToday
     ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
-    : r.need === 'service'
+    : r.need === 'half'
       ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
-      : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
-  return <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-medium ${cls}`}>{r.doneToday ? '✓' : '🧹'} {label}{r.doneToday ? ' · done' : ''}</span>
+      : r.need === 'full'
+        ? 'border-teal-400/40 bg-teal-500/15 text-teal-200'
+        : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+  return <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-medium ${cls}`}>{r.doneToday ? '✓' : icon} {label}{r.doneToday ? ' · done' : ''}</span>
 }
 
 function StatusBadge({ r }: { r: Room }) {
@@ -88,7 +96,7 @@ function guestLine(r: Room) {
   const parts: string[] = []
   if (r.departure) parts.push(`↗ ${r.departure.guestName}`)
   if (r.arrival) parts.push(`↘ ${r.arrival.guestName}`)
-  if (r.stay) parts.push(`● ${r.stay.guestName} · until ${r.stay.end.slice(5).replace('-', '/')}`)
+  if (r.stay) parts.push(`● ${r.stay.guestName} · day ${r.stayDay ?? '?'} · until ${r.stay.end.slice(5).replace('-', '/')}`)
   return parts.join('   ')
 }
 
@@ -173,7 +181,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
       )}
       {r.stay && !r.departure && (
         <button disabled={busy !== null} onClick={() => act(r, r.serviceToday ? 'service_off' : 'service_on')} className="text-sky-300 hover:text-sky-200">
-          {r.serviceToday ? 'Skip service today' : '+ Service today'}
+          {r.serviceToday ? 'Skip today' : r.skippedToday ? 'Undo skip' : '+ Half clean today'}
         </button>
       )}
       {r.readyForArrival && !r.notified && (
@@ -219,6 +227,9 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
       )}
       {error && <div className="mb-3 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2 text-[13px] text-red-200">{error}</div>}
 
+      <p className="mb-3 text-[11.5px] text-[#9fb3dc]">
+        Stay-overs: 🧽 half clean every other day · 🛏 full clean (new sheets &amp; towels) every 4th day, counted from arrival. 🧹 check-out clean when a guest leaves.
+      </p>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {card('To clean', toClean, 'Rooms still waiting', '#f0b548')}
         {card('Clean', rooms.filter((r) => r.clean).length, `of ${rooms.length} rooms`, '#3ccf8a')}

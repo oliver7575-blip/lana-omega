@@ -21,7 +21,19 @@ import { parseEscalationContacts } from './escalation-contacts'
  */
 
 export type Occupancy = 'vacant' | 'occupied' | 'departing' | 'checked_out' | 'arriving' | 'arrived' | 'turnover'
-export type CleaningNeed = 'checkout' | 'service' | 'none'
+export type CleaningNeed = 'checkout' | 'full' | 'half' | 'none'
+
+/**
+ * Stay-over schedule (Soirée): a half clean every other day, a full clean (new sheets and towels) every 4th day,
+ * counted from the arrival day (day 2 half, day 4 full, day 6 half, day 8 full…).
+ */
+export function scheduledService(stayStart: string, today: string): 'full' | 'half' | null {
+  const day = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${stayStart.slice(0, 10)}T12:00:00Z`)) / 86400000)
+  if (!(day > 0)) return null
+  if (day % 4 === 0) return 'full'
+  if (day % 2 === 0) return 'half'
+  return null
+}
 
 export interface CleaningRequest {
   id: string
@@ -46,6 +58,12 @@ export interface BoardRoom {
   statusAt: string | null
   statusBy: string | null
   serviceToday: boolean
+  /** Which day of the stay today is (arrival day = 0), for stay-overs. */
+  stayDay: number | null
+  /** What the schedule says for today, before any manual change. */
+  scheduled: 'full' | 'half' | null
+  /** Today's scheduled clean was skipped by hand. */
+  skippedToday: boolean
   /** An arriving guest can be checked in: the room is clean and they are not in yet. */
   readyForArrival: boolean
   /** The arriving guest was already told their room is ready. */
@@ -60,6 +78,7 @@ interface CleaningRow {
   status_at: string
   status_by: string | null
   service_date: string | null
+  skip_date: string | null
   ready_notified_reservation: string | null
 }
 
@@ -107,7 +126,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
   const dayStart = startOfToday(tz).toISOString()
   const [rooms, { data: rows }, requests] = await Promise.all([
     roomsToday(cb, today),
-    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, ready_notified_reservation').eq('tenant_id', tenantId),
+    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation').eq('tenant_id', tenantId),
     openCleaningRequests(db, tenantId),
   ])
   const rec = new Map(((rows ?? []) as CleaningRow[]).map((r) => [r.room_id, r]))
@@ -116,7 +135,10 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
   const board: BoardRoom[] = rooms.map((room) => {
     const r = rec.get(room.id)
     const cleanedToday = r?.status === 'clean' && r.status_at >= dayStart
-    const serviceToday = r?.service_date === today
+    const scheduled = room.stay ? scheduledService(room.stay.start, today) : null
+    const skippedToday = r?.skip_date === today
+    const extraToday = r?.service_date === today
+    const stayDay = room.stay ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${room.stay.start.slice(0, 10)}T12:00:00Z`)) / 86400000) : null
     const roomRequests = requests.filter((q) => q.room && roomKey(q.room) === roomKey(room.name))
     roomRequests.forEach((q) => matched.add(q.id))
 
@@ -133,7 +155,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
     let need: CleaningNeed = 'none'
     if (room.departure) need = 'checkout'
     else if (room.arrival && !clean) need = 'checkout'
-    else if (room.stay && (serviceToday || roomRequests.length > 0)) need = 'service'
+    else if (room.stay && !skippedToday && (scheduled || extraToday || roomRequests.length > 0)) need = scheduled ?? 'half'
     else if (!clean) need = 'checkout'
 
     const readyForArrival = Boolean(room.arrival && room.arrival.status !== 'checked_in' && clean)
@@ -150,7 +172,10 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
       clean,
       statusAt: r?.status_at ?? null,
       statusBy: r?.status_by ?? null,
-      serviceToday,
+      serviceToday: need === 'full' || need === 'half',
+      stayDay,
+      scheduled,
+      skippedToday,
       readyForArrival,
       notified: Boolean(room.arrival && r?.ready_notified_reservation === room.arrival.reservationID),
       requests: roomRequests,
@@ -196,9 +221,11 @@ export async function updateRoom(args: {
   const base = { tenant_id: tenantId, room_id: roomId, room_name: room.name }
 
   if (action === 'service_on' || action === 'service_off') {
+    // On: undo a skip, or add an extra half clean on a day the schedule has none. Off: skip today's clean.
+    const patch = action === 'service_on' ? { service_date: today, skip_date: null } : { service_date: null, skip_date: today }
     const { error } = await db
       .from('room_cleaning')
-      .upsert({ ...base, ...(existing ? {} : { status: 'clean' }), service_date: action === 'service_on' ? today : null }, { onConflict: 'tenant_id,room_id' })
+      .upsert({ ...base, ...(existing ? {} : { status: 'clean' }), ...patch }, { onConflict: 'tenant_id,room_id' })
     if (error) return { ok: false, error: error.message }
     await logEvent(db, tenantId, roomId, room.name, action, action === 'service_on' ? `Limpieza de estancia hoy (${by})` : `Sin limpieza hoy (${by})`)
     return { ok: true }
