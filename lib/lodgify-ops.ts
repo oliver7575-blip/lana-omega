@@ -45,10 +45,24 @@ async function allBookings(auth: LodgifyAuth): Promise<Raw[]> {
   const key = auth.apiKey.slice(-8)
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < 30_000) return hit.rows
-  const r = await listBookings(auth, 'stayFilter=All&includeCount=false')
-  if (!r.ok) throw new Error(r.error)
-  cache.set(key, { at: Date.now(), rows: r.rows })
-  return r.rows
+  // "All" is cut off after 500 bookings, which hides the newest ones once an account is busy. Current and upcoming
+  // stays are read in full instead, plus past stays (up to the cap), and merged.
+  const [cur, up, his] = await Promise.all([
+    listBookings(auth, 'stayFilter=Current&includeCount=false'),
+    listBookings(auth, 'stayFilter=Upcoming&includeCount=false'),
+    listBookings(auth, 'stayFilter=Historic&includeCount=false'),
+  ])
+  if (!cur.ok) throw new Error(cur.error)
+  if (!up.ok) throw new Error(up.error)
+  const seen = new Set<string>()
+  const rows = [...cur.rows, ...up.rows, ...(his.ok ? his.rows : [])].filter((b) => {
+    const id = str(b.id)
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+  cache.set(key, { at: Date.now(), rows })
+  return rows
 }
 
 const isCanceled = (b: Raw) => mapLodgifyStatus(b) === 'canceled'
