@@ -188,12 +188,27 @@ async function alertStaff(db: SupabaseClient, req: RequestRow, phone: string, ki
   return (await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)).success
 }
 
-/** Tells the cleaning contact (Settings → escalation contacts) something about a request, in Spanish. */
+/**
+ * Tells the cleaning contact (Settings → escalation contacts) something about a request, in Spanish.
+ * Uses the Staff alerts template when one is chosen (delivered any time), otherwise plain text.
+ */
 async function alertContact(db: SupabaseClient, req: RequestRow, text: string) {
   const { data: t } = await db.from('tenants').select('escalation_contacts').eq('id', req.tenant_id).single()
   const contact = parseEscalationContacts(t?.escalation_contacts).find((c) => isCleaningKey(c.key))
   const ctx = await loadMessagingContext(req.tenant_id)
   if (!contact || !ctx?.whatsapp) return
+  const mapping = getMapping(ctx.messageTemplates, 'staff_escalation')
+  if (mapping) {
+    const r = await sendMappedTemplate(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, contact.phone, mapping, {
+      category: 'limpieza',
+      room: req.room_name || '—',
+      issue: text.replace(/\s*\n\s*/g, ' | '),
+      urgency: req.urgency === 'urgent' ? 'urgente' : 'normal',
+      guest_name: (await guestName(db, req.guest_id)) || '—',
+      guest_phone: '—',
+    })
+    if (r.success) return
+  }
   await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, contact.phone, text)
 }
 
@@ -315,7 +330,7 @@ export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGues
     await alertContact(
       db,
       req,
-      `🧹 LIMPIEZA #${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}\n${req.summary}\nNo hay nadie disponible ahora; se enviará en cuanto alguien de limpieza registre su entrada.`
+      `#${req.code}: ${req.summary}\nNo hay nadie de limpieza disponible ahora; se enviará en cuanto alguien registre su entrada.`
     )
     if (tellGuestIfHeld) await updateGuest(db, req, night ? 'morning' : 'wait')
   }
