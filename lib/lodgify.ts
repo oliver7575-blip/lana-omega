@@ -20,6 +20,9 @@ import type {
 const BASE = 'https://api.lodgify.com'
 const PAGE_SIZE = 50
 const MAX_PAGES = 10
+/** Lists the panel reads in full: far more pages, but stops after this long so a slow API can't time the page out. */
+const BIG_MAX_PAGES = 60
+const BIG_BUDGET_MS = 40_000
 
 export interface LodgifyAuth {
   apiKey: string
@@ -191,9 +194,12 @@ function inProperty(auth: LodgifyAuth, b: Raw): boolean {
 
 // ---- Reads -----------------------------------------------------------------------
 
-export async function listBookings(auth: LodgifyAuth, query: string): Promise<{ ok: true; rows: Raw[] } | { ok: false; error: string }> {
+export async function listBookings(auth: LodgifyAuth, query: string, opts: { big?: boolean } = {}): Promise<{ ok: true; rows: Raw[]; partial?: boolean } | { ok: false; error: string }> {
   const rows: Raw[] = []
-  for (let page = 1; page <= MAX_PAGES; page++) {
+  const maxPages = opts.big ? BIG_MAX_PAGES : MAX_PAGES
+  const started = Date.now()
+  for (let page = 1; page <= maxPages; page++) {
+    if (opts.big && page > 1 && Date.now() - started > BIG_BUDGET_MS) return { ok: true, rows, partial: true }
     const r = await lodgifyFetch(auth, `/v2/reservations/bookings?${query}&page=${page}&size=${PAGE_SIZE}`)
     if (!r.ok) return { ok: false, error: r.error }
     const data = r.data as { items?: Raw[] } | Raw[] | null

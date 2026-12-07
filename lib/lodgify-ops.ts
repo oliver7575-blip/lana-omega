@@ -48,9 +48,9 @@ async function allBookings(auth: LodgifyAuth): Promise<Raw[]> {
   // "All" is cut off after 500 bookings, which hides the newest ones once an account is busy. Current and upcoming
   // stays are read in full instead, plus past stays (up to the cap), and merged.
   const [cur, up, his] = await Promise.all([
-    listBookings(auth, 'stayFilter=Current&includeCount=false'),
-    listBookings(auth, 'stayFilter=Upcoming&includeCount=false'),
-    listBookings(auth, 'stayFilter=Historic&includeCount=false'),
+    listBookings(auth, 'stayFilter=Current&includeCount=false', { big: true }),
+    listBookings(auth, 'stayFilter=Upcoming&includeCount=false', { big: true }),
+    listBookings(auth, 'stayFilter=Historic&includeCount=false', { big: true }),
   ])
   if (!cur.ok) throw new Error(cur.error)
   if (!up.ok) throw new Error(up.error)
