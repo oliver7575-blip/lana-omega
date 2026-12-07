@@ -80,8 +80,8 @@ function NeedBadge({ r }: { r: Room }) {
   if (r.need === 'none') {
     return <span className="text-[12px] text-[#9fb3dc]/70">{r.skippedToday ? '⏭ Skipped today' : '— No cleaning'}</span>
   }
-  const label = r.need === 'half' ? 'Half clean' : r.need === 'full' ? 'Full clean · sheets & towels' : 'Check-out clean'
-  const icon = r.need === 'half' ? '🧽' : r.need === 'full' ? '🛏' : '🧹'
+  const label = r.need === 'half' ? 'Half clean' : r.need === 'full' ? 'Full clean · sheets & towels' : r.departure ? 'Full clean · check-out' : 'Full clean'
+  const icon = r.need === 'half' ? '🧽' : '🛏'
   const cls = r.doneToday
     ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
     : r.need === 'half'
@@ -265,7 +265,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
       {error && <div className="mb-3 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2 text-[13px] text-red-200">{error}</div>}
 
       <p className="mb-3 text-[11.5px] text-[#9fb3dc]">
-        Stay-overs: 🧽 half clean every other day · 🛏 full clean (new sheets &amp; towels) every 4th day, counted from arrival. 🧹 check-out clean when a guest leaves.
+        Occupied rooms turn dirty every 2nd day: 🧽 half clean on the 2nd day, 🛏 full clean (new sheets &amp; towels) on the 4th, counted from arrival. Check-out day is always a 🛏 full clean.
       </p>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {card('To clean', toClean, 'Rooms still waiting', '#f0b548')}

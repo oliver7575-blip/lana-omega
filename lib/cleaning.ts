@@ -22,6 +22,7 @@ import { parseEscalationContacts } from './escalation-contacts'
  */
 
 export type Occupancy = 'vacant' | 'occupied' | 'departing' | 'checked_out' | 'arriving' | 'arrived' | 'turnover'
+/** checkout = full clean for a room someone leaves (or an empty room marked dirty); full / half = stay-over cleans. */
 export type CleaningNeed = 'checkout' | 'full' | 'half' | 'none'
 
 /**
@@ -200,15 +201,18 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
     else if (room.arrival) occupancy = room.arrival.status === 'checked_in' ? 'arrived' : 'arriving'
     else if (room.stay) occupancy = 'occupied'
 
-    // A room someone leaves today is dirty until it is marked clean today.
-    let clean = r ? r.status === 'clean' : true
-    if (room.departure && !cleanedToday) clean = false
-
+    // What today's cleaning is: check-out day is always a full clean; stay-overs follow the half/full schedule
+    // (or an extra half clean added by hand), unless skipped today.
     let need: CleaningNeed = 'none'
     if (room.departure) need = 'checkout'
-    else if (room.arrival && !clean) need = 'checkout'
-    else if (room.stay && !skippedToday && (scheduled || extraToday || roomRequests.length > 0)) need = scheduled ?? 'half'
-    else if (!clean) need = 'checkout'
+    else if (room.stay && !skippedToday && (scheduled || extraToday)) need = scheduled ?? 'half'
+
+    // Rooms with a clean due today start the day dirty, until they are marked clean that day.
+    let clean = r ? r.status === 'clean' : true
+    if (need !== 'none' && !cleanedToday) clean = false
+
+    // Marked dirty by hand on another day: occupied rooms get a half clean, empty / arriving rooms a full clean.
+    if (need === 'none' && !clean) need = room.stay ? 'half' : 'checkout'
 
     const readyForArrival = Boolean(room.arrival && room.arrival.status !== 'checked_in' && clean)
     const target = readyTarget(room, need, cleanedToday)
