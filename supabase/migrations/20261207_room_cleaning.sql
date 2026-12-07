@@ -31,3 +31,6 @@ create index if not exists room_cleaning_events_tenant_created on public.room_cl
 alter table public.room_cleaning_events enable row level security;
 create policy room_cleaning_events_tenant_isolation on public.room_cleaning_events for all
   using (tenant_id = current_tenant_id()) with check (tenant_id = current_tenant_id());
+
+-- Live updates in the panel (applied 2026-12-07).
+alter publication supabase_realtime add table public.room_cleaning;
