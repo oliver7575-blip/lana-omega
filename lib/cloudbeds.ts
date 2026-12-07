@@ -77,7 +77,8 @@ export interface ReservationLookupResult {
 }
 
 const CB_V13 = 'https://api.cloudbeds.com/api/v1.3'
-const MAX_PAGES = 10
+const MAX_PAGES = 30 // 3000 reservations; a time budget below stops earlier if Cloudbeds is slow
+const PAGES_BUDGET_MS = 40_000
 
 /**
  * getReservations returns at most 100 rows per call (pageSize is capped at
@@ -92,7 +93,9 @@ async function fetchReservationPages(
   stop?: (page: Record<string, unknown>[]) => boolean
 ): Promise<{ ok: true; rows: Record<string, unknown>[] } | { ok: false; error: string }> {
   const rows: Record<string, unknown>[] = []
+  const started = Date.now()
   for (let page = 1; page <= MAX_PAGES; page++) {
+    if (page > 1 && Date.now() - started > PAGES_BUDGET_MS) break
     const url = `${CB_V13}/getReservations?propertyID=${encodeURIComponent(propertyId)}${filters}&pageSize=100&pageNumber=${page}&includeGuestsDetails=true`
     const response = await fetch(url, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(15000) })
     if (!response.ok) {
@@ -155,6 +158,15 @@ export async function lookupReservation(
     if (!wanted) return { found: false }
     const isMatch = (r: Record<string, unknown>) =>
       String(r.thirdPartyIdentifier ?? '').trim() === wanted || String(r.reservationID ?? '').trim() === wanted
+
+    // 0. The reservation number itself, asked for directly: never depends on how many stays the hotel has.
+    if (/^\d{4,}$/.test(wanted)) {
+      const direct = await fetchReservationPages(apiKey, propertyId, `&reservationID=${encodeURIComponent(wanted)}`)
+      if (direct.ok) {
+        const exact = direct.rows.find((r) => String(r.reservationID ?? '').trim() === wanted)
+        if (exact) return toLookupResult(exact)
+      }
+    }
 
     // 1. Current, upcoming and recent stays (checking out from 120 days ago
     //    onwards), every page — not just the first 100 rows.
