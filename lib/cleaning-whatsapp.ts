@@ -12,7 +12,7 @@ const READY_WORDS = /\b(list[ao]s?|limpi[ao]s?|ready|clean)\b/i
 
 /**
  * The cleaning contact can mark rooms ready straight from WhatsApp: "la 3 está lista", "hab 2 y 5 limpias", "room 4 ready".
- * Lana marks the room(s) clean in the Cleaning panel and tells today's arriving guest. Questions ("¿está lista la 3?") are left alone.
+ * Lana marks the room(s) clean in the Cleaning panel, where the team can then choose to tell the guest. Questions ("¿está lista la 3?") are left alone.
  */
 export async function processCleaningReadyMessage(
   tenantId: string,
@@ -55,17 +55,7 @@ export async function processCleaningReadyMessage(
       lines.push(`⚠️ ${room.name}: no pude marcarla (${res.error ?? 'error'}).`)
       continue
     }
-    const n = res.guestNotice
-    const first = (n?.guestName ?? '').split(/\s+/)[0]
-    lines.push(
-      n?.sent
-        ? `✅ ${room.name} lista. Ya le avisé a ${first || 'el huésped'} que su habitación está lista.`
-        : n
-          ? n.skipped === 'Guest was already told today'
-            ? `✅ ${room.name} lista. ${first || 'El huésped'} ya había sido avisado.`
-            : `✅ ${room.name} lista. No pude avisar a ${first || 'el huésped'}; el equipo lo verá en el panel de Limpieza.`
-          : `✅ ${room.name} marcada como limpia.`
-    )
+    lines.push(`✅ ${room.name} marcada como limpia y lista.`)
   }
   await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, lines.join('\n'))
   return { handled: true }

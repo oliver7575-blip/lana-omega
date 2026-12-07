@@ -18,7 +18,7 @@ import { parseEscalationContacts } from './escalation-contacts'
  *  - who is in it (vacant / occupied / leaving / arriving / turnover),
  *  - whether it gets cleaned today (check-out clean, stay-over service, or nothing),
  *  - whether it is clean or dirty.
- * When cleaning staff mark a room clean and a guest arrives in it today, Lana tells that guest the room is ready.
+ * Once a room is marked clean, staff can choose "Tell guest it's ready" (the arriving guest, or the guest staying in it).
  */
 
 export type Occupancy = 'vacant' | 'occupied' | 'departing' | 'checked_out' | 'arriving' | 'arrived' | 'turnover'
@@ -255,8 +255,7 @@ export interface MarkResult {
 }
 
 /**
- * Sets a room clean or dirty, or switches today's stay-over service on/off.
- * Marking a room clean tells today's arriving guest it is ready (once per booking), unless notify is false.
+ * Sets a room clean or dirty, switches today's stay-over service on/off, or ("notify") tells the guest the room is ready.
  */
 export async function updateRoom(args: {
   db: SupabaseClient
@@ -294,20 +293,16 @@ export async function updateRoom(args: {
       .upsert({ ...base, status: action, status_at: new Date().toISOString(), status_by: by }, { onConflict: 'tenant_id,room_id' })
     if (error) return { ok: false, error: error.message }
     await logEvent(db, tenantId, roomId, room.name, action === 'clean' ? 'marked_clean' : 'marked_dirty', `${action === 'clean' ? 'Limpia / lista' : 'Sucia'} — ${by}`)
-    if (action === 'dirty') return { ok: true }
+    // Marking clean never messages anyone: the panel then offers "Tell guest it's ready" as a choice.
+    return { ok: true }
   }
 
   // Clean (or "Tell guest it's ready"): tell today's arriving guest, or the staying guest after their half/full clean.
   const startToday = startOfToday(tz).toISOString()
-  const cleanedToday = action === 'clean' || (existing?.status === 'clean' && existing.status_at >= startToday)
+  const cleanedToday = existing?.status === 'clean' && existing.status_at >= startToday
   const serviceDay = Boolean(room.stay && (scheduledService(room.stay.start, today) || existing?.service_date === today))
   const target = readyTarget(room, serviceDay ? 'half' : 'none', cleanedToday)
   if (!target) return { ok: true }
-  if (args.notify === false) return { ok: true, guestNotice: { sent: false, skipped: 'Not sent (switched off)', guestName: target.stay.guestName } }
-  const alreadyToday = existing?.ready_notified_reservation === target.stay.reservationID && existing.ready_notified_at && existing.ready_notified_at >= startToday
-  if (action === 'clean' && alreadyToday) {
-    return { ok: true, guestNotice: { sent: false, skipped: 'Guest was already told today', guestName: target.stay.guestName } }
-  }
   const notice = await notifyRoomReady(db, tenantId, cb, target.stay, room.name)
   if (notice.sent) {
     await db.from('room_cleaning').update({ ready_notified_reservation: target.stay.reservationID, ready_notified_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('room_id', roomId)

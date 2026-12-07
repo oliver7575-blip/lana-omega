@@ -129,7 +129,6 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
   const [flash, setFlash] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['key']>('all')
-  const [notify, setNotify] = useState(true)
   const [showStaff, setShowStaff] = useState(false)
 
   const load = useCallback(async () => {
@@ -145,15 +144,18 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
   async function act(r: Room, action: string) {
     setBusy(r.id + action)
     try {
-      const res = await api<{ guestNotice?: { sent: boolean; skipped?: string; error?: string; guestName?: string; channels?: string[] } }>(`/api/cleaning/rooms/${r.id}`, 'POST', { action, notify })
+      const res = await api<{ guestNotice?: { sent: boolean; skipped?: string; error?: string; guestName?: string; channels?: string[] } }>(`/api/cleaning/rooms/${r.id}`, 'POST', { action })
       const n = res.guestNotice
-      if (action === 'clean' || action === 'notify') {
+      if (action === 'clean') {
+        setFlash(r.arrival || r.stay ? `${r.name} marked clean — click "Tell guest it’s ready" when you want ${(r.arrival ?? r.stay)!.guestName} to know.` : `${r.name} marked clean.`)
+      }
+      if (action === 'notify') {
         setFlash(
           n
             ? n.sent
               ? `${r.name} is ready — Lana told ${n.guestName} (${(n.channels ?? []).join(' + ')}).${n.skipped ? ` Not sent: ${n.skipped}` : ''}`
-              : `${r.name} marked clean. Guest not messaged: ${n.error ?? n.skipped}`
-            : `${r.name} marked clean.`
+              : `Guest not messaged: ${n.error ?? n.skipped}`
+            : 'There is no guest to tell for this room today.'
         )
       }
     } catch (e) {
@@ -209,7 +211,11 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
         </button>
       )}
       {r.readyGuest && (
-        <button disabled={busy !== null} onClick={() => act(r, 'notify')} className="text-violet-300 hover:text-violet-200">
+        <button
+          disabled={busy !== null}
+          onClick={() => act(r, 'notify')}
+          className={r.notified ? 'text-violet-300/80 hover:text-violet-200' : 'rounded-full border border-violet-400/50 bg-violet-500/20 px-3 py-1 font-semibold text-violet-100 hover:bg-violet-500/30 disabled:opacity-50'}
+        >
           {busy === r.id + 'notify' ? 'Sending…' : r.notified ? 'Tell guest again' : 'Tell guest it\u2019s ready'}
         </button>
       )}
@@ -241,16 +247,12 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
             <span className="rounded-full border border-violet-400/25 bg-violet-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.18em] text-violet-200">Beta</span>
             <PropertyClock tz={board?.timezone} />
           </div>
-          <p className="mt-0.5 h-4 text-[11.5px] leading-4 text-[#9fb3dc]">Today&apos;s rooms. Mark a room clean and Lana tells the arriving guest it&apos;s ready.</p>
+          <p className="mt-0.5 h-4 text-[11.5px] leading-4 text-[#9fb3dc]">Today&apos;s rooms. Mark a room clean, then choose whether to tell the guest it&apos;s ready.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
         <button onClick={() => setShowStaff(true)} className="h-8 rounded-full border border-[#8fb4ff]/25 bg-white/[0.06] px-3.5 text-[12.5px] font-semibold text-[#eaf0fb] hover:bg-white/[0.12]">
           Cleaning staff
         </button>
-        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[#cfdcff]">
-          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4 accent-[#3ccf8a]" />
-          Tell the guest when their room is marked ready
-        </label>
         </div>
       </div>
 
