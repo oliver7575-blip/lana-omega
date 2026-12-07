@@ -22,6 +22,10 @@ export const MESSAGE_PURPOSES = {
     label: 'Post-stay feedback',
     help: 'Sent the day after check-out. Only runs when post-stay messages are turned on in Settings.',
   },
+  room_ready: {
+    label: 'Room ready (cleaning)',
+    help: 'Sent to a guest arriving today when cleaning staff mark their room clean. Without a template, Lana sends a normal message, which WhatsApp only delivers if the guest wrote in the last 24 hours.',
+  },
   staff_escalation: {
     label: 'Staff escalation alert',
     help: 'Sent to staff when the concierge escalates a guest issue.',

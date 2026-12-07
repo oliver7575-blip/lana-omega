@@ -8,6 +8,8 @@ import TaskDrawer from '@/components/maintenance/TaskDrawer'
 import PreviewModal from '@/components/maintenance/PreviewModal'
 import { HOLO_BG, priGreen } from '@/components/cloudbeds/ui'
 import LiveRefresh from '@/components/LiveRefresh'
+import CleaningPanel from '@/components/cleaning/CleaningPanel'
+import PanelSwitch from '@/components/cleaning/PanelSwitch'
 import { api, carriesOver, fmtDateTime, fmtLocalDateTime, localParts, recurrenceLabel, STATUS_LABEL, titleCase, type Staff, type Task } from '@/components/maintenance/shared'
 
 interface Stats { open: number; inProgress: number; needAttention: number; completed: number }
@@ -59,6 +61,19 @@ export default function MaintenancePage() {
   const [editTask, setEditTask] = useState<Task | null | 'new'>(null)
   const [drawerId, setDrawerId] = useState<string | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
+  const [view, setView] = useState<'maintenance' | 'cleaning'>('maintenance')
+
+  // ?view=cleaning opens the Cleaning panel (and survives a reload).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('view') === 'cleaning') setView('cleaning')
+  }, [])
+  const switchView = (v: 'maintenance' | 'cleaning') => {
+    setView(v)
+    const url = new URL(window.location.href)
+    if (v === 'cleaning') url.searchParams.set('view', 'cleaning')
+    else url.searchParams.delete('view')
+    window.history.replaceState(null, '', url.toString())
+  }
 
   const load = useCallback(async () => {
     try {
@@ -148,6 +163,16 @@ export default function MaintenancePage() {
   const allVisibleSelected = visible.length > 0 && visible.every((t) => selected.has(t.id))
   const cols = 'grid grid-cols-[24px_minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)] items-center gap-4'
 
+  if (view === 'cleaning') {
+    return (
+      <main className="min-w-0 overflow-x-hidden p-2 md:p-3">
+        <div className="min-h-[calc(100vh-1.5rem)] min-w-0 rounded-2xl p-3 text-[#eaf0fb] antialiased" style={{ background: HOLO_BG }}>
+          <CleaningPanel onSwitch={switchView} />
+        </div>
+      </main>
+    )
+  }
+
   return (
     <main className="min-w-0 overflow-x-hidden p-2 md:p-3">
       <div className="min-h-[calc(100vh-1.5rem)] min-w-0 rounded-2xl p-3 text-[#eaf0fb] antialiased" style={{ background: HOLO_BG }}>
@@ -155,7 +180,7 @@ export default function MaintenancePage() {
       <div className="mb-4 flex min-h-[56px] flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex h-[26px] items-center gap-3">
-            <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Maintenance</h1>
+            <PanelSwitch view="maintenance" onChange={switchView} />
             <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.18em] text-emerald-300">
               WhatsApp automation
             </span>

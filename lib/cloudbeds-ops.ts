@@ -1316,3 +1316,57 @@ export async function upcomingGuestPhones(cb: CB, from: string): Promise<Upcomin
   })
   return rows
 }
+
+// ---------------------------------------------------------------------------
+// Cleaning board
+// ---------------------------------------------------------------------------
+
+export interface RoomStay {
+  reservationID: string
+  guestName: string
+  /** checked_in | checked_out | confirmed … */
+  status: string
+  start: string
+  end: string
+}
+
+export interface RoomToday {
+  id: string
+  name: string
+  typeName: string
+  /** Leaves today (room check-out date is today). */
+  departure: RoomStay | null
+  /** Arrives today (room check-in date is today). */
+  arrival: RoomStay | null
+  /** Stays on through today (arrived before today, leaves after today). */
+  stay: RoomStay | null
+}
+
+/** Every physical room with who leaves, arrives or stays in it today. */
+export async function roomsToday(cb: CB, today: string): Promise<RoomToday[]> {
+  const [types, reservations] = await Promise.all([
+    allRoomsByType(cb),
+    listReservations(cb, { checkInTo: today, checkOutFrom: today, includeAllRooms: true }),
+  ])
+  const rooms = new Map<string, RoomToday>()
+  for (const t of types) for (const r of t.rooms) rooms.set(r.id, { id: r.id, name: r.name, typeName: t.typeName, departure: null, arrival: null, stay: null })
+
+  for (const r of reservations) {
+    if (!ACTIVE(r.status)) continue
+    for (const room of (r.rooms as Json[]) ?? []) {
+      const target = room.roomID ? rooms.get(String(room.roomID)) : undefined
+      if (!target) continue
+      const stay: RoomStay = {
+        reservationID: String(r.reservationID),
+        guestName: String(room.guestName ?? r.guestName ?? ''),
+        status: stayStatus(room.roomStatus, r.status),
+        start: String(room.roomCheckIn ?? r.startDate ?? ''),
+        end: String(room.roomCheckOut ?? r.endDate ?? ''),
+      }
+      if (stay.end === today) target.departure = stay
+      else if (stay.start === today) target.arrival = stay
+      else if (stay.start < today && stay.end > today) target.stay = stay
+    }
+  }
+  return [...rooms.values()]
+}
