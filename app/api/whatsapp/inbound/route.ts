@@ -22,6 +22,7 @@ import { buildLiveNotesSection } from '@/lib/live-notes'
 import { processMaintenanceButtonReply } from '@/lib/maintenance-reply'
 import { processEscalationReply, processPendingAnswer } from '@/lib/escalation-replies'
 import { processCleaningReadyMessage } from '@/lib/cleaning-whatsapp'
+import { processCleaningStaffReply } from '@/lib/cleaning-requests'
 import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent } from '@/lib/lana-reliability'
 import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
 import { hotelToday } from '@/lib/tz'
@@ -427,6 +428,8 @@ async function processInbound(msg: ExtractedMessage) {
   if (!msg.mediaId && msg.text) {
     // 1) strict task answers (DONE, ACCEPT, #CODE...), 2) free-text answers to an escalation,
     // 3) free-text answers about tasks or the state of the hotel.
+    // Cleaning staff answering a guest request (ACEPTO / NO PUEDO / LISTO).
+    if ((await processCleaningStaffReply(tenantId, from, msg.text, { phoneNumberId, credentials })).handled) return
     if ((await processMaintenanceButtonReply(tenantId, from, msg.text, 'keyword')).handled) return
     // Cleaning contact marking rooms ready ("la 3 está lista") → Cleaning panel + tell the arriving guest.
     if ((await processCleaningReadyMessage(tenantId, from, msg.text, { phoneNumberId, credentials })).handled) return

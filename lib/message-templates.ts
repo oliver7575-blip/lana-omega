@@ -24,7 +24,7 @@ export const MESSAGE_PURPOSES = {
   },
   room_ready: {
     label: 'Room ready (cleaning)',
-    help: 'Sent to a guest arriving today when cleaning staff mark their room clean. Without a template, Lana sends a normal message, which WhatsApp only delivers if the guest wrote in the last 24 hours.',
+    help: 'Sent when cleaning staff mark a room ready: to the guest arriving today, or to the staying guest after a half or full clean. Without a template, Lana sends a normal message, which WhatsApp only delivers if the guest wrote in the last 24 hours.',
   },
   staff_escalation: {
     label: 'Staff escalation alert',
@@ -53,8 +53,10 @@ export const ESCALATION_FIELDS = [
   { key: 'guest_phone', label: 'Guest phone' },
 ] as const
 
+export const ROOM_READY_FIELDS = [...RESERVATION_FIELDS, { key: 'room', label: 'Room name' }] as const
+
 export function fieldsFor(purpose: MessagePurpose) {
-  return purpose === 'staff_escalation' ? ESCALATION_FIELDS : RESERVATION_FIELDS
+  return purpose === 'staff_escalation' ? ESCALATION_FIELDS : purpose === 'room_ready' ? ROOM_READY_FIELDS : RESERVATION_FIELDS
 }
 
 export interface TemplateMapping {

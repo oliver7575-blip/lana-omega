@@ -37,3 +37,56 @@ alter publication supabase_realtime add table public.room_cleaning;
 
 -- A scheduled stay-over clean skipped for one day (applied 2026-12-07).
 alter table public.room_cleaning add column if not exists skip_date date;
+
+-- Cleaning staff (with assigned rooms) and guest cleaning requests routed through them (applied 2026-12-08).
+create table if not exists public.cleaning_staff (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  name text not null,
+  phone text not null,
+  active boolean not null default true,
+  language text not null default 'es',
+  work_start time not null default '08:00',
+  work_end time not null default '17:00',
+  weekly_days_off int[] not null default '{}',
+  unavailable_from date,
+  unavailable_until date,
+  room_ids text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+alter table public.cleaning_staff enable row level security;
+create policy cleaning_staff_tenant_isolation on public.cleaning_staff for all
+  using (tenant_id = current_tenant_id()) with check (tenant_id = current_tenant_id());
+
+create table if not exists public.cleaning_requests (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  code text not null,
+  room_id text,
+  room_name text,
+  summary text not null,
+  urgency text not null default 'normal',
+  conversation_id uuid references public.conversations(id) on delete set null,
+  guest_id uuid references public.guests(id) on delete set null,
+  escalation_id uuid references public.escalations(id) on delete set null,
+  status text not null default 'pending' check (status in ('pending','notified','accepted','held','done','cancelled')),
+  assigned_kind text check (assigned_kind in ('cleaning','maintenance')),
+  assigned_staff_id uuid,
+  assigned_name text,
+  tried_staff_ids uuid[] not null default '{}',
+  notified_at timestamptz,
+  accepted_at timestamptz,
+  done_at timestamptz,
+  due_at timestamptz,
+  log jsonb not null default '[]',
+  created_at timestamptz not null default now()
+);
+create index if not exists cleaning_requests_open on public.cleaning_requests (tenant_id, status);
+alter table public.cleaning_requests enable row level security;
+create policy cleaning_requests_tenant_isolation on public.cleaning_requests for all
+  using (tenant_id = current_tenant_id()) with check (tenant_id = current_tenant_id());
+alter publication supabase_realtime add table public.cleaning_requests;
+
+-- "Room ready" email template (applied 2026-12-08).
+alter table public.email_templates drop constraint email_templates_purpose_check;
+alter table public.email_templates add constraint email_templates_purpose_check check (purpose = any (array['new_reservation','arrival_reminder','arrival_time_reminder','post_stay','room_ready']));

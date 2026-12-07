@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { runTenantTick } from '@/lib/maintenance-engine'
+import { runCleaningTick } from '@/lib/cleaning-requests'
 import { runLanaWatchdog } from '@/lib/lana-reliability'
 import { runWeeklyTaskSuggestions } from '@/lib/maintenance-suggestions'
 
@@ -17,6 +18,11 @@ export async function GET(request: Request) {
   for (const t of tenants ?? []) {
     try {
       results.push(await runTenantTick(t.id as string))
+    } catch (err) {
+      results.push({ tenantId: t.id, error: err instanceof Error ? err.message : 'failed' })
+    }
+    try {
+      results.push(await runCleaningTick(t.id as string, db))
     } catch (err) {
       results.push({ tenantId: t.id, error: err instanceof Error ? err.message : 'failed' })
     }

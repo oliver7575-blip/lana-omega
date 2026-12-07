@@ -5,11 +5,25 @@ import PropertyClock from '@/components/PropertyClock'
 import LiveRefresh from '@/components/LiveRefresh'
 import { fmtLocalDateTime } from '@/components/maintenance/shared'
 import PanelSwitch from './PanelSwitch'
+import CleaningStaffModal from './CleaningStaffModal'
 
 type Occupancy = 'vacant' | 'occupied' | 'departing' | 'checked_out' | 'arriving' | 'arrived' | 'turnover'
 type Need = 'checkout' | 'full' | 'half' | 'none'
 interface Stay { reservationID: string; guestName: string; status: string; start: string; end: string }
-interface Request { id: string; room: string | null; summary: string; createdAt: string; conversationId: string | null }
+interface Request {
+  id: string
+  kind: 'request' | 'escalation'
+  room: string | null
+  summary: string
+  createdAt: string
+  conversationId: string | null
+  code?: string
+  status?: string
+  assignedName?: string | null
+  assignedKind?: string | null
+  dueAt?: string | null
+  lastLog?: string | null
+}
 interface Room {
   id: string
   name: string
@@ -28,8 +42,10 @@ interface Room {
   scheduled: 'full' | 'half' | null
   skippedToday: boolean
   readyForArrival: boolean
+  readyGuest: 'arrival' | 'stay' | null
   notified: boolean
   requests: Request[]
+  cleaners: string[]
 }
 interface Board { today: string; rooms: Room[]; otherRequests: Request[]; events: { id: string; room_name: string; event_type: string; detail: string; created_at: string }[]; timezone: string }
 
@@ -83,13 +99,20 @@ function StatusBadge({ r }: { r: Room }) {
         <span className={`h-2 w-2 rounded-full ${r.clean ? 'bg-emerald-400' : 'bg-red-400'}`} />
         {r.clean ? 'Clean' : 'Dirty'}
       </span>
-      {r.readyForArrival && (
+      {r.readyGuest && (
         <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[12px] font-semibold text-violet-200">
-          🔑 Ready{r.notified ? ' · guest told ✓' : ''}
+          {r.readyGuest === 'arrival' ? '🔑 Ready for check-in' : '✨ Ready'}{r.notified ? ' · guest told ✓' : ''}
         </span>
       )}
     </span>
   )
+}
+
+function requestState(q: Request): string {
+  if (q.status === 'accepted') return `✓ Accepted by ${q.assignedName} — on the way`
+  if (q.status === 'notified') return q.assignedKind === 'maintenance' ? `⏳ No cleaner free — asked ${q.assignedName} (maintenance), waiting for an answer` : `⏳ Sent to ${q.assignedName}, waiting for an answer (10 min)`
+  if (q.status === 'held') return `🌙 Nobody available — goes to the team ${q.dueAt ? fmtLocalDateTime(q.dueAt) : 'in the morning'}; guest was told`
+  return q.lastLog ?? 'Finding someone…'
 }
 
 function guestLine(r: Room) {
@@ -107,6 +130,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
   const [busy, setBusy] = useState<string | null>(null)
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['key']>('all')
   const [notify, setNotify] = useState(true)
+  const [showStaff, setShowStaff] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -121,13 +145,13 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
   async function act(r: Room, action: string) {
     setBusy(r.id + action)
     try {
-      const res = await api<{ guestNotice?: { sent: boolean; skipped?: string; error?: string; guestName?: string } }>(`/api/cleaning/rooms/${r.id}`, 'POST', { action, notify })
+      const res = await api<{ guestNotice?: { sent: boolean; skipped?: string; error?: string; guestName?: string; channels?: string[] } }>(`/api/cleaning/rooms/${r.id}`, 'POST', { action, notify })
       const n = res.guestNotice
       if (action === 'clean' || action === 'notify') {
         setFlash(
           n
             ? n.sent
-              ? `${r.name} is ready — Lana told ${n.guestName} their room is ready.`
+              ? `${r.name} is ready — Lana told ${n.guestName} (${(n.channels ?? []).join(' + ')}).${n.skipped ? ` Not sent: ${n.skipped}` : ''}`
               : `${r.name} marked clean. Guest not messaged: ${n.error ?? n.skipped}`
             : `${r.name} marked clean.`
         )
@@ -139,8 +163,8 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
     load()
   }
 
-  async function closeReq(id: string) {
-    try { await api('/api/cleaning/requests', 'POST', { id }) } catch (e) { setFlash(e instanceof Error ? e.message : 'Could not close the request') }
+  async function closeReq(q: Request) {
+    try { await api('/api/cleaning/requests', 'POST', { id: q.id, kind: q.kind }); if (q.kind === 'request') setFlash(`Request #${q.code} done — Lana told the guest.`) } catch (e) { setFlash(e instanceof Error ? e.message : 'Could not close the request') }
     load()
   }
 
@@ -174,7 +198,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
           onClick={() => act(r, 'clean')}
           className="rounded-full bg-gradient-to-b from-[#27ad86] to-[#1a8f6c] px-3 py-1 font-semibold text-white shadow disabled:opacity-50"
         >
-          {busy === r.id + 'clean' ? 'Saving…' : r.arrival && r.arrival.status !== 'checked_in' ? '✓ Clean & ready' : '✓ Mark clean'}
+          {busy === r.id + 'clean' ? 'Saving…' : '✓ Clean & ready'}
         </button>
       ) : (
         <button disabled={busy !== null} onClick={() => act(r, 'dirty')} className="text-red-300/90 hover:text-red-200">Mark dirty</button>
@@ -184,8 +208,10 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
           {r.serviceToday ? 'Skip today' : r.skippedToday ? 'Undo skip' : '+ Half clean today'}
         </button>
       )}
-      {r.readyForArrival && !r.notified && (
-        <button disabled={busy !== null} onClick={() => act(r, 'notify')} className="text-violet-300 hover:text-violet-200">Tell guest it&apos;s ready</button>
+      {r.readyGuest && (
+        <button disabled={busy !== null} onClick={() => act(r, 'notify')} className="text-violet-300 hover:text-violet-200">
+          {busy === r.id + 'notify' ? 'Sending…' : r.notified ? 'Tell guest again' : 'Tell guest it\u2019s ready'}
+        </button>
       )}
     </div>
   )
@@ -194,8 +220,12 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
     r.requests.map((q) => (
       <div key={q.id} className="mt-1.5 flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-500/[0.08] px-2.5 py-1.5 text-[12px] text-amber-100">
         <span>🧻</span>
-        <span className="min-w-0 flex-1">{q.summary} <span className="text-amber-200/60">· {fmtLocalDateTime(q.createdAt)}</span></span>
-        <button onClick={() => closeReq(q.id)} className="shrink-0 font-semibold text-emerald-300 hover:text-emerald-200">Done</button>
+        <span className="min-w-0 flex-1">
+          {q.code && <span className="mr-1.5 rounded bg-amber-400/20 px-1 font-mono text-[10.5px]">#{q.code}</span>}
+          {q.summary} <span className="text-amber-200/60">· {fmtLocalDateTime(q.createdAt)}</span>
+          {q.kind === 'request' && <span className="mt-0.5 block text-[11px] text-amber-200/80">{requestState(q)}</span>}
+        </span>
+        <button onClick={() => closeReq(q)} className="shrink-0 font-semibold text-emerald-300 hover:text-emerald-200">Done</button>
       </div>
     ))
 
@@ -203,7 +233,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
 
   return (
     <>
-      <LiveRefresh tables={['room_cleaning', 'escalations']} onChange={load} pollMs={60000} />
+      <LiveRefresh tables={['room_cleaning', 'escalations', 'cleaning_requests']} onChange={load} pollMs={60000} />
       <div className="mb-4 flex min-h-[56px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex h-[26px] items-center gap-3">
@@ -213,10 +243,15 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
           </div>
           <p className="mt-0.5 h-4 text-[11.5px] leading-4 text-[#9fb3dc]">Today&apos;s rooms. Mark a room clean and Lana tells the arriving guest it&apos;s ready.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        <button onClick={() => setShowStaff(true)} className="h-8 rounded-full border border-[#8fb4ff]/25 bg-white/[0.06] px-3.5 text-[12.5px] font-semibold text-[#eaf0fb] hover:bg-white/[0.12]">
+          Cleaning staff
+        </button>
         <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[#cfdcff]">
           <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4 accent-[#3ccf8a]" />
-          Message arriving guests when their room is marked clean
+          Tell the guest when their room is marked ready
         </label>
+        </div>
       </div>
 
       {flash && (
@@ -255,7 +290,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[15px] font-semibold text-white">{r.name}</p>
-                  <p className="text-[11px] text-[#9fb3dc]">{r.typeName}</p>
+                  <p className="text-[11px] text-[#9fb3dc]">{r.typeName}{r.cleaners.length ? ` · 🧑 ${r.cleaners.join(', ')}` : ''}</p>
                 </div>
                 <StatusBadge r={r} />
               </div>
@@ -284,6 +319,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
                   <div>
                     <p className="text-[14px] font-semibold text-white">{r.name}</p>
                     <p className="truncate text-[11px] text-[#9fb3dc]">{r.typeName}</p>
+                    <p className="truncate text-[11px] text-[#7be8b4]/80">{r.cleaners.length ? `🧑 ${r.cleaners.join(', ')}` : <span className="text-[#9fb3dc]/50">No cleaner assigned</span>}</p>
                   </div>
                   <span className={`inline-flex w-fit items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] ${OCC[r.occupancy].cls}`}>{OCC[r.occupancy].icon} {OCC[r.occupancy].label}</span>
                   <span className="text-[12.5px] leading-5 text-[#cfdcff]">{guestLine(r) || <span className="text-[#9fb3dc]/60">—</span>}</span>
@@ -308,11 +344,13 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
             <div key={q.id} className="mt-1.5 flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-500/[0.08] px-2.5 py-1.5 text-[12px] text-amber-100">
               <span>🧻</span>
               <span className="min-w-0 flex-1">{q.room ? `Room ${q.room}: ` : ''}{q.summary} <span className="text-amber-200/60">· {fmtLocalDateTime(q.createdAt)}</span></span>
-              <button onClick={() => closeReq(q.id)} className="shrink-0 font-semibold text-emerald-300">Done</button>
+              <button onClick={() => closeReq(q)} className="shrink-0 font-semibold text-emerald-300">Done</button>
             </div>
           ))}
         </section>
       )}
+
+      {showStaff && <CleaningStaffModal rooms={rooms.map((r) => ({ id: r.id, name: r.name, typeName: r.typeName }))} onClose={() => setShowStaff(false)} onChanged={load} />}
 
       <section className="rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60 px-4 py-3">
         <h2 className="mb-2 text-[14px] font-semibold text-white">Activity</h2>

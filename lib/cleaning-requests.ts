@@ -1,0 +1,548 @@
+/**
+ * Guest cleaning requests (towels, toilet paper, a clean…) routed through the cleaning team.
+ *
+ * Who is alerted, in order:
+ *   1. the cleaning staff member the room is assigned to (Cleaning panel → Cleaning staff → rooms),
+ *   2. if they are not available (day off, outside their hours) or don't accept within 10 minutes /
+ *      answer NO PUEDO: any other available cleaning staff member (lightest load first),
+ *   3. if no cleaning staff is available: an available maintenance staff member, asked to help,
+ *   4. if nobody is available: the request waits until the team starts in the morning; the cleaning
+ *      contact (Settings → escalation contacts) is told, and so is the guest.
+ * The guest is kept up to date: when someone accepts ("on the way"), when it must wait until the
+ * morning, and when it is done. Staff answer on WhatsApp with ACEPTO / NO PUEDO / LISTO.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { createServiceClient } from './supabase/service'
+import { addLocalDays, fromZoned, hhmmToMinutes, localDate, zonedParts } from './tz'
+import { samePhone } from './phone'
+import { sendWhatsAppMessage } from './whatsapp-send'
+import { getMapping, sendMappedTemplate } from './message-templates'
+import { loadMessagingContext } from './guest-messages'
+import { parseEscalationContacts } from './escalation-contacts'
+import { cloudbedsForTenant } from './cloudbeds-tenant'
+import { allRoomsByType } from './cloudbeds-ops'
+import { roomKey } from './cleaning'
+import { guessGuestLang } from './guest-maintenance'
+import type { EncryptedPayload } from './crypto'
+
+const ACCEPT_MINUTES = 10
+
+export interface CleaningStaffRow {
+  id: string
+  name: string
+  phone: string
+  active: boolean
+  language: string
+  work_start: string
+  work_end: string
+  weekly_days_off: number[]
+  unavailable_from: string | null
+  unavailable_until: string | null
+  room_ids: string[]
+}
+
+interface MaintStaffRow {
+  id: string
+  name: string
+  phone: string
+  active: boolean
+  weekly_days_off: number[] | null
+  unavailable_from: string | null
+  unavailable_until: string | null
+  quiet_hours_start: string | null
+  quiet_hours_end: string | null
+}
+
+export interface RequestRow {
+  id: string
+  tenant_id: string
+  code: string
+  room_id: string | null
+  room_name: string | null
+  summary: string
+  urgency: string
+  conversation_id: string | null
+  guest_id: string | null
+  escalation_id: string | null
+  status: 'pending' | 'notified' | 'accepted' | 'held' | 'done' | 'cancelled'
+  assigned_kind: 'cleaning' | 'maintenance' | null
+  assigned_staff_id: string | null
+  assigned_name: string | null
+  tried_staff_ids: string[]
+  notified_at: string | null
+  due_at: string | null
+  log: { at: string; text: string }[]
+}
+
+export function isCleaningKey(key: string): boolean {
+  return key.includes('clean') || key.includes('limpieza') || key.includes('housekeeping')
+}
+
+function newCode(): string {
+  return 'L' + Math.floor(Math.random() * 0xfff).toString(16).toUpperCase().padStart(3, '0')
+}
+
+async function tenantTz(db: SupabaseClient, tenantId: string): Promise<string> {
+  const { data } = await db.from('tenants').select('timezone').eq('id', tenantId).single()
+  return (data?.timezone as string) || 'America/Mexico_City'
+}
+
+function offToday(s: { weekly_days_off: number[] | null; unavailable_from: string | null; unavailable_until: string | null }, tz: string): boolean {
+  const now = new Date()
+  if ((s.weekly_days_off ?? []).includes(zonedParts(now, tz).weekday)) return true
+  const today = localDate(now, tz)
+  return Boolean(s.unavailable_from && s.unavailable_until && today >= s.unavailable_from && today <= s.unavailable_until)
+}
+
+function minutesNow(tz: string): number {
+  const p = zonedParts(new Date(), tz)
+  return p.hour * 60 + p.minute
+}
+
+/** Working now: active, not a day off, inside their hours. */
+export function cleanerAvailable(s: CleaningStaffRow, tz: string): boolean {
+  if (!s.active || offToday(s, tz)) return false
+  const start = hhmmToMinutes(s.work_start?.slice(0, 5)) ?? 8 * 60
+  const end = hhmmToMinutes(s.work_end?.slice(0, 5)) ?? 17 * 60
+  const m = minutesNow(tz)
+  return m >= start && m < end
+}
+
+function maintAvailable(s: MaintStaffRow, tz: string): boolean {
+  if (!s.active || offToday(s, tz)) return false
+  const qs = hhmmToMinutes(s.quiet_hours_start?.slice(0, 5))
+  const qe = hhmmToMinutes(s.quiet_hours_end?.slice(0, 5))
+  if (qs === null || qe === null || qs === qe) return true
+  const m = minutesNow(tz)
+  const quiet = qs < qe ? m >= qs && m < qe : m >= qs || m < qe
+  return !quiet
+}
+
+/** When the cleaning team next starts work (the earliest start among active staff, on a day someone works). */
+function nextMorning(staff: CleaningStaffRow[], tz: string): Date {
+  const active = staff.filter((s) => s.active)
+  const now = new Date()
+  for (let d = 0; d < 8; d++) {
+    const day = addLocalDays(now, d, tz)
+    const p = zonedParts(day, tz)
+    const date = localDate(day, tz)
+    const working = active.filter(
+      (s) => !(s.weekly_days_off ?? []).includes(p.weekday) && !(s.unavailable_from && s.unavailable_until && date >= s.unavailable_from && date <= s.unavailable_until)
+    )
+    if (!working.length) continue
+    const start = Math.min(...working.map((s) => hhmmToMinutes(s.work_start?.slice(0, 5)) ?? 8 * 60))
+    const at = fromZoned(p.year, p.month, p.day, Math.floor(start / 60), start % 60, tz)
+    if (at.getTime() > now.getTime()) return at
+  }
+  const p = zonedParts(addLocalDays(now, 1, tz), tz)
+  return fromZoned(p.year, p.month, p.day, 8, 0, tz)
+}
+
+async function loadCleaners(db: SupabaseClient, tenantId: string): Promise<CleaningStaffRow[]> {
+  const { data } = await db.from('cleaning_staff').select('*').eq('tenant_id', tenantId)
+  return (data ?? []) as CleaningStaffRow[]
+}
+
+async function loadMaint(db: SupabaseClient, tenantId: string): Promise<MaintStaffRow[]> {
+  // Hotels sharing a maintenance team keep their staff under the home hotel.
+  const { data: t } = await db.from('tenants').select('maintenance_home_tenant_id').eq('id', tenantId).maybeSingle()
+  const home = (t?.maintenance_home_tenant_id as string | null) || tenantId
+  const { data } = await db
+    .from('maintenance_staff')
+    .select('id, name, phone, active, weekly_days_off, unavailable_from, unavailable_until, quiet_hours_start, quiet_hours_end')
+    .eq('tenant_id', home)
+  return (data ?? []) as MaintStaffRow[]
+}
+
+async function addLog(db: SupabaseClient, req: RequestRow, text: string, patch: Record<string, unknown> = {}) {
+  const log = [...(req.log ?? []), { at: new Date().toISOString(), text }].slice(-30)
+  req.log = log
+  await db.from('cleaning_requests').update({ ...patch, log }).eq('id', req.id)
+}
+
+async function guestName(db: SupabaseClient, guestId: string | null): Promise<string | null> {
+  if (!guestId) return null
+  const { data } = await db.from('guests').select('name, phone').eq('id', guestId).maybeSingle()
+  return (data?.name as string | null) ?? null
+}
+
+/** Sends the WhatsApp alert to one staff member (template when chosen — works any time — otherwise text). */
+async function alertStaff(db: SupabaseClient, req: RequestRow, phone: string, kind: 'cleaning' | 'maintenance'): Promise<boolean> {
+  const ctx = await loadMessagingContext(req.tenant_id)
+  if (!ctx?.whatsapp) return false
+  const name = await guestName(db, req.guest_id)
+  const ask = 'Responde ACEPTO, NO PUEDO o LISTO'
+  const issue =
+    kind === 'maintenance'
+      ? `¿Puedes ayudar a limpieza? No hay nadie de limpieza disponible. ${req.summary} · ${ask} (#${req.code})`
+      : `${req.summary} · ${ask} (#${req.code})`
+  const mapping = getMapping(ctx.messageTemplates, 'staff_escalation')
+  if (mapping) {
+    const r = await sendMappedTemplate(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, mapping, {
+      category: kind === 'maintenance' ? 'limpieza (apoyo)' : 'limpieza',
+      room: req.room_name || '—',
+      issue: issue.replace(/\s*\n\s*/g, ' | '),
+      urgency: req.urgency === 'urgent' ? 'urgente' : 'normal',
+      guest_name: name || '—',
+      guest_phone: '—',
+    })
+    if (r.success) return true
+  }
+  const text = [
+    `🧹 LIMPIEZA${kind === 'maintenance' ? ' — ¿PUEDES AYUDAR?' : ''} #${req.code}`,
+    req.room_name ? `Habitación: ${req.room_name}` : null,
+    name ? `Huésped: ${name}` : null,
+    `Solicitud: ${req.summary}`,
+    kind === 'maintenance' ? 'No hay nadie de limpieza disponible ahora.' : null,
+    `*${ask}*`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return (await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)).success
+}
+
+/** Tells the cleaning contact (Settings → escalation contacts) something about a request, in Spanish. */
+async function alertContact(db: SupabaseClient, req: RequestRow, text: string) {
+  const { data: t } = await db.from('tenants').select('escalation_contacts').eq('id', req.tenant_id).single()
+  const contact = parseEscalationContacts(t?.escalation_contacts).find((c) => isCleaningKey(c.key))
+  const ctx = await loadMessagingContext(req.tenant_id)
+  if (!contact || !ctx?.whatsapp) return
+  await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, contact.phone, text)
+}
+
+type GuestUpdate = 'accepted' | 'morning' | 'done'
+const GUEST_TEXT: Record<GuestUpdate, { es: string; en: string; email: string }> = {
+  accepted: {
+    es: 'Ya avisamos a nuestro equipo de limpieza y alguien va en camino con tu solicitud. 🙏',
+    en: 'Our housekeeping team has your request and someone is on their way. 🙏',
+    email: 'Someone from our housekeeping team has the request and is on their way.',
+  },
+  morning: {
+    es: 'Lo sentimos, en este momento no hay nadie de nuestro equipo de limpieza disponible para atender tu solicitud. Nos encargaremos a primera hora de la mañana. ¡Gracias por tu paciencia! 🙏',
+    en: "We're sorry, nobody from our housekeeping team is available to see to your request right now. We'll take care of it first thing in the morning. Thank you for your patience! 🙏",
+    email: "Nobody from the housekeeping team is available to handle the request right now; it will be taken care of first thing in the morning.",
+  },
+  done: {
+    es: 'Nuestro equipo indica que tu solicitud ya fue atendida. Si necesitas algo más, escríbenos. 😊',
+    en: 'Our team let us know your request has been taken care of. If you need anything else, just write to us. 😊',
+    email: 'The housekeeping request has been taken care of.',
+  },
+}
+
+/** A short update to the guest on the channel they wrote on. Lana stays silent while staff have taken the conversation over. Never throws. */
+async function updateGuest(db: SupabaseClient, req: RequestRow, what: GuestUpdate) {
+  try {
+    if (!req.conversation_id) return
+    const { data: conv } = await db.from('conversations').select('channel, status, guest_id').eq('id', req.conversation_id).maybeSingle()
+    if (!conv || conv.status === 'human_takeover') return
+    if (conv.channel === 'email') {
+      if (!req.escalation_id) return
+      const { data: esc } = await db.from('escalations').select('email_reply').eq('id', req.escalation_id).maybeSingle()
+      const er = esc?.email_reply as { to?: string } | null
+      if (!er?.to) return
+      const { sendEmailFollowUp } = await import('./email-reply')
+      if (await sendEmailFollowUp(db as never, req.tenant_id, er as never, GUEST_TEXT[what].email)) await addLog(db, req, `Huésped informado por correo (${what})`)
+      return
+    }
+    if (conv.channel !== 'whatsapp' || !conv.guest_id) return
+    const ctx = await loadMessagingContext(req.tenant_id)
+    if (!ctx?.whatsapp) return
+    const { data: guest } = await db.from('guests').select('phone').eq('id', conv.guest_id).maybeSingle()
+    const phone = String(guest?.phone ?? '')
+    if (!/^\d{8,}$/.test(phone)) return
+    const { data: msgs } = await db
+      .from('messages')
+      .select('content')
+      .eq('conversation_id', req.conversation_id)
+      .eq('sender_type', 'guest')
+      .order('created_at', { ascending: false })
+      .limit(5)
+    const lang = guessGuestLang((msgs ?? []).map((m) => String(m.content ?? '')))
+    const text = GUEST_TEXT[what][lang]
+    const sent = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)
+    if (!sent.success) {
+      await addLog(db, req, `No se pudo avisar al huésped: ${sent.error ?? 'error'}`)
+      return
+    }
+    await db.from('messages').insert({ tenant_id: req.tenant_id, conversation_id: req.conversation_id, sender_type: 'lana', content: text })
+    await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', req.conversation_id)
+    await addLog(db, req, `Huésped informado (${what})`)
+  } catch {
+    // Courtesy message only.
+  }
+}
+
+/**
+ * Finds the next person for a request and alerts them. Returns what happened.
+ * `tellGuestIfHeld`: false when the request was just created (Lana tells the guest in her own reply).
+ */
+export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGuestIfHeld: boolean): Promise<{ outcome: 'notified' | 'held'; kind?: 'cleaning' | 'maintenance'; name?: string }> {
+  const tz = await tenantTz(db, req.tenant_id)
+  const cleaners = await loadCleaners(db, req.tenant_id)
+  const tried = new Set(req.tried_staff_ids ?? [])
+
+  // Load per person, so work spreads out.
+  const { data: open } = await db
+    .from('cleaning_requests')
+    .select('assigned_staff_id')
+    .eq('tenant_id', req.tenant_id)
+    .in('status', ['notified', 'accepted'])
+  const load = new Map<string, number>()
+  for (const r of open ?? []) if (r.assigned_staff_id) load.set(r.assigned_staff_id as string, (load.get(r.assigned_staff_id as string) ?? 0) + 1)
+
+  const free = cleaners.filter((s) => cleanerAvailable(s, tz) && !tried.has(s.id))
+  const designated = req.room_id ? free.find((s) => (s.room_ids ?? []).includes(req.room_id!)) : undefined
+  const pick = designated ?? [...free].sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.name.localeCompare(b.name))[0]
+
+  const notify = async (id: string, name: string, phone: string, kind: 'cleaning' | 'maintenance', why: string) => {
+    const ok = await alertStaff(db, req, phone, kind)
+    const patch = { status: 'notified', assigned_kind: kind, assigned_staff_id: id, assigned_name: name, notified_at: new Date().toISOString(), due_at: null }
+    Object.assign(req, patch)
+    await addLog(db, req, ok ? `Avisado: ${name} (${why})` : `No se pudo enviar el aviso a ${name} (${why})`, patch)
+    if (!ok) {
+      // Treat a failed send like no answer: move on right away.
+      req.tried_staff_ids = [...(req.tried_staff_ids ?? []), id]
+      await db.from('cleaning_requests').update({ tried_staff_ids: req.tried_staff_ids }).eq('id', req.id)
+      return routeRequest(db, req, tellGuestIfHeld)
+    }
+    return { outcome: 'notified' as const, kind, name }
+  }
+
+  if (pick) return notify(pick.id, pick.name, pick.phone, 'cleaning', designated ? 'asignada a esta habitación' : 'disponible')
+
+  const maint = (await loadMaint(db, req.tenant_id)).filter((s) => maintAvailable(s, tz) && !tried.has(s.id)).sort((a, b) => a.name.localeCompare(b.name))
+  if (maint[0]) return notify(maint[0].id, maint[0].name, maint[0].phone, 'maintenance', 'apoyo de mantenimiento')
+
+  // Nobody can do it now: first thing in the morning.
+  const due = nextMorning(cleaners, tz)
+  const wasHeld = req.status === 'held'
+  const patch = { status: 'held', assigned_kind: null, assigned_staff_id: null, assigned_name: null, due_at: due.toISOString(), tried_staff_ids: [] }
+  Object.assign(req, patch)
+  const when = new Intl.DateTimeFormat('es-MX', { timeZone: tz, weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(due)
+  await addLog(db, req, `Nadie disponible; se enviará ${when}`, patch)
+  if (!wasHeld) {
+    await alertContact(
+      db,
+      req,
+      `🧹 LIMPIEZA #${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}\n${req.summary}\nNo hay nadie disponible ahora; se enviará al equipo ${when}.`
+    )
+    if (tellGuestIfHeld) await updateGuest(db, req, 'morning')
+  }
+  return { outcome: 'held' }
+}
+
+/** Matches a room the guest named ("3", "Habitación 3") to a PMS room. */
+async function resolveRoom(db: SupabaseClient, tenantId: string, room: string | undefined): Promise<{ id: string; name: string } | null> {
+  if (!room?.trim()) return null
+  const cb = await cloudbedsForTenant(db, tenantId)
+  if (!cb) return null
+  try {
+    const key = roomKey(room)
+    for (const t of await allRoomsByType(cb)) for (const r of t.rooms) if (roomKey(r.name) === key) return r
+  } catch {
+    // Room lookup is a nice-to-have; the request still goes out.
+  }
+  return null
+}
+
+/**
+ * A guest's cleaning request from Lana's escalation tool. Returns null when the hotel has no cleaning staff set up
+ * (the old single-contact alert is used then).
+ */
+export async function createCleaningRequest(a: {
+  db: SupabaseClient
+  tenantId: string
+  conversationId: string
+  guestId: string | null
+  summary: string
+  room?: string
+  urgency?: string
+  /** Escalation category (the cleaning contact's key), so replies from that contact still match it. */
+  category?: string
+  emailReply?: unknown
+}): Promise<{ success: true; note: string; held?: boolean } | null> {
+  const db = a.db
+  const cleaners = (await loadCleaners(db, a.tenantId)).filter((s) => s.active)
+  if (cleaners.length === 0) return null
+
+  // The same guest repeating a request within 2 hours does not create a second one.
+  const { data: dupe } = await db
+    .from('cleaning_requests')
+    .select('id, code, status')
+    .eq('conversation_id', a.conversationId)
+    .in('status', ['pending', 'notified', 'accepted', 'held'])
+    .gte('created_at', new Date(Date.now() - 2 * 3600_000).toISOString())
+    .limit(1)
+    .maybeSingle()
+  if (dupe) {
+    return {
+      success: true,
+      held: dupe.status === 'held',
+      note:
+        dupe.status === 'held'
+          ? 'This request is already saved for the housekeeping team first thing in the morning. Kindly remind the guest of that; do not say anyone was notified just now.'
+          : 'This request is already with the housekeeping team. Tell the guest it is in hand and they will hear from us when someone is on the way. Do not name staff.',
+    }
+  }
+
+  const room = await resolveRoom(db, a.tenantId, a.room)
+  const { data: esc } = await db
+    .from('escalations')
+    .insert({
+      tenant_id: a.tenantId,
+      conversation_id: a.conversationId,
+      guest_id: a.guestId,
+      category: a.category ?? 'cleaning',
+      urgency: a.urgency ?? 'normal',
+      summary: a.summary,
+      room: a.room ?? null,
+      delivered: true,
+      held: false,
+      ...(a.emailReply ? { email_reply: a.emailReply } : {}),
+    })
+    .select('id')
+    .single()
+
+  let req: RequestRow | null = null
+  for (let i = 0; i < 4 && !req; i++) {
+    const { data } = await db
+      .from('cleaning_requests')
+      .insert({
+        tenant_id: a.tenantId,
+        code: newCode(),
+        room_id: room?.id ?? null,
+        room_name: room?.name ?? a.room ?? null,
+        summary: a.summary,
+        urgency: a.urgency ?? 'normal',
+        conversation_id: a.conversationId,
+        guest_id: a.guestId,
+        escalation_id: esc?.id ?? null,
+        log: [{ at: new Date().toISOString(), text: 'Creada por Lana a partir de un mensaje del huésped' }],
+      })
+      .select('*')
+      .single()
+    req = (data as RequestRow | null) ?? null
+  }
+  if (!req) return null
+
+  const r = await routeRequest(db, req, false)
+  if (esc?.id) {
+    await db
+      .from('escalations')
+      .update({ summary: `${a.summary} (Solicitud de limpieza #${req.code}${r.outcome === 'held' ? ', se enviará al equipo a primera hora' : ` enviada a ${r.name}`})` })
+      .eq('id', esc.id)
+  }
+  if (r.outcome === 'held') {
+    return {
+      success: true,
+      held: true,
+      note: "Nobody from housekeeping is available right now (the team has finished for the day). The request is saved and goes to the team first thing in the morning. Kindly acknowledge the guest's request, explain the team has finished for the day, and tell them it will be taken care of first thing in the morning. Do not promise an exact time and do not say anyone was notified just now.",
+    }
+  }
+  return {
+    success: true,
+    note: 'The request has been sent to a member of the housekeeping team. Tell the guest housekeeping has been notified and they will get another message as soon as someone is on the way. Do not name the staff member and do not promise a time.',
+  }
+}
+
+/** Every 5 minutes: unanswered alerts move to the next person, and requests held overnight go out in the morning. */
+export async function runCleaningTick(tenantId: string, db: SupabaseClient = createServiceClient()) {
+  const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', tenantId).in('status', ['notified', 'held', 'pending'])
+  let moved = 0
+  for (const req of (data ?? []) as RequestRow[]) {
+    if (req.status === 'notified' && req.notified_at && Date.now() - Date.parse(req.notified_at) >= ACCEPT_MINUTES * 60000) {
+      req.tried_staff_ids = [...new Set([...(req.tried_staff_ids ?? []), req.assigned_staff_id!].filter(Boolean))]
+      await addLog(db, req, `${req.assigned_name ?? 'El staff'} no respondió en ${ACCEPT_MINUTES} min`, { tried_staff_ids: req.tried_staff_ids })
+      await routeRequest(db, req, true)
+      moved++
+    } else if (req.status === 'held' && req.due_at && Date.parse(req.due_at) <= Date.now()) {
+      req.tried_staff_ids = []
+      await routeRequest(db, req, false)
+      moved++
+    } else if (req.status === 'pending') {
+      await routeRequest(db, req, true)
+      moved++
+    }
+  }
+  return { tenantId, cleaningMoved: moved }
+}
+
+/** Marks a request done (from the panel or a LISTO reply): tells the guest, clears the escalation. */
+export async function completeRequest(db: SupabaseClient, req: RequestRow, by: string) {
+  await addLog(db, req, `Terminada (${by})`, { status: 'done', done_at: new Date().toISOString() })
+  if (req.escalation_id) {
+    await db.from('escalations').update({ handled_at: new Date().toISOString(), handled_by: `auto: limpieza #${req.code} terminada`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
+  }
+  await updateGuest(db, req, 'done')
+}
+
+// Word ends that also work after accented letters (JavaScript's \b doesn't).
+const END = '(?![a-záéíóúñ])'
+const DECLINE = new RegExp(`(^|[^a-záéíóúñ])(no puedo|no voy|no estoy|ocupad[oa]|no alcanzo|imposible|can'?t)${END}`, 'i')
+const DONE = new RegExp(`(^|[^a-záéíóúñ])(listo|lista|listos|listas|terminad[oa]|hecho|hecha|ya qued[oó]|ya est[aá]|entregad[oa]s?|done)${END}`, 'i')
+const ACCEPT = new RegExp(`(^|[^a-záéíóúñ])(acepto|aceptado|ok|okay|voy|va|s[ií]|claro|enterad[oa]|de acuerdo|en camino|ahorita|ahora voy|yes)${END}`, 'i')
+
+/**
+ * ACEPTO / NO PUEDO / LISTO from a staff member who has an open cleaning request (#L1A2 picks one when they have several).
+ * A LISTO that names a different room is left for the room-ready handler ("la 3 está lista").
+ */
+export async function processCleaningStaffReply(
+  tenantId: string,
+  fromPhone: string,
+  text: string,
+  wa: { phoneNumberId: string; credentials: EncryptedPayload }
+): Promise<{ handled: boolean }> {
+  const db = createServiceClient()
+  const { data: open } = await db
+    .from('cleaning_requests')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .in('status', ['notified', 'accepted'])
+    .not('assigned_staff_id', 'is', null)
+  if (!open?.length) return { handled: false }
+
+  const cleaners = await loadCleaners(db, tenantId)
+  const maint = await loadMaint(db, tenantId)
+  const me = [...cleaners, ...maint].filter((s) => samePhone(s.phone, fromPhone)).map((s) => s.id)
+  const mine = (open as RequestRow[]).filter((r) => me.includes(r.assigned_staff_id!)).sort((a, b) => (b.notified_at ?? '').localeCompare(a.notified_at ?? ''))
+  if (!mine.length) return { handled: false }
+
+  const code = text.match(/#?\b(L[0-9A-F]{3})\b/i)?.[1]?.toUpperCase()
+  const action = DECLINE.test(text) ? 'decline' : DONE.test(text) ? 'done' : ACCEPT.test(text) ? 'accept' : null
+  if (!action) return { handled: false }
+
+  let req: RequestRow | undefined = code ? mine.find((r) => r.code === code) : undefined
+  if (!req) {
+    if (action === 'done') {
+      req = mine.find((r) => r.status === 'accepted') ?? mine[0]
+      // "La 5 está lista" about another room → not this request.
+      const nums = text.match(/\d+/g) ?? []
+      if (!code && nums.length && req.room_name && !nums.some((n) => roomKey(n) === roomKey(req!.room_name))) return { handled: false }
+    } else {
+      req = mine.find((r) => r.status === 'notified') ?? (action === 'decline' ? mine[0] : undefined)
+    }
+  }
+  if (!req) return { handled: false }
+
+  const staffName = req.assigned_name ?? ''
+  const first = staffName.split(/\s+/)[0]
+  const reply = (t: string) => sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, t)
+
+  if (action === 'accept') {
+    await addLog(db, req, `Aceptada por ${staffName}`, { status: 'accepted', accepted_at: new Date().toISOString() })
+    if (req.escalation_id) {
+      await db.from('escalations').update({ handled_at: new Date().toISOString(), handled_by: `auto: limpieza aceptada por ${staffName}`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
+    }
+    await reply(`Gracias ${first}. Le aviso al huésped que vas en camino. Cuando termines responde LISTO${mine.length > 1 ? ` #${req.code}` : ''}.`)
+    await updateGuest(db, req, 'accepted')
+  } else if (action === 'decline') {
+    req.tried_staff_ids = [...new Set([...(req.tried_staff_ids ?? []), req.assigned_staff_id!])]
+    await addLog(db, req, `${staffName} no puede`, { tried_staff_ids: req.tried_staff_ids })
+    await reply(`Entendido ${first}, se lo paso a otra persona.`)
+    await routeRequest(db, req, true)
+  } else {
+    await completeRequest(db, req, staffName)
+    await reply(`¡Gracias ${first}! Le aviso al huésped.`)
+  }
+  return { handled: true }
+}

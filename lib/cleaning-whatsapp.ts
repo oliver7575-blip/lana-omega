@@ -26,7 +26,8 @@ export async function processCleaningReadyMessage(
   const isCleaning = parseEscalationContacts(tenant?.escalation_contacts).some(
     (c) => (c.key.includes('clean') || c.key.includes('limpieza') || c.key.includes('housekeeping')) && samePhone(c.phone, fromPhone)
   )
-  if (!isCleaning) return { handled: false }
+  const { data: cleaners } = await db.from('cleaning_staff').select('phone').eq('tenant_id', tenantId).eq('active', true)
+  if (!isCleaning && !(cleaners ?? []).some((c) => samePhone(c.phone as string, fromPhone))) return { handled: false }
 
   const cb = await cloudbedsForTenant(db, tenantId)
   if (!cb) return { handled: false }
@@ -60,7 +61,7 @@ export async function processCleaningReadyMessage(
       n?.sent
         ? `✅ ${room.name} lista. Ya le avisé a ${first || 'el huésped'} que su habitación está lista.`
         : n
-          ? n.skipped === 'Guest was already told'
+          ? n.skipped === 'Guest was already told today'
             ? `✅ ${room.name} lista. ${first || 'El huésped'} ya había sido avisado.`
             : `✅ ${room.name} lista. No pude avisar a ${first || 'el huésped'}; el equipo lo verá en el panel de Limpieza.`
           : `✅ ${room.name} marcada como limpia.`

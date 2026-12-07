@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { roomsToday, getReservationGuestContact, type CB, type RoomStay } from './cloudbeds-ops'
+import { roomsToday, getReservationGuestContact, type CB, type RoomStay, type RoomToday } from './cloudbeds-ops'
 import { fromZoned, localDate, zonedParts } from './tz'
 import { isPlaceholderPhone, normalizePhone } from './phone'
 import { linkedPhoneForReservation } from './reservation-link'
 import { loadMessagingContext } from './guest-messages'
 import { getMapping, reservationValues, sendMappedTemplate } from './message-templates'
+import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
 import { sendWhatsAppMessage } from './whatsapp-send'
 import { ensureConversation, findGuestByPhone, findOrCreateGuest, logLanaMessage } from './guest-records'
 import { CONCIERGE_MODEL } from './anthropic'
@@ -37,10 +38,19 @@ export function scheduledService(stayStart: string, today: string): 'full' | 'ha
 
 export interface CleaningRequest {
   id: string
+  /** 'request' = routed through the cleaning team; 'escalation' = an older alert to the cleaning contact only. */
+  kind: 'request' | 'escalation'
   room: string | null
+  roomId?: string | null
   summary: string
   createdAt: string
   conversationId: string | null
+  code?: string
+  status?: string
+  assignedName?: string | null
+  assignedKind?: string | null
+  dueAt?: string | null
+  lastLog?: string | null
 }
 
 export interface BoardRoom {
@@ -66,9 +76,13 @@ export interface BoardRoom {
   skippedToday: boolean
   /** An arriving guest can be checked in: the room is clean and they are not in yet. */
   readyForArrival: boolean
-  /** The arriving guest was already told their room is ready. */
+  /** Who "your room is ready" goes to right now: the arriving guest, or the staying guest once today's half/full clean is done. */
+  readyGuest: 'arrival' | 'stay' | null
+  /** That guest was already told today. */
   notified: boolean
   requests: CleaningRequest[]
+  /** Cleaning staff this room is assigned to. */
+  cleaners: string[]
 }
 
 interface CleaningRow {
@@ -80,6 +94,7 @@ interface CleaningRow {
   service_date: string | null
   skip_date: string | null
   ready_notified_reservation: string | null
+  ready_notified_at: string | null
 }
 
 /** "Habitación 3", "hab. 3", "Room 3", "#3" → "3"; "Suite Mar" → "suitemar". */
@@ -112,22 +127,59 @@ async function openCleaningRequests(db: SupabaseClient, tenantId: string): Promi
     .is('handled_at', null)
     .gte('created_at', new Date(Date.now() - 3 * 86400_000).toISOString())
     .order('created_at', { ascending: false })
-  return (data ?? []).map((e) => ({
+  // Requests routed through the cleaning team show as requests, not as their escalation too.
+  const { data: reqs } = await db
+    .from('cleaning_requests')
+    .select('id, code, room_id, room_name, summary, created_at, conversation_id, status, assigned_name, assigned_kind, due_at, escalation_id, log')
+    .eq('tenant_id', tenantId)
+    .in('status', ['pending', 'notified', 'accepted', 'held'])
+    .order('created_at', { ascending: false })
+  const linked = new Set((reqs ?? []).map((r) => r.escalation_id).filter(Boolean))
+  const { data: linkedAll } = await db.from('cleaning_requests').select('escalation_id').eq('tenant_id', tenantId).not('escalation_id', 'is', null).gte('created_at', new Date(Date.now() - 4 * 86400_000).toISOString())
+  for (const r of linkedAll ?? []) linked.add(r.escalation_id)
+  const routed: CleaningRequest[] = (reqs ?? []).map((r) => {
+    const log = (r.log as { text: string }[] | null) ?? []
+    return {
+      id: r.id as string,
+      kind: 'request',
+      room: (r.room_name as string | null) ?? null,
+      roomId: (r.room_id as string | null) ?? null,
+      summary: String(r.summary ?? ''),
+      createdAt: r.created_at as string,
+      conversationId: (r.conversation_id as string | null) ?? null,
+      code: r.code as string,
+      status: r.status as string,
+      assignedName: (r.assigned_name as string | null) ?? null,
+      assignedKind: (r.assigned_kind as string | null) ?? null,
+      dueAt: (r.due_at as string | null) ?? null,
+      lastLog: log.length ? log[log.length - 1].text : null,
+    }
+  })
+  return [...routed, ...(data ?? []).filter((e) => !linked.has(e.id)).map((e) => ({
     id: e.id as string,
+    kind: 'escalation' as const,
     room: (e.room as string | null) ?? null,
     summary: String(e.summary ?? ''),
     createdAt: e.created_at as string,
     conversationId: (e.conversation_id as string | null) ?? null,
-  }))
+  }))]
+}
+
+/** The guest who should hear "your room is ready" for this room today, if any. */
+function readyTarget(room: RoomToday, need: CleaningNeed, cleanedToday: boolean): { kind: 'arrival' | 'stay'; stay: RoomStay } | null {
+  if (room.arrival && room.arrival.status !== 'checked_in') return { kind: 'arrival', stay: room.arrival }
+  if (room.stay && (need === 'half' || need === 'full' || cleanedToday)) return { kind: 'stay', stay: room.stay }
+  return null
 }
 
 export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB, tz: string) {
   const today = localDate(new Date(), tz)
   const dayStart = startOfToday(tz).toISOString()
-  const [rooms, { data: rows }, requests] = await Promise.all([
+  const [rooms, { data: rows }, requests, { data: staff }] = await Promise.all([
     roomsToday(cb, today),
-    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation').eq('tenant_id', tenantId),
+    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation, ready_notified_at').eq('tenant_id', tenantId),
     openCleaningRequests(db, tenantId),
+    db.from('cleaning_staff').select('name, room_ids, active').eq('tenant_id', tenantId),
   ])
   const rec = new Map(((rows ?? []) as CleaningRow[]).map((r) => [r.room_id, r]))
   const matched = new Set<string>()
@@ -139,7 +191,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
     const skippedToday = r?.skip_date === today
     const extraToday = r?.service_date === today
     const stayDay = room.stay ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${room.stay.start.slice(0, 10)}T12:00:00Z`)) / 86400000) : null
-    const roomRequests = requests.filter((q) => q.room && roomKey(q.room) === roomKey(room.name))
+    const roomRequests = requests.filter((q) => (q.roomId ? q.roomId === room.id : q.room && roomKey(q.room) === roomKey(room.name)))
     roomRequests.forEach((q) => matched.add(q.id))
 
     let occupancy: Occupancy = 'vacant'
@@ -159,6 +211,9 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
     else if (!clean) need = 'checkout'
 
     const readyForArrival = Boolean(room.arrival && room.arrival.status !== 'checked_in' && clean)
+    const target = readyTarget(room, need, cleanedToday)
+    const readyGuest: BoardRoom['readyGuest'] = target && clean && (target.kind === 'arrival' || cleanedToday) ? target.kind : null
+    const notifiedToday = Boolean(target && r?.ready_notified_reservation === target.stay.reservationID && r.ready_notified_at && r.ready_notified_at >= dayStart)
     return {
       id: room.id,
       name: room.name,
@@ -177,8 +232,10 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
       scheduled,
       skippedToday,
       readyForArrival,
-      notified: Boolean(room.arrival && r?.ready_notified_reservation === room.arrival.reservationID),
+      readyGuest,
+      notified: notifiedToday,
       requests: roomRequests,
+      cleaners: (staff ?? []).filter((m) => m.active && ((m.room_ids as string[] | null) ?? []).includes(room.id)).map((m) => m.name as string),
     }
   })
 
@@ -194,7 +251,7 @@ export interface MarkResult {
   ok: boolean
   error?: string
   /** Result of telling the arriving guest, when there was one. */
-  guestNotice?: { sent: boolean; skipped?: string; error?: string; guestName?: string }
+  guestNotice?: { sent: boolean; skipped?: string; error?: string; guestName?: string; channels?: string[] }
 }
 
 /**
@@ -240,19 +297,23 @@ export async function updateRoom(args: {
     if (action === 'dirty') return { ok: true }
   }
 
-  // Clean (or a manual "notify" resend): tell today's arriving guest, if any.
-  const arrival = room.arrival
-  if (!arrival || arrival.status === 'checked_in') return { ok: true }
-  if (args.notify === false) return { ok: true, guestNotice: { sent: false, skipped: 'Not sent (switched off)', guestName: arrival.guestName } }
-  if (action === 'clean' && existing?.ready_notified_reservation === arrival.reservationID) {
-    return { ok: true, guestNotice: { sent: false, skipped: 'Guest was already told', guestName: arrival.guestName } }
+  // Clean (or "Tell guest it's ready"): tell today's arriving guest, or the staying guest after their half/full clean.
+  const startToday = startOfToday(tz).toISOString()
+  const cleanedToday = action === 'clean' || (existing?.status === 'clean' && existing.status_at >= startToday)
+  const serviceDay = Boolean(room.stay && (scheduledService(room.stay.start, today) || existing?.service_date === today))
+  const target = readyTarget(room, serviceDay ? 'half' : 'none', cleanedToday)
+  if (!target) return { ok: true }
+  if (args.notify === false) return { ok: true, guestNotice: { sent: false, skipped: 'Not sent (switched off)', guestName: target.stay.guestName } }
+  const alreadyToday = existing?.ready_notified_reservation === target.stay.reservationID && existing.ready_notified_at && existing.ready_notified_at >= startToday
+  if (action === 'clean' && alreadyToday) {
+    return { ok: true, guestNotice: { sent: false, skipped: 'Guest was already told today', guestName: target.stay.guestName } }
   }
-  const notice = await notifyRoomReady(db, tenantId, cb, arrival, room.name)
+  const notice = await notifyRoomReady(db, tenantId, cb, target.stay, room.name)
   if (notice.sent) {
-    await db.from('room_cleaning').update({ ready_notified_reservation: arrival.reservationID, ready_notified_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('room_id', roomId)
-    await logEvent(db, tenantId, roomId, room.name, 'guest_notified', `Lana avisó a ${arrival.guestName} que la habitación está lista`)
+    await db.from('room_cleaning').update({ ready_notified_reservation: target.stay.reservationID, ready_notified_at: new Date().toISOString() }).eq('tenant_id', tenantId).eq('room_id', roomId)
+    await logEvent(db, tenantId, roomId, room.name, 'guest_notified', `Lana avisó a ${target.stay.guestName} que la habitación está lista (${notice.channels.join(' + ')})`)
   }
-  return { ok: true, guestNotice: { ...notice, guestName: arrival.guestName } }
+  return { ok: true, guestNotice: { sent: notice.sent, skipped: notice.skipped, error: notice.error, guestName: target.stay.guestName, channels: notice.channels } }
 }
 
 /** Writes "your room is ready" in the language the guest has been using (Spanish if unknown). */
@@ -289,61 +350,97 @@ async function composeReadyMessage(db: SupabaseClient, conversationId: string | 
 }
 
 /**
- * Tells an arriving guest their room is ready. Uses the hotel's approved "Room ready" template when one is
- * chosen in Automations (works any time); otherwise a normal WhatsApp message, which WhatsApp only delivers
- * when the guest wrote to us in the last 24 hours.
+ * Tells a guest their room is ready, on WhatsApp and by email, like the other automated guest messages:
+ *  - WhatsApp: the hotel's approved "Room ready" template (Automations) — works any time. Without a template,
+ *    a normal message, which WhatsApp only delivers if the guest wrote in the last 24 hours.
+ *  - Email: the "Room ready email" template (Automations), when it is switched on and the booking has an email.
  */
 export async function notifyRoomReady(
   db: SupabaseClient,
   tenantId: string,
   cb: CB,
-  arrival: RoomStay,
+  stay: RoomStay,
   roomName: string
-): Promise<{ sent: boolean; skipped?: string; error?: string }> {
+): Promise<{ sent: boolean; channels: string[]; skipped?: string; error?: string }> {
   const ctx = await loadMessagingContext(tenantId)
-  if (!ctx?.whatsapp) return { sent: false, skipped: 'WhatsApp not connected' }
+  if (!ctx) return { sent: false, channels: [], skipped: 'Hotel not found' }
 
-  let phone: string | null = null
+  let contact: { phone: string | null; email: string | null } = { phone: null, email: null }
   try {
-    phone = (await getReservationGuestContact(cb, arrival.reservationID)).phone
+    contact = await getReservationGuestContact(cb, stay.reservationID)
   } catch {
-    phone = null
+    // Fall back to the number the guest linked by quoting the booking.
   }
-  if (!phone || isPlaceholderPhone(phone)) phone = await linkedPhoneForReservation(db, tenantId, arrival.reservationID)
-  if (!phone || normalizePhone(phone).length < 8) return { sent: false, skipped: 'No phone number on the booking' }
+  let phone = contact.phone
+  if (!phone || isPlaceholderPhone(phone)) phone = await linkedPhoneForReservation(db, tenantId, stay.reservationID)
+  if (phone && normalizePhone(phone).length < 8) phone = null
 
-  const firstName = arrival.guestName.trim().split(/\s+/)[0] ?? ''
-  const known = await findGuestByPhone(db, tenantId, phone)
+  const firstName = stay.guestName.trim().split(/\s+/)[0] ?? ''
+  const known = phone ? await findGuestByPhone(db, tenantId, phone) : null
   const conversationId = known ? await ensureConversation(db, tenantId, known.id as string) : null
+  const channels: string[] = []
+  const problems: string[] = []
+  const logLines: string[] = []
 
-  const mapping = getMapping(ctx.messageTemplates, 'room_ready')
-  let text: string
-  let res: { success: boolean; error?: string }
-  if (mapping) {
-    const values = reservationValues({ reservationID: arrival.reservationID, guestName: arrival.guestName, startDate: arrival.start, endDate: arrival.end, roomTypeName: roomName }, mapping.language, ctx.tenantName)
-    res = await sendMappedTemplate(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, mapping, values)
-    text = `[WhatsApp template sent: ${mapping.name} — room ${roomName} ready]`
-  } else {
-    text = await composeReadyMessage(db, conversationId, firstName, roomName)
-    res = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)
-  }
-  if (!res.success) {
-    const outside24h = /131047|re-engagement|24 hours/i.test(res.error ?? '')
-    return {
-      sent: false,
-      error: outside24h
-        ? "The guest hasn't written in the last 24 hours, so WhatsApp only allows a template. Choose a \"Room ready\" template under Automations."
-        : res.error,
+  // ---- WhatsApp ----
+  if (!ctx.whatsapp) problems.push('WhatsApp not connected')
+  else if (!phone) problems.push('no phone number on the booking')
+  else {
+    const mapping = getMapping(ctx.messageTemplates, 'room_ready')
+    let res: { success: boolean; error?: string }
+    let text: string
+    if (mapping) {
+      const values = { ...reservationValues({ reservationID: stay.reservationID, guestName: stay.guestName, startDate: stay.start, endDate: stay.end }, mapping.language, ctx.tenantName), room: roomName }
+      res = await sendMappedTemplate(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, mapping, values)
+      text = `[WhatsApp template sent: ${mapping.name} — room ${roomName} ready]`
+    } else {
+      text = await composeReadyMessage(db, conversationId, firstName, roomName)
+      res = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)
+    }
+    if (res.success) {
+      channels.push('WhatsApp')
+      logLines.push(text)
+    } else {
+      const outside24h = /131047|re-engagement|24 hours/i.test(res.error ?? '')
+      problems.push(outside24h ? 'WhatsApp needs a "Room ready" template (the guest has not written in 24 hours) — choose one under Automations' : `WhatsApp: ${res.error ?? 'send failed'}`)
     }
   }
-  const guest = known ?? (await findOrCreateGuest(db, tenantId, phone, { name: arrival.guestName }))
-  const convId = conversationId ?? (guest ? await ensureConversation(db, tenantId, guest.id as string) : null)
-  if (convId) await logLanaMessage(db, tenantId, convId, text)
-  return { sent: true }
+
+  // ---- Email ----
+  const { data: tpl } = await db.from('email_templates').select('enabled, subject, body_html').eq('tenant_id', tenantId).eq('purpose', 'room_ready').maybeSingle()
+  if (tpl?.enabled && tpl.subject?.trim() && tpl.body_html?.trim()) {
+    if (!contact.email) problems.push('no email on the booking')
+    else {
+      const values = { ...reservationValues({ reservationID: stay.reservationID, guestName: stay.guestName, startDate: stay.start, endDate: stay.end }, 'es_MX', ctx.tenantName), room: roomName }
+      const subject = renderEmailTemplate(tpl.subject, values, false)
+      const html = renderEmailTemplate(tpl.body_html, values, true)
+      const res = await sendTenantEmail(tenantId, contact.email, subject, html)
+      if (res.success) {
+        channels.push('email')
+        logLines.push(`[Email sent to ${contact.email}: ${subject}]\n\n${htmlToText(html).slice(0, 3000)}`)
+      } else problems.push(`Email: ${res.error ?? 'send failed'}`)
+    }
+  }
+
+  if (logLines.length && phone) {
+    const guest = known ?? (await findOrCreateGuest(db, tenantId, phone, { name: stay.guestName, email: contact.email ?? undefined }))
+    const convId = conversationId ?? (guest ? await ensureConversation(db, tenantId, guest.id as string) : null)
+    if (convId) for (const l of logLines) await logLanaMessage(db, tenantId, convId, l)
+  }
+
+  if (!channels.length) return { sent: false, channels, error: problems.join('; ') || 'Nothing was sent' }
+  return { sent: true, channels, ...(problems.length ? { skipped: problems.join('; ') } : {}) }
 }
 
-/** Closes a guest's cleaning request (the escalation) from the Cleaning panel. */
-export async function closeRequest(db: SupabaseClient, tenantId: string, id: string, by: string) {
+/** Closes a guest's cleaning request from the Cleaning panel. A routed request tells the guest it's done. */
+export async function closeRequest(db: SupabaseClient, tenantId: string, id: string, by: string, kind: 'request' | 'escalation' = 'escalation') {
+  if (kind === 'request') {
+    const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', tenantId).eq('id', id).maybeSingle()
+    if (!data) return { ok: false, error: 'Request not found' }
+    const { completeRequest } = await import('./cleaning-requests')
+    await completeRequest(db, data as never, by)
+    return { ok: true }
+  }
   const { error } = await db
     .from('escalations')
     .update({ handled_at: new Date().toISOString(), handled_by: by, status: 'read' })

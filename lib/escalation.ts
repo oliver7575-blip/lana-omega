@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EscalationContact } from './escalation-contacts'
 import { hhmmToMinutes, zonedParts } from './tz'
 import { createGuestMaintenanceTask, nextHoursStart } from './guest-maintenance'
+import { createCleaningRequest, isCleaningKey } from './cleaning-requests'
 
 export interface EscalationInput {
   category: string
@@ -97,6 +98,22 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
     const { data } = await a.db.from('tenants').select('timezone').eq('id', a.tenantId).single()
     const tz = (data?.timezone as string) || 'America/Mexico_City'
     held = !isWithinHours(a.contact.hours, tz)
+  }
+  // A guest's cleaning request goes through the cleaning team (room's own cleaner first, then anyone free, then
+  // maintenance, then first thing in the morning) when the hotel has cleaning staff set up in the Cleaning panel.
+  if (isCleaningKey(a.contact.key) && a.conversationId) {
+    const req = await createCleaningRequest({
+      db: a.db,
+      tenantId: a.tenantId,
+      conversationId: a.conversationId,
+      guestId: a.guestId,
+      summary: a.input.summary,
+      room: a.input.roomNumber,
+      urgency: a.input.urgency,
+      category: a.contact.key,
+      emailReply: a.emailReply ?? null,
+    })
+    if (req) return req
   }
   // A guest's maintenance problem becomes a task for whoever on the team is free.
   //  - In working hours: the task goes straight to a free staff member; for urgent ones the contact is alerted
