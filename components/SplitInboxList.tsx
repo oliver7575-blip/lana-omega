@@ -116,7 +116,7 @@ export default function SplitInboxList({ rows, selectedId, q }: { rows: InboxLis
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    {r.roomNo && <span className="max-w-[45%] shrink-0 truncate rounded-md bg-[#e5382b] px-1.5 py-px text-[11px] font-bold text-white shadow-sm">{r.roomNo}</span>}
+                    {r.roomNo && <span className="max-w-[45%] shrink-0 truncate rounded-md border border-[#e5382b] bg-white px-1.5 py-px text-[11px] font-bold text-[#e5382b]">{r.roomNo}</span>}
                     <span className={`truncate text-[13.5px] text-white ${unread ? 'font-semibold' : ''}`}>{r.name || r.phone || 'Guest'}</span>
                     {taken(r) && (
                       <svg className="h-3 w-3 shrink-0 text-[#e5503f]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Taken over by staff"><title>Taken over by staff — Lana is not answering</title><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
