@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { runTenantTick } from '@/lib/maintenance-engine'
 import { runCleaningTick } from '@/lib/cleaning-requests'
+import { runAutoCheckout } from '@/lib/room-readiness'
+import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { runLanaWatchdog } from '@/lib/lana-reliability'
 import { runWeeklyTaskSuggestions } from '@/lib/maintenance-suggestions'
 
@@ -20,6 +22,16 @@ export async function GET(request: Request) {
       results.push(await runTenantTick(t.id as string))
     } catch (err) {
       results.push({ tenantId: t.id, error: err instanceof Error ? err.message : 'failed' })
+    }
+    try {
+      // 11:00 automatic check-out of today's departures (Cloudbeds hotels).
+      const cb = await cloudbedsForTenant(db, t.id as string)
+      if (cb) {
+        const { data: tz } = await db.from('tenants').select('timezone').eq('id', t.id).single()
+        results.push(await runAutoCheckout(db, t.id as string, cb, (tz?.timezone as string) || 'America/Mexico_City'))
+      }
+    } catch (err) {
+      results.push({ tenantId: t.id, autoCheckoutError: err instanceof Error ? err.message : 'failed' })
     }
     try {
       results.push(await runCleaningTick(t.id as string, db))

@@ -4,6 +4,7 @@ import { cleanerSession as staffFor } from '@/lib/cleaner-session'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { cleaningBoard, updateRoom } from '@/lib/cleaning'
 import { addDays, checkIn, dashList } from '@/lib/cloudbeds-ops'
+import { dirtyRoomsForCheckIn } from '@/lib/room-readiness'
 import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -116,6 +117,10 @@ export async function POST(request: Request) {
     if (!a) return NextResponse.json({ error: 'Esta reserva no llega hoy.' }, { status: 400 })
     if (a.status === 'checked_in') return NextResponse.json({ ok: true })
     if (/unassigned|^—$/.test(a.room)) return NextResponse.json({ error: 'La reserva todavía no tiene habitación asignada. Pide a la oficina que la asigne.' }, { status: 400 })
+    const dirty = await dirtyRoomsForCheckIn(db, staff.tenant_id, cb, (t?.timezone as string) || 'America/Mexico_City', a.reservationID)
+    if (dirty.length) {
+      return NextResponse.json({ error: `La habitación #${dirty.join(', #')} todavía no está limpia. Márcala como «Limpia y lista» antes de hacer el check-in.` }, { status: 409 })
+    }
     try {
       await checkIn(cb, a.reservationID)
     } catch (e) {

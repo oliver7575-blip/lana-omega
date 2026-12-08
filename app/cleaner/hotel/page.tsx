@@ -157,7 +157,11 @@ export default function CleanerHotelPage() {
                     )}
                   </div>
                   {arrDay === 'today' && a.canCheckIn && !a.in && (
-                    a.roomAssigned ? (
+                    a.roomAssigned && a.ready === false ? (
+                      <p className="mt-2 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">
+                        Habitación sin limpiar — márcala «Limpia y lista» antes del check-in.
+                      </p>
+                    ) : a.roomAssigned ? (
                       <button disabled={busy !== null} onClick={() => doCheckIn(a)} className="mt-2 w-full rounded-xl bg-[#5b95f5] py-2.5 text-[15px] font-bold text-white disabled:opacity-50">
                         {busy === a.reservationID ? 'Haciendo check-in…' : 'Hacer check-in'}
                       </button>

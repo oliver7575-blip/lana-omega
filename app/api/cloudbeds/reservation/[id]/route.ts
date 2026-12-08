@@ -1,10 +1,12 @@
 import { lodgifyDetail } from '@/lib/lodgify-detail'
 import { NextResponse } from 'next/server'
 import { cloudbedsForCaller } from '@/lib/cloudbeds-caller'
+import { createClient } from '@/lib/supabase/server'
 import { lodgifyForCaller } from '@/lib/lodgify-caller'
 import { cancelBookingLodgify, changePriceLodgify, createQuoteLodgify, reservationDetailLodgify } from '@/lib/lodgify-ops'
 import { createServiceClient } from '@/lib/supabase/service'
 import { localDate } from '@/lib/tz'
+import { dirtyRoomsForCheckIn } from '@/lib/room-readiness'
 import { assignRoom, checkIn, checkInRoom, checkOut, checkOutRoom, cloudbedsLinks, getGuestProfile, getReservationDetail, getReservationGuestContact, getReservationNotes, moveReservation, addReservationNote, deleteReservationNote, updateReservationNote, setArrivalTime, setStatus, setStayDates, unassignRoom } from '@/lib/cloudbeds-ops'
 
 export const maxDuration = 60
@@ -176,6 +178,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         await deleteReservationNote(c.cb, id, body.noteID)
       }
       return NextResponse.json({ ok: true, notes: await getReservationNotes(c.cb, id) })
+    }
+    if (body.action === 'check_in' || body.action === 'check_in_room') {
+      // A guest can't be checked in to a room that isn't clean (Cleaning panel).
+      const dirty = await dirtyRoomsForCheckIn(await createClient(), c.tenantId, c.cb, c.tz, id, body.action === 'check_in_room' ? String(body.roomID) : undefined)
+      if (dirty.length) {
+        return NextResponse.json(
+          { error: `Room ${dirty.join(', ')} is not clean yet. Cleaning staff must mark it clean (Maintenance/Cleaning → Cleaning) before the guest can check in.` },
+          { status: 409 }
+        )
+      }
     }
     if (body.action === 'check_in') {
       await checkIn(c.cb, id)
