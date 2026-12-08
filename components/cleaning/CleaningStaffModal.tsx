@@ -27,11 +27,14 @@ interface Form {
   phone: string
   room_ids: string[]
   active: boolean
+  /** Only when adding: every cleaner gets a login. */
+  username: string
+  password: string
 }
 
-const EMPTY: Form = { name: '', phone: '+52', room_ids: [], active: true }
+const EMPTY: Form = { name: '', phone: '+52', room_ids: [], active: true, username: '', password: '' }
 
-const toForm = (s: CleaningStaff): Form => ({ name: s.name, phone: `+${s.phone}`, room_ids: s.room_ids ?? [], active: s.active })
+const toForm = (s: CleaningStaff): Form => ({ name: s.name, phone: `+${s.phone}`, room_ids: s.room_ids ?? [], active: s.active, username: s.username ?? '', password: '' })
 
 async function api<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
@@ -67,9 +70,12 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
     setSaving(true)
     setError(null)
     try {
-      const body = { ...form }
-      if (editingId) await api(`/api/cleaning/staff/${editingId}`, 'PATCH', body)
-      else await api('/api/cleaning/staff', 'POST', body)
+      const { username, password, ...rest } = form
+      if (editingId) await api(`/api/cleaning/staff/${editingId}`, 'PATCH', rest)
+      else {
+        const r = await api<{ staff: { username: string } }>('/api/cleaning/staff', 'POST', { ...rest, username: username || form.name.split(' ')[0], password })
+        setLoginMsg(`${form.name} added. They sign in at ${window.location.origin}/cleaner/login with username "${r.staff.username}" and the password you chose.`)
+      }
       setEditingId(null)
       setForm(EMPTY)
       await load()
@@ -150,7 +156,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
                 {s.clocked_in ? `🟢 Clocked in${s.clocked_in_at ? ` since ${new Date(s.clocked_in_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}` : '⚪ Clocked out'}
                 <button onClick={() => clock(s)} className="ml-2 underline hover:text-white">{s.clocked_in ? 'Clock out' : 'Clock in'}</button>
                 <button onClick={() => { setLoginFor(s); setLogin({ username: s.username ?? s.name.split(' ')[0].toLowerCase(), password: '' }); setLoginMsg(null) }} className="ml-2 text-[#8fb4ff] underline hover:text-white">
-                  {s.auth_uid ? `Login: ${s.username} · change` : 'Create login'}
+                  {s.auth_uid ? `Login: ${s.username} · change password` : '⚠ No login yet — create one'}
                 </button>
               </p>
               {loginFor?.id === s.id && (
@@ -193,6 +199,20 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
             <input className={inputCls} value={form.phone} onChange={(e) => set('phone', e.target.value)} />
           </div>
         </div>
+
+        {!editingId && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Username for login *</label>
+              <input className={inputCls} autoCapitalize="none" placeholder={form.name.split(' ')[0]?.toLowerCase() || 'ana'} value={form.username} onChange={(e) => set('username', e.target.value)} />
+            </div>
+            <div>
+              <label className={labelCls}>Password * (at least 6)</label>
+              <input className={inputCls} type="text" value={form.password} onChange={(e) => set('password', e.target.value)} />
+            </div>
+          </div>
+        )}
+        {!editingId && loginMsg && !loginFor && <p className="text-xs text-emerald-200 [overflow-wrap:anywhere]">{loginMsg}</p>}
 
         <div>
           <div className="mb-1 flex items-center justify-between">
