@@ -31,6 +31,6 @@ export async function GET(request: Request) {
       },
     })
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : 'No se pudo cargar la reserva' }, { status: 502 })
+    return NextResponse.json({ error: 'No se pudo cargar la reserva. Intenta de nuevo en un momento.' }, { status: 502 })
   }
 }

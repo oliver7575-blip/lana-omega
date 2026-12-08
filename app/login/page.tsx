@@ -38,7 +38,7 @@ function LoginForm() {
     const { error } = await createClient().auth.signInWithPassword({ email: login, password })
     setLoading(false)
     if (error) {
-      setError(error.message)
+      setError(/invalid login|credentials/i.test(error.message) ? 'Usuario o contraseña incorrectos · Wrong username or password' : error.message)
       return
     }
     router.push('/cloudbeds')
@@ -82,10 +82,10 @@ function LoginForm() {
           </button>
           <div className="mb-5 flex items-center gap-3 text-xs font-medium text-[#64748b]">
             <span className="h-px flex-1 bg-[#cbd5e1]" />
-            <span>or use password</span>
+            <span>o con contraseña · or use password</span>
             <span className="h-px flex-1 bg-[#cbd5e1]" />
           </div>
-          <label className="mb-1 block text-sm font-semibold text-[#1b2340]" htmlFor="email">Email or username</label>
+          <label className="mb-1 block text-sm font-semibold text-[#1b2340]" htmlFor="email">Correo o usuario · Email or username</label>
           <input
             id="email"
             type="text"
@@ -98,7 +98,7 @@ function LoginForm() {
             placeholder="you@soiree.mx"
             className="mb-4 w-full rounded-lg border border-[#94a3b8] bg-white px-3 py-2 text-[#1b2340] outline-none placeholder:text-[#64748b] focus:border-[#c0574a]"
           />
-          <label className="mb-1 block text-sm font-semibold text-[#1b2340]" htmlFor="password">Password</label>
+          <label className="mb-1 block text-sm font-semibold text-[#1b2340]" htmlFor="password">Contraseña · Password</label>
           <input
             id="password"
             type="password"
@@ -111,10 +111,10 @@ function LoginForm() {
           />
           {error && <p className="-mt-3 mb-4 text-sm text-red-600">{error}</p>}
           <button type="submit" disabled={loading} className="w-full rounded-full bg-ink py-2.5 font-medium text-white transition hover:bg-clay disabled:opacity-60">
-            {loading ? 'Signing in…' : 'Sign in'}
+            {loading ? 'Entrando… · Signing in…' : 'Entrar · Sign in'}
           </button>
           <p className="mt-4 text-center text-xs">
-            <Link href="/forgot-password" className="text-[#64748b] hover:text-[#c0574a]">Forgot password?</Link>
+            <Link href="/forgot-password" className="text-[#64748b] hover:text-[#c0574a]">¿Olvidaste tu contraseña? · Forgot password?</Link>
           </p>
         </form>
         <p className="mt-6 text-center text-xs text-navy/60">{FOOTER}</p>

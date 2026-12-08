@@ -32,6 +32,6 @@ export async function GET(request: Request) {
       myRooms: s.staff.room_ids ?? [],
     })
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : 'No se pudo cargar el calendario' }, { status: 502 })
+    return NextResponse.json({ error: 'No se pudo cargar el calendario. Intenta de nuevo en un momento.' }, { status: 502 })
   }
 }

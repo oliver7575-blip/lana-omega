@@ -95,7 +95,7 @@ export async function addTask(
     owner_staff_ids: mine ? [] : owners,
     source,
   })
-  if (error) return { ok: false, error: error.message }
+  if (error) return { ok: false, error: 'No se pudo guardar. Intenta de nuevo.' }
   await db.from('room_cleaning_events').insert({
     tenant_id: staff.tenant_id, room_id: room.id, room_name: room.name, event_type: mine ? 'task_added' : 'task_requested',
     detail: mine ? `${TASK_LABEL[kind]} añadida por ${staff.name}` : `${staff.name} pidió encargarse de ${TASK_LABEL[kind]}`,
@@ -183,7 +183,7 @@ export async function pickRoom(
       { tenant_id: staff.tenant_id, room_id: room.id, room_name: room.name, helper_staff_id: staff.id, helper_date: ctx.today },
       { onConflict: 'tenant_id,room_id' }
     )
-    if (error) return { ok: false, error: error.message }
+    if (error) return { ok: false, error: 'No se pudo guardar. Intenta de nuevo.' }
     await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: room.id, room_name: room.name, event_type: 'room_picked', detail: `${staff.name} tomó la habitación` })
     return { ok: true, status: 'picked' }
   }

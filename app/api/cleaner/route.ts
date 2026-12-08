@@ -79,7 +79,8 @@ export async function GET(request: Request) {
         })
       }
     } catch (e) {
-      roomsError = e instanceof Error ? e.message : 'No se pudieron cargar las habitaciones'
+      console.error('[cleaner] rooms failed', e)
+      roomsError = 'No se pudieron cargar las habitaciones. Intenta de nuevo en un momento.'
     }
   }
   return NextResponse.json({
@@ -120,7 +121,7 @@ export async function POST(request: Request) {
       if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
       const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
       const r = await updateRoom({ db, tenantId: staff.tenant_id, cb, tz: (t?.timezone as string) || 'America/Mexico_City', roomId: body.roomId, action: body.action === 'notify' ? 'notify' : body.action === 'declined' ? 'declined' : 'clean', by: staff.name, staff: { id: staff.id, name: staff.name } })
-      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
+      if (!r.ok) return NextResponse.json({ error: r.error === 'Room not found' ? 'Habitación no encontrada' : 'No se pudo guardar. Intenta de nuevo.' }, { status: 400 })
       const n = r.guestNotice
       if (body.action === 'notify' && n && !n.sent) return NextResponse.json({ error: `No se pudo avisar al huésped. La oficina lo verá en el panel.` }, { status: 400 })
       return NextResponse.json({ ok: true, sent: n?.sent ?? false })
@@ -146,9 +147,10 @@ export async function POST(request: Request) {
       await checkIn(cb, a.reservationID)
     } catch (e) {
       const m = e instanceof Error ? e.message : ''
+      console.error('[cleaner] check-in failed', m)
       const busy = m.match(/Room (.+) still has (.+) checked in/)
       return NextResponse.json(
-        { error: busy ? `La habitación ${busy[1]} todavía tiene a ${busy[2]} registrado. Primero hay que hacer su salida (check-out).` : `No se pudo hacer el check-in: ${m || 'error de Cloudbeds'}` },
+        { error: busy ? `La habitación ${busy[1]} todavía tiene a ${busy[2]} registrado. Primero hay que hacer su check-out.` : 'Cloudbeds no aceptó el check-in. Avisa a la oficina.' },
         { status: 400 }
       )
     }
