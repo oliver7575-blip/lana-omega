@@ -7,6 +7,8 @@ import { addDays, checkIn, dashList } from '@/lib/cloudbeds-ops'
 import { dirtyRoomsForCheckIn } from '@/lib/room-readiness'
 import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
+import { allowedHotels, hotelGroup } from '@/lib/hotel-group'
+import { housesTodayLodgify } from '@/lib/lodgify-ops'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACTIVE_STATUSES, acknowledgeTask, completeTask as completeMaintTask, loadEngineContext, logEvent, requestHelp, type StaffRow as MaintStaffRow, type TaskRow } from '@/lib/maintenance-engine'
 import { acceptRequest, alreadyTakenText, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
@@ -22,9 +24,13 @@ export async function GET(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
+  // The hotels this login works at (Soirée / Lalo / both).
+  const allowed = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels)
+  const ownOk = allowed.some((h) => h.id === staff.tenant_id)
+  const header = { hotelLabel: allowed.map((h) => h.name).join(' + '), roleLabel: s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza' }
   // Maintenance login: "Mis tareas" = their maintenance tasks (Hotel hoy falls through below, read-only).
   if (s.role === 'maintenance' && new URL(request.url).searchParams.get('view') !== 'hotel') {
-    return NextResponse.json(await maintenanceFeed(db, staff))
+    return NextResponse.json({ ...(await maintenanceFeed(db, staff)), ...header })
   }
   const [{ data: tenant }, { data: reqs }] = await Promise.all([
     db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
@@ -60,7 +66,17 @@ export async function GET(request: Request) {
   let allRooms: { id: string; name: string; mine: boolean; owners: string[] }[] = []
   let rooms: unknown[] = []
   let roomsError: string | null = null
-  const cb = await cloudbedsForTenant(db, staff.tenant_id)
+  const cb = ownOk ? await cloudbedsForTenant(db, staff.tenant_id) : null
+  const isHotelView = new URL(request.url).searchParams.get('view') === 'hotel'
+  // Works only at the sister hotel(s): Hotel hoy shows just those.
+  if (!ownOk && isHotelView) {
+    const sisters = await sisterHotels(db, staff.tenant_id, localDate(new Date(), tz), allowed.map((h) => h.id))
+    return NextResponse.json({
+      hotel: tenant?.name ?? '', hotels: sisters.names, staff: { name: staff.name, clockedIn: staff.clocked_in }, role: s.role, canPick: false, ...header,
+      rooms: [], onShift: [], counts: { arrivals: sisters.arrivals.today.length, departures: sisters.departures.today.length },
+      arrivals: sisters.arrivals, departures: sisters.departures, houses: sisters.houses,
+    })
+  }
   if (cb) {
     try {
       const board = await cleaningBoard(db, staff.tenant_id, cb, tz)
@@ -69,7 +85,7 @@ export async function GET(request: Request) {
       allRooms = board.rooms.map((r) => ({ id: r.id, name: r.name, mine: myRooms.has(r.id), owners: r.cleaners }))
       if (new URL(request.url).searchParams.get('view') === 'hotel') {
         const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''), myRooms, new Set(staff.room_ids ?? []))
-        const sisters = await sisterHotels(db, staff.tenant_id, own.today)
+        const sisters = await sisterHotels(db, staff.tenant_id, own.today, allowed.map((h) => h.id))
         const byTime = <T extends { time?: string | null }>(a: T, b: T) => (a.time ?? '99').localeCompare(b.time ?? '99')
         const arrivals = {
           today: [...own.arrivals.today, ...sisters.arrivals.today].sort(byTime),
@@ -84,8 +100,10 @@ export async function GET(request: Request) {
           hotels: [String(tenant?.name ?? ''), ...sisters.names],
           staff: { name: staff.name, clockedIn: staff.clocked_in },
           role: s.role,
+          ...header,
           // Maintenance staff see the rooms but can't pick or assign them.
           canPick: s.role === 'cleaner',
+          houses: sisters.houses,
           ...own,
           arrivals,
           departures,
@@ -99,6 +117,7 @@ export async function GET(request: Request) {
   }
   return NextResponse.json({
     hotel: tenant?.name ?? '',
+    ...header,
     timezone: tz,
     staff: { name: staff.name, clockedIn: staff.clocked_in, clockedInAt: staff.clocked_in_at, hasRooms: myRooms.size > 0 },
     rooms,
@@ -118,6 +137,13 @@ export async function POST(request: Request) {
   const { db, staff } = s
   const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string }
 
+  {
+    const allowedIds = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels).map((h) => h.id)
+    const target = body.action === 'check_in' && body.hotelTenantId ? body.hotelTenantId : staff.tenant_id
+    if (!['clock_in', 'clock_out', 'accept', 'done', 'maint'].includes(body.action ?? '') && !allowedIds.includes(target)) {
+      return NextResponse.json({ error: 'No tienes acceso a este hotel.' }, { status: 403 })
+    }
+  }
   // Maintenance logins: check-in and their own maintenance tasks only (no rooms, no clocking, no guest requests).
   if (s.role === 'maintenance') {
     if (body.action === 'maint' && body.taskId && (body.kind === 'accept' || body.kind === 'help' || body.kind === 'done')) {
@@ -333,12 +359,12 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
  * Arrivals and departures of sister hotels that share this hotel's team (e.g. Lalo, on Lodgify, shares Soirée's
  * maintenance team), so cleaning staff see both in one place. Read-only: no check-in, no cleaning state.
  */
-async function sisterHotels(db: SupabaseClient, tenantId: string, today: string) {
-  const empty = { names: [] as string[], arrivals: { today: [] as SisterArrival[], tomorrow: [] as SisterArrival[] }, departures: { today: [] as SisterDeparture[], tomorrow: [] as SisterDeparture[] } }
+async function sisterHotels(db: SupabaseClient, tenantId: string, today: string, allowedIds?: string[]) {
+  const empty = { houses: [] as { hotel: string; hotelTenantId: string; houses: Awaited<ReturnType<typeof housesTodayLodgify>> }[], names: [] as string[], arrivals: { today: [] as SisterArrival[], tomorrow: [] as SisterArrival[] }, departures: { today: [] as SisterDeparture[], tomorrow: [] as SisterDeparture[] } }
   const { data: me } = await db.from('tenants').select('maintenance_home_tenant_id').eq('id', tenantId).maybeSingle()
   const home = (me?.maintenance_home_tenant_id as string | null) || tenantId
   const { data: group } = await db.from('tenants').select('id, name').or(`id.eq.${home},maintenance_home_tenant_id.eq.${home}`)
-  const sisters = (group ?? []).filter((t) => t.id !== tenantId)
+  const sisters = (group ?? []).filter((t) => t.id !== tenantId && (!allowedIds || allowedIds.includes(String(t.id))))
   if (!sisters.length) return empty
   const tomorrow = addDays(today, 1)
   const out = empty
@@ -346,6 +372,11 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string)
     const pms = await pmsForTenant(db, t.id as string).catch(() => null)
     if (!pms) continue
     out.names.push(String(t.name))
+    // Its houses for the room grid (who leaves / arrives / stays today).
+    if (pms.lodgify) {
+      const houses = await housesTodayLodgify(pms.lodgify, today).catch(() => [])
+      if (houses.length) out.houses.push({ hotel: String(t.name), hotelTenantId: String(t.id), houses })
+    }
     const [aT, aM, dT, dM] = await Promise.all([
       pms.getArrivalsInWindow(today).catch(() => null),
       pms.getArrivalsInWindow(tomorrow).catch(() => null),

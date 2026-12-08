@@ -9,7 +9,7 @@ import { cleanUsername, cleanerEmail } from './cleaner-login'
 export async function saveCleanerLogin(
   db: SupabaseClient,
   row: { id: string; tenant_id: string; auth_uid: string | null; username: string | null },
-  input: { username?: string; password?: string }
+  input: { username?: string; password?: string; hotels?: string[] }
 ): Promise<{ ok: true; username: string } | { ok: false; error: string }> {
   const username = cleanUsername(input.username ?? row.username ?? '')
   const password = input.password ?? ''
@@ -19,7 +19,9 @@ export async function saveCleanerLogin(
   const appMeta = { role: 'cleaner', tenant_id: row.tenant_id, cleaning_staff_id: row.id }
 
   if (row.auth_uid) {
-    const patch: Record<string, unknown> = { app_metadata: appMeta }
+    // Keep what else is on the login (e.g. which hotels she works at).
+    const { data: cur } = await db.auth.admin.getUserById(row.auth_uid)
+    const patch: Record<string, unknown> = { app_metadata: { ...(cur.user?.app_metadata ?? {}), ...appMeta, ...(input.hotels ? { hotels: input.hotels } : {}) } }
     if (password) patch.password = password
     if (username !== row.username) {
       patch.email = cleanerEmail(username)
@@ -32,7 +34,7 @@ export async function saveCleanerLogin(
   }
 
   if (!password) return { ok: false, error: 'Choose a password' }
-  const { data, error } = await db.auth.admin.createUser({ email: cleanerEmail(username), password, email_confirm: true, app_metadata: appMeta })
+  const { data, error } = await db.auth.admin.createUser({ email: cleanerEmail(username), password, email_confirm: true, app_metadata: { ...appMeta, ...(input.hotels?.length ? { hotels: input.hotels } : {}) } })
   if (error || !data.user) return { ok: false, error: taken(error?.message ?? 'Could not create the login') }
   await db.from('cleaning_staff').update({ auth_uid: data.user.id, username }).eq('id', row.id)
   return { ok: true, username }

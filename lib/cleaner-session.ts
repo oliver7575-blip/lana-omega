@@ -9,9 +9,11 @@ export type AppRole = 'cleaner' | 'maintenance'
  * Null for anyone else. Everything the staff app reads goes through here, filtered to what they may see.
  * A maintenance login gets the same shape (no rooms, never clocked in) plus `role: 'maintenance'`.
  */
-export async function cleanerSession(): Promise<{ db: ReturnType<typeof createServiceClient>; staff: CleaningStaffRow; role: AppRole } | null> {
+export async function cleanerSession(): Promise<{ db: ReturnType<typeof createServiceClient>; staff: CleaningStaffRow; role: AppRole; hotels: string[] | null } | null> {
   const { data: { user } } = await (await createClient()).auth.getUser()
-  const meta = (user?.app_metadata ?? {}) as { role?: string; maintenance_staff_id?: string; tenant_id?: string }
+  const meta = (user?.app_metadata ?? {}) as { role?: string; maintenance_staff_id?: string; tenant_id?: string; hotels?: string[] }
+  // Hotels this login may see (Soirée / Lalo / both). None saved = all of the group.
+  const hotels = Array.isArray(meta.hotels) && meta.hotels.length ? meta.hotels : null
   if (!user || (meta.role !== 'cleaner' && meta.role !== 'maintenance')) return null
   const db = createServiceClient()
   if (meta.role === 'maintenance') {
@@ -23,9 +25,9 @@ export async function cleanerSession(): Promise<{ db: ReturnType<typeof createSe
       work_start: '', work_end: '', weekly_days_off: [], unavailable_from: null, unavailable_until: null,
       room_ids: [], clocked_in: false, clocked_in_at: null, access_token: '',
     } as CleaningStaffRow
-    return { db, staff, role: 'maintenance' }
+    return { db, staff, role: 'maintenance', hotels }
   }
   const { data } = await db.from('cleaning_staff').select('*').eq('auth_uid', user.id).maybeSingle()
   if (!data || !data.active) return null
-  return { db, staff: data as CleaningStaffRow, role: 'cleaner' }
+  return { db, staff: data as CleaningStaffRow, role: 'cleaner', hotels }
 }

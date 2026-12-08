@@ -29,6 +29,9 @@ interface Data {
   timezone: string
   staff: { name: string; clockedIn: boolean }
   canPick?: boolean
+  hotelLabel?: string
+  roleLabel?: string
+  houses?: { hotel: string; hotelTenantId: string; houses: { id: string; name: string; occupancy: string; guest: string | null }[] }[]
   today: string
   counts: { arrivals: number; departures: number; inHouse: number; toClean: number; clean: number; total: number }
   arrivals: { today: Arrival[]; tomorrow: Arrival[] }
@@ -198,7 +201,7 @@ export default function CleanerHotelPage() {
     <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-md">
         <div className="flex items-center justify-between">
-          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data?.hotel ?? ''} · {data?.canPick === false ? 'Mantenimiento' : 'Limpieza'}</p>
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data?.hotelLabel ?? data?.hotel ?? ''} · {data?.roleLabel ?? (data?.canPick === false ? 'Mantenimiento' : 'Limpieza')}{data ? ` · ${data.staff.name.split(' ')[0]}` : ''}</p>
           <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
         </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Hotel hoy</h1>
@@ -287,6 +290,7 @@ export default function CleanerHotelPage() {
               </div>
             </section>
 
+            {data.rooms.length > 0 && (
             <section className="mt-6">
               <h2 className="text-[17px] font-semibold text-white">Habitaciones</h2>
               {data.canPick !== false && <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una habitación para añadirla a tus tareas.</p>}
@@ -328,6 +332,27 @@ export default function CleanerHotelPage() {
                 })}
               </div>
             </section>
+            )}
+
+            {/* Sister hotels (Lalo): each house and who leaves / arrives / stays today. */}
+            {(data.houses ?? []).map((g) => (
+              <section key={g.hotelTenantId} className="mt-6">
+                <h2 className="text-[17px] font-semibold text-white">Casas · {g.hotel}</h2>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {g.houses.map((h) => {
+                    const leaves = h.occupancy === 'departing' || h.occupancy === 'turnover'
+                    const box = leaves ? COLOR.red.box : h.occupancy === 'vacant' ? COLOR.green.box : 'border-[#8fb4ff]/30 bg-[#16285c]/60'
+                    return (
+                      <div key={h.id} className={`rounded-xl border-2 px-3 py-2.5 ${box}`}>
+                        <p className="text-[16px] font-bold leading-tight text-white">{h.name}</p>
+                        <p className="mt-0.5 text-[12px] text-[#eaf0fb]">{OCC[h.occupancy] ?? h.occupancy}</p>
+                        {h.guest && <p className="truncate text-[11.5px] text-[#cfdcff]">{h.guest}</p>}
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ))}
           </>
         )}
       </div>

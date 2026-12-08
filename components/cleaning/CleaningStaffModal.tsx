@@ -20,6 +20,8 @@ export interface CleaningStaff {
   clocked_in_at: string | null
   username: string | null
   auth_uid: string | null
+  /** Hotels she works at; null = all. */
+  hotels: string[] | null
 }
 
 interface Form {
@@ -30,11 +32,13 @@ interface Form {
   /** Only when adding: every cleaner gets a login. */
   username: string
   password: string
+  /** Hotels she works at (Soirée / Lalo / both). Empty = all. */
+  hotels: string[]
 }
 
-const EMPTY: Form = { name: '', phone: '+52', room_ids: [], active: true, username: '', password: '' }
+const EMPTY: Form = { name: '', phone: '+52', room_ids: [], active: true, username: '', password: '', hotels: [] }
 
-const toForm = (s: CleaningStaff): Form => ({ name: s.name, phone: `+${s.phone}`, room_ids: s.room_ids ?? [], active: s.active, username: s.username ?? '', password: '' })
+const toForm = (s: CleaningStaff): Form => ({ name: s.name, phone: `+${s.phone}`, room_ids: s.room_ids ?? [], active: s.active, username: s.username ?? '', password: '', hotels: s.hotels ?? [] })
 
 async function api<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
@@ -52,6 +56,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
   onChanged: () => void
 }) {
   const [staff, setStaff] = useState<CleaningStaff[]>([])
+  const [group, setGroup] = useState<{ id: string; name: string }[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<Form>(EMPTY)
   const [saving, setSaving] = useState(false)
@@ -59,7 +64,11 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
 
   const load = async () => {
-    try { setStaff((await api<{ staff: CleaningStaff[] }>('/api/cleaning/staff')).staff) } catch (e) { setError(e instanceof Error ? e.message : 'Could not load staff') }
+    try {
+      const r = await api<{ staff: CleaningStaff[]; hotels?: { id: string; name: string }[] }>('/api/cleaning/staff')
+      setStaff(r.staff)
+      setGroup(r.hotels ?? [])
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load staff') }
   }
   useEffect(() => { load() }, [])
 
@@ -70,10 +79,13 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
     setSaving(true)
     setError(null)
     try {
-      const { username, password, ...rest } = form
-      if (editingId) await api(`/api/cleaning/staff/${editingId}`, 'PATCH', rest)
+      const { username, password, hotels: chosen, ...rest } = form
+      const hotels = chosen.length ? chosen : group.map((h) => h.id)
+      if (group.length > 1 && !hotels.length) throw new Error('Choose at least one hotel')
+      const withHotels = group.length > 1 ? { ...rest, hotels } : rest
+      if (editingId) await api(`/api/cleaning/staff/${editingId}`, 'PATCH', withHotels)
       else {
-        const r = await api<{ staff: { username: string } }>('/api/cleaning/staff', 'POST', { ...rest, username: username || form.name.split(' ')[0], password })
+        const r = await api<{ staff: { username: string } }>('/api/cleaning/staff', 'POST', { ...withHotels, username: username || form.name.split(' ')[0], password })
         setLoginMsg(`${form.name} added. They sign in at ${window.location.origin}/login with username "${r.staff.username}" and the password you chose.`)
       }
       setEditingId(null)
@@ -150,7 +162,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-white">{s.name}</p>
               <p className="truncate text-xs text-navy/55">
-                +{s.phone} · Rooms: {(s.room_ids ?? []).length ? s.room_ids.map(roomName).join(', ') : 'none'}
+                +{s.phone}{group.length > 1 ? ` · ${s.hotels?.length ? group.filter((h) => s.hotels!.includes(h.id)).map((h) => h.name).join(' + ') : group.map((h) => h.name).join(' + ')}` : ''} · Rooms: {(s.room_ids ?? []).length ? s.room_ids.map(roomName).join(', ') : 'none'}
               </p>
               <p className={`text-xs ${s.clocked_in ? 'text-emerald-300' : 'text-[#9fb3dc]'}`}>
                 {s.clocked_in ? `🟢 Clocked in${s.clocked_in_at ? ` since ${new Date(s.clocked_in_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}` : '⚪ Clocked out'}
@@ -213,6 +225,34 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
           </div>
         )}
         {!editingId && loginMsg && !loginFor && <p className="text-xs text-emerald-200 [overflow-wrap:anywhere]">{loginMsg}</p>}
+
+        {group.length > 1 && (
+          <div>
+            <label className={labelCls}>Works at</label>
+            <div className="flex flex-wrap gap-2">
+              {group.map((h) => {
+                const on = form.hotels.length ? form.hotels.includes(h.id) : true
+                return (
+                  <button
+                    key={h.id}
+                    onClick={() => {
+                      const cur = form.hotels.length ? form.hotels : group.map((g) => g.id)
+                      const next = on ? cur.filter((x) => x !== h.id) : [...cur, h.id]
+                      if (next.length) set('hotels', next)
+                    }}
+                    className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${on ? 'border-[#3ccf8a] bg-[#3ccf8a]/20 text-white' : 'border-[#8fb4ff]/25 text-navy/70'}`}
+                  >
+                    <span className={`relative h-4 w-7 rounded-full ${on ? 'bg-[#35b876]' : 'bg-slate-600'}`}>
+                      <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${on ? 'translate-x-[14px]' : 'translate-x-0.5'}`} />
+                    </span>
+                    {h.name}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="mt-1 text-xs text-[#9fb3dc]">Her app shows the calendar and the Hotel hoy rooms of the hotels switched on. With both on, she switches between them in the app.</p>
+          </div>
+        )}
 
         <div>
           <div className="mb-1 flex items-center justify-between">

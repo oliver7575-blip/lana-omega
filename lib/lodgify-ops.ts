@@ -717,3 +717,18 @@ export async function setGuestContactLodgify(auth: LodgifyAuth, id: string, c: {
   if (c.phone && after.ok && String(ag.phone ?? '').replace(/\D/g, '') !== c.phone.replace(/\D/g, '')) return { success: false, error: 'Lodgify accepted the update but the phone did not change' }
   return { success: true }
 }
+
+/** Each house today for the staff app: who leaves, who arrives, who stays (no amounts). */
+export async function housesTodayLodgify(auth: LodgifyAuth, today: string) {
+  const [props, all] = await Promise.all([loadProps(auth), allBookings(auth)])
+  const stays = all.filter(isStay)
+  return props.map((p) => {
+    const here = stays.filter((b) => str(b.property_id) === p.id)
+    const leaving = here.find((b) => day(b.departure) === today)
+    const coming = here.find((b) => day(b.arrival) === today)
+    const staying = here.find((b) => day(b.arrival) < today && day(b.departure) > today)
+    const occupancy = leaving && coming ? 'turnover' : leaving ? 'departing' : coming ? 'arriving' : staying ? 'occupied' : 'vacant'
+    const g = (b?: Raw) => (b ? str(guestOf(b).name) : '')
+    return { id: p.id, name: p.name, occupancy, guest: g(coming) || g(staying) || g(leaving) || null }
+  })
+}

@@ -15,6 +15,9 @@ interface Cal {
   unassigned: { reservationID: string; guestName: string; roomTypeID: string; start: string; end: string; status: string }[]
   blocks: { roomID: string; start: string; end: string; reason: string }[]
   myRooms: string[]
+  hotel?: { id: string; name: string }
+  hotels?: { id: string; name: string }[]
+  header?: string
 }
 interface Detail {
   reservationID: string
@@ -53,6 +56,10 @@ const fmt = (date: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTim
 export default function CleanerCalendarPage() {
   const router = useRouter()
   const [start, setStart] = useState<string | null>(null)
+  // Which hotel's calendar (when she works at more than one).
+  const [hotelId, setHotelId] = useState<string | null>(null)
+  const hotelRef = useRef<string | null>(null)
+  hotelRef.current = hotelId
   const [cal, setCal] = useState<Cal | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -64,7 +71,7 @@ export default function CleanerCalendarPage() {
   const loadingMore = useRef(false)
 
   const fetchRange = async (from: string | null, days: number): Promise<Cal> => {
-    const res = await fetch(`/api/cleaner/calendar?days=${days}${from ? `&start=${from}` : ''}`, { cache: 'no-store' })
+    const res = await fetch(`/api/cleaner/calendar?days=${days}${from ? `&start=${from}` : ''}${hotelRef.current ? `&hotel=${hotelRef.current}` : ''}`, { cache: 'no-store' })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar el calendario')
     return json
@@ -82,7 +89,7 @@ export default function CleanerCalendarPage() {
     setLoading(false)
   }, [])
 
-  useEffect(() => { load(start) }, [load, start])
+  useEffect(() => { load(start) }, [load, start, hotelId])
 
   // Scrolling to the right keeps loading the next two weeks, so future stays are always reachable.
   async function loadMore() {
@@ -126,7 +133,7 @@ export default function CleanerCalendarPage() {
     setDetail(null)
     setDetailError(null)
     try {
-      const res = await fetch(`/api/cleaner/reservation?id=${encodeURIComponent(id)}`, { cache: 'no-store' })
+      const res = await fetch(`/api/cleaner/reservation?id=${encodeURIComponent(id)}${cal?.hotel ? `&hotel=${cal.hotel.id}` : ''}`, { cache: 'no-store' })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar la reserva')
       setDetail(json.reservation)
@@ -159,11 +166,24 @@ export default function CleanerCalendarPage() {
     <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-3xl">
         <div className="flex items-center justify-between">
-          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">Calendario</p>
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{cal?.header ?? 'Calendario'}</p>
           <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
         </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Calendario</h1>
         <div className="mx-auto max-w-md"><CleanerTabs active="calendar" /></div>
+        {(cal?.hotels?.length ?? 0) > 1 && (
+          <div className="mx-auto mt-3 flex max-w-md gap-1 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/70 p-1">
+            {cal!.hotels!.map((h) => (
+              <button
+                key={h.id}
+                onClick={() => { if (h.id !== cal!.hotel?.id) { setCal(null); setHotelId(h.id) } }}
+                className={`flex-1 rounded-xl py-2 text-[14px] font-semibold ${h.id === cal!.hotel?.id ? 'bg-[#439654] text-white' : 'text-[#cfdcff]'}`}
+              >
+                {h.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="mt-4 flex items-center justify-between gap-2">
           <button onClick={() => cal && setStart(addDays(cal.start, -7))} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">‹ 7 días</button>

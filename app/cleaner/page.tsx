@@ -48,6 +48,8 @@ interface Data {
   helpRequests: HelpRequest[]
   role?: 'maintenance'
   maintTasks?: MaintTask[]
+  hotelLabel?: string
+  roleLabel?: string
 }
 
 interface MaintTask { id: string; task_code: string; title: string; description: string | null; location: string | null; priority: string; status: string; due_at: string | null; paused: boolean | null; completed_at: string | null }
@@ -168,7 +170,7 @@ export default function CleanerPage() {
         {confirmDialog}
         <div className="mx-auto max-w-md">
           <div className="flex items-center justify-between">
-            <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotel} · Mantenimiento</p>
+            <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotelLabel ?? data.hotel} · Mantenimiento · {data.staff.name.split(' ')[0]}</p>
             <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
           </div>
           <h1 className="mt-1 text-[26px] font-bold text-white">Hola, {data.staff.name.split(' ')[0]}</h1>
@@ -297,7 +299,7 @@ export default function CleanerPage() {
     <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-md">
         <div className="flex items-center justify-between">
-          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotel} · Limpieza</p>
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotelLabel ?? data.hotel} · Limpieza · {data.staff.name.split(' ')[0]}</p>
           <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
         </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Hola, {data.staff.name.split(' ')[0]}</h1>
@@ -308,7 +310,12 @@ export default function CleanerPage() {
           onClick={clockClick}
           className={`mt-5 w-full rounded-2xl py-5 text-[22px] font-bold shadow-lg active:scale-[.99] disabled:opacity-60 ${on ? 'bg-emerald-500 text-white' : 'bg-[#4a7fe0] text-white'}`}
         >
-          {busy?.startsWith('clock') ? '…' : on ? '✓ Registrada' : `Bienvenida a ${data.hotel}`}
+          {busy?.startsWith('clock') ? '…' : on ? '✓ Registrada' : (
+            <>
+              {`Bienvenida a ${data.hotel}`}
+              <span className="mt-0.5 block text-[12.5px] font-normal opacity-80">Haz click para activar</span>
+            </>
+          )}
         </button>
         <p className="mt-2 flex items-center justify-center gap-2 text-center text-[14px] text-[#cfdcff]">
           <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${on ? 'bg-emerald-400' : 'bg-slate-400'}`} />
