@@ -148,3 +148,7 @@ alter table public.cleaning_tasks add column if not exists owner_staff_ids uuid[
 alter table public.cleaning_tasks add column if not exists decided_by text;
 alter table public.room_cleaning add column if not exists helper_staff_id uuid;
 alter table public.room_cleaning add column if not exists helper_date date;
+
+-- Picked rooms (applied 2026-12-08).
+alter table public.cleaning_tasks drop constraint if exists cleaning_tasks_source_check;
+alter table public.cleaning_tasks add constraint cleaning_tasks_source_check check (source in ('added','room_marked','picked'));
