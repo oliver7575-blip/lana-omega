@@ -9,6 +9,7 @@ import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
+import { addTask, completeTask, dayStartIso, decideTransfer, roomsForCleaner, type TaskKind } from '@/lib/cleaning-tasks'
 
 export const maxDuration = 60
 
@@ -24,24 +25,37 @@ export async function GET(request: Request) {
     db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
     db.from('cleaning_requests').select('id, code, room_name, summary, status, created_at').eq('assigned_staff_id', staff.id).in('status', ['notified', 'accepted']).order('created_at'),
   ])
-  // Tasks the cleaner added for their own rooms (+ Tareas): open ones, plus today's finished ones.
+  const tz = (tenant?.timezone as string) || 'America/Mexico_City'
+  const start = dayStartIso(tz)
+  // Her tasks (+ Tareas): open, waiting for another cleaner's OK, and today's finished / declined ones.
+  // Units recorded by marking a room clean are not listed here (they show on the room).
   const { data: tasks } = await db
     .from('cleaning_tasks')
-    .select('id, room_id, room_name, kind, status, created_at, done_at')
+    .select('id, room_id, room_name, kind, status, created_at, done_at, decided_by, owner_staff_ids')
     .eq('tenant_id', staff.tenant_id)
     .eq('staff_id', staff.id)
-    .or(`status.eq.open,done_at.gte.${new Date(Date.now() - 18 * 3600_000).toISOString()}`)
+    .eq('source', 'added')
+    .or(`status.in.(open,pending),done_at.gte.${start},and(status.eq.rejected,created_at.gte.${start})`)
     .order('created_at', { ascending: true })
-  const tz = (tenant?.timezone as string) || 'America/Mexico_City'
+  // Other cleaners asking to take a task in her rooms.
+  const { data: incoming } = await db
+    .from('cleaning_tasks')
+    .select('id, room_name, kind, staff_name, created_at')
+    .eq('tenant_id', staff.tenant_id)
+    .eq('status', 'pending')
+    .contains('owner_staff_ids', [staff.id])
+    .order('created_at')
+  const myRooms = await roomsForCleaner(db, staff, tz)
+  let allRooms: { id: string; name: string; mine: boolean; owners: string[] }[] = []
   let rooms: unknown[] = []
   let roomsError: string | null = null
   const cb = await cloudbedsForTenant(db, staff.tenant_id)
   if (cb) {
     try {
       const board = await cleaningBoard(db, staff.tenant_id, cb, tz)
-      // Only the rooms assigned to this cleaner (Cleaning panel → Cleaning staff).
-      const mine = new Set(staff.room_ids ?? [])
-      rooms = board.rooms.filter((r) => mine.has(r.id))
+      // Only the rooms she works today: assigned to her (Cleaning panel → Cleaning staff), plus rooms handed to her today.
+      rooms = board.rooms.filter((r) => myRooms.has(r.id))
+      allRooms = board.rooms.map((r) => ({ id: r.id, name: r.name, mine: myRooms.has(r.id), owners: r.cleaners }))
       if (new URL(request.url).searchParams.get('view') === 'hotel') {
         const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''))
         const sisters = await sisterHotels(db, staff.tenant_id, own.today)
@@ -71,11 +85,13 @@ export async function GET(request: Request) {
   return NextResponse.json({
     hotel: tenant?.name ?? '',
     timezone: tz,
-    staff: { name: staff.name, clockedIn: staff.clocked_in, clockedInAt: staff.clocked_in_at, hasRooms: (staff.room_ids ?? []).length > 0 },
+    staff: { name: staff.name, clockedIn: staff.clocked_in, clockedInAt: staff.clocked_in_at, hasRooms: myRooms.size > 0 },
     rooms,
+    allRooms,
     roomsError,
     requests: reqs ?? [],
     tasks: tasks ?? [],
+    helpRequests: incoming ?? [],
   })
 }
 
@@ -93,8 +109,12 @@ export async function POST(request: Request) {
     await clockOut(db, staff)
     return NextResponse.json({ ok: true })
   }
+  const tzOf = async () => {
+    const { data } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
+    return (data?.timezone as string) || 'America/Mexico_City'
+  }
   if ((body.action === 'clean' || body.action === 'notify' || body.action === 'declined') && body.roomId) {
-    if ((staff.room_ids ?? []).includes(body.roomId)) {
+    if ((await roomsForCleaner(db, staff, await tzOf())).has(body.roomId)) {
       const cb = await cloudbedsForTenant(db, staff.tenant_id)
       if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
       const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
@@ -133,26 +153,20 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ ok: true })
   }
-  // + Tareas: a task the cleaner registers for one of their rooms (e.g. a guest asked for an extra clean).
+  // + Tareas: a task in ANY room. In another cleaner's room it waits for that cleaner's OK.
   if (body.action === 'add_task' && body.roomId) {
-    const kind = body.kind === 'room_check' || body.kind === 'half' || body.kind === 'full' ? body.kind : null
+    const kind = body.kind === 'room_check' || body.kind === 'half' || body.kind === 'full' ? (body.kind as TaskKind) : null
     if (!kind) return NextResponse.json({ error: 'Elige un tipo de tarea' }, { status: 400 })
-    if (!(staff.room_ids ?? []).includes(body.roomId)) return NextResponse.json({ error: 'Esta habitación no está asignada a ti' }, { status: 403 })
-    const { error } = await db.from('cleaning_tasks').insert({
-      tenant_id: staff.tenant_id,
-      staff_id: staff.id,
-      staff_name: staff.name,
-      room_id: body.roomId,
-      room_name: body.roomName ?? null,
-      kind,
-    })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: body.roomId, room_name: body.roomName ?? null, event_type: 'task_added', detail: `${TASK_LABEL[kind]} añadida por ${staff.name}` })
-    return NextResponse.json({ ok: true })
+    const r = await addTask(db, staff, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, await tzOf())
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 })
+    return NextResponse.json(r)
+  }
+  if ((body.action === 'transfer_accept' || body.action === 'transfer_reject') && body.taskId) {
+    const r = await decideTransfer(db, staff, body.taskId, body.action === 'transfer_accept', await tzOf())
+    return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
   }
   if (body.action === 'task_done' && body.taskId) {
-    const { data: task } = await db.from('cleaning_tasks').update({ status: 'done', done_at: new Date().toISOString(), done_by: staff.name }).eq('id', body.taskId).eq('staff_id', staff.id).eq('status', 'open').select('room_id, room_name, kind').maybeSingle()
-    if (task) await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: task.room_id, room_name: task.room_name, event_type: 'task_done', detail: `${TASK_LABEL[task.kind as keyof typeof TASK_LABEL]} hecha — ${staff.name}` })
+    await completeTask(db, staff, body.taskId)
     return NextResponse.json({ ok: true })
   }
   if ((body.action === 'accept' || body.action === 'done') && body.requestId) {
@@ -275,5 +289,3 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string)
 }
 type SisterArrival = { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 type SisterDeparture = { hotel: string; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean; statusKnown: boolean }
-
-const TASK_LABEL = { room_check: 'Room check', half: 'Media limpieza', full: 'Limpieza completa' } as const

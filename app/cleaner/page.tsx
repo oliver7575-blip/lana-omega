@@ -24,7 +24,9 @@ interface Room {
 }
 interface Req { id: string; code: string; room_name: string | null; summary: string; status: 'notified' | 'accepted'; created_at: string }
 type TaskKind = 'room_check' | 'half' | 'full'
-interface Task { id: string; room_id: string; room_name: string | null; kind: TaskKind; status: 'open' | 'done'; created_at: string; done_at: string | null }
+interface Task { id: string; room_id: string; room_name: string | null; kind: TaskKind; status: 'open' | 'done' | 'pending' | 'rejected'; created_at: string; done_at: string | null; decided_by: string | null }
+interface PickRoom { id: string; name: string; mine: boolean; owners: string[] }
+interface HelpRequest { id: string; room_name: string | null; kind: TaskKind; staff_name: string | null; created_at: string }
 const TASK_KINDS: { key: TaskKind; label: string; icon: string }[] = [
   { key: 'room_check', label: 'Room check', icon: '👀' },
   { key: 'half', label: 'Media limpieza', icon: '🧽' },
@@ -40,6 +42,8 @@ interface Data {
   roomsError: string | null
   requests: Req[]
   tasks: Task[]
+  allRooms: PickRoom[]
+  helpRequests: HelpRequest[]
 }
 
 const NEED: Record<Room['need'], string> = {
@@ -67,7 +71,8 @@ export default function CleanerPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [confirmDialog, ask] = useConfirm()
-  const [addRoom, setAddRoom] = useState<Room | null>(null)
+  const [addRoom, setAddRoom] = useState<PickRoom | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -111,9 +116,21 @@ export default function CleanerPage() {
 
   async function addTask(kind: TaskKind) {
     if (!addRoom) return
+    const room = addRoom
     setAddOpen(false)
-    await act('add_task', { roomId: addRoom.id, roomName: addRoom.name, kind })
     setAddRoom(null)
+    setBusy('add_task')
+    setNotice(null)
+    try {
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'add_task', roomId: room.id, roomName: room.name, kind }) })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) setNotice(json.error ?? 'No se pudo añadir la tarea')
+      else if (json.pending) setNotice(`La habitación #${room.name} es de ${(json.ownerNames ?? []).join(' / ') || 'otra compañera'}. Le pedimos permiso — la tarea será tuya cuando acepte.`)
+    } catch {
+      setNotice('Sin conexión')
+    }
+    setBusy(null)
+    load()
   }
 
   async function clockClick() {
@@ -242,7 +259,7 @@ export default function CleanerPage() {
         <section className="mt-6">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-[17px] font-semibold text-white">Tus habitaciones hoy</h2>
-            {data.staff.hasRooms && (
+            {data.allRooms.length > 0 && (
               <button
                 disabled={!on || busy !== null}
                 onClick={() => { setAddRoom(null); setAddOpen(true) }}
@@ -252,13 +269,38 @@ export default function CleanerPage() {
               </button>
             )}
           </div>
+          {notice && (
+            <p className="mb-3 rounded-xl bg-white/10 px-4 py-2.5 text-[14px] text-white" onClick={() => setNotice(null)}>{notice}</p>
+          )}
+          {data.helpRequests.length > 0 && (
+            <div className="mb-3 space-y-2">
+              {data.helpRequests.map((h) => (
+                <div key={h.id} className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4">
+                  <p className="text-[13px] text-amber-200">🤝 Solicitud de ayuda</p>
+                  <p className="mt-1 text-[16px] text-white"><b>{h.staff_name}</b> quiere encargarse de <b>{taskLabel(h.kind)}</b> en la habitación <b>#{h.room_name}</b>.</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button disabled={busy !== null} onClick={() => act('transfer_reject', { taskId: h.id })} className="rounded-xl bg-white/10 py-3 text-[15px] font-semibold text-white disabled:opacity-50">Rechazar</button>
+                    <button disabled={busy !== null} onClick={() => act('transfer_accept', { taskId: h.id })} className="rounded-xl bg-emerald-500 py-3 text-[15px] font-bold text-white disabled:opacity-50">Aceptar</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {data.tasks.length > 0 && (
             <div className="mb-3 space-y-2">
               {data.tasks.map((t) => (
-                <div key={t.id} className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${t.status === 'done' ? 'border-emerald-400/20 bg-emerald-500/[0.05]' : 'border-[#8fb4ff]/35 bg-[#16285c]/70'}`}>
+                <div key={t.id} className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${t.status === 'done' ? 'border-emerald-400/20 bg-emerald-500/[0.05]' : t.status === 'pending' ? 'border-amber-400/30 bg-amber-500/[0.06]' : t.status === 'rejected' ? 'border-red-400/20 bg-red-500/[0.05] opacity-70' : 'border-[#8fb4ff]/35 bg-[#16285c]/70'}`}>
                   <div className="min-w-0">
                     <p className="text-[16px] font-semibold text-white">#{t.room_name} · {taskLabel(t.kind)}</p>
-                    <p className="text-[12px] text-[#9fb3dc]">{t.status === 'done' ? `✓ Hecha ${time(t.done_at)}` : `Añadida ${time(t.created_at)}`}</p>
+                    <p className={`text-[12px] ${t.status === 'pending' ? 'text-amber-200' : t.status === 'rejected' ? 'text-red-300' : 'text-[#9fb3dc]'}`}>
+                      {t.status === 'done'
+                        ? `✓ Hecha ${time(t.done_at)}`
+                        : t.status === 'pending'
+                          ? `⏳ Esperando permiso de ${data.allRooms.find((r) => r.id === t.room_id)?.owners.join(' / ') || 'la compañera'}`
+                          : t.status === 'rejected'
+                            ? `✗ ${t.decided_by ?? 'La compañera'} no aceptó`
+                            : `Añadida ${time(t.created_at)}`}
+                    </p>
                   </div>
                   {t.status === 'open' && (
                     <button
@@ -296,12 +338,15 @@ export default function CleanerPage() {
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={() => setAddOpen(false)}>
           <div className="w-full max-w-sm rounded-2xl border border-[#8fb4ff]/25 bg-[#13234d] p-5" onClick={(e) => e.stopPropagation()}>
             <p className="text-[20px] font-bold text-white">{addRoom ? `Habitación #${addRoom.name}` : 'Nueva tarea'}</p>
-            <p className="mb-4 text-[14px] text-[#9fb3dc]">{addRoom ? '¿Qué tipo de tarea?' : '¿En qué habitación?'}</p>
+            <p className="mb-4 text-[14px] text-[#9fb3dc]">
+              {addRoom ? (addRoom.mine || !addRoom.owners.length ? '¿Qué tipo de tarea?' : `Es de ${addRoom.owners.join(' / ')} — le pediremos permiso. ¿Qué tipo de tarea?`) : '¿En qué habitación?'}
+            </p>
             {!addRoom ? (
-              <div className="grid grid-cols-3 gap-2">
-                {data.rooms.map((r) => (
-                  <button key={r.id} onClick={() => setAddRoom(r)} className="rounded-xl border border-[#8fb4ff]/30 bg-[#16285c] py-3 text-[18px] font-bold text-white">
-                    #{r.name}
+              <div className="grid max-h-[55vh] grid-cols-3 gap-2 overflow-y-auto">
+                {data.allRooms.map((r) => (
+                  <button key={r.id} onClick={() => setAddRoom(r)} className={`rounded-xl border py-2.5 text-center ${r.mine ? 'border-emerald-400/50 bg-emerald-500/15' : 'border-[#8fb4ff]/30 bg-[#16285c]'}`}>
+                    <span className="block text-[18px] font-bold text-white">#{r.name}</span>
+                    <span className="block truncate px-1 text-[10.5px] text-[#9fb3dc]">{r.mine ? 'tuya' : r.owners.length ? `de ${r.owners.join(', ')}` : 'libre'}</span>
                   </button>
                 ))}
               </div>

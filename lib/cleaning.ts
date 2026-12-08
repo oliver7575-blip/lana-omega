@@ -99,6 +99,8 @@ interface CleaningRow {
   ready_notified_reservation: string | null
   ready_notified_at: string | null
   declined_date: string | null
+  helper_staff_id: string | null
+  helper_date: string | null
 }
 
 /** "Habitación 3", "hab. 3", "Room 3", "#3" → "3"; "Suite Mar" → "suitemar". */
@@ -188,7 +190,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
   const dayStart = startOfToday(tz).toISOString()
   const [rooms, { data: rows }, requests, { data: staff }] = await Promise.all([
     roomsToday(cb, today),
-    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation, ready_notified_at, declined_date').eq('tenant_id', tenantId),
+    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation, ready_notified_at, declined_date, helper_staff_id, helper_date').eq('tenant_id', tenantId),
     openCleaningRequests(db, tenantId),
     db.from('cleaning_staff').select('id, name, room_ids, active, clocked_in, clocked_in_at').eq('tenant_id', tenantId),
   ])
@@ -250,7 +252,11 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
       readyGuest,
       notified: notifiedToday,
       requests: roomRequests,
-      cleaners: (staff ?? []).filter((m) => m.active && ((m.room_ids as string[] | null) ?? []).includes(room.id)).map((m) => m.name as string),
+      // Handed to a helper for today (accepted request) → the helper; otherwise the assigned cleaners.
+      cleaners:
+        r?.helper_date === today && r.helper_staff_id
+          ? (staff ?? []).filter((m) => m.id === r.helper_staff_id).map((m) => `${m.name as string} (hoy)`)
+          : (staff ?? []).filter((m) => m.active && ((m.room_ids as string[] | null) ?? []).includes(room.id)).map((m) => m.name as string),
     }
   })
 
@@ -353,7 +359,21 @@ export async function updateRoom(args: {
     // Work registry: one unit per room cleaned (full on check-out / full days, half on half days and extra cleans).
     if (action === 'clean' && !alreadyCleanToday) {
       const kind = workKindFor(room, existing?.service_date === today, today)
-      await db.from('cleaning_tasks').insert({
+      // The same unit (room + type, same day) is never recorded twice: an open task for it is completed instead.
+      const { data: same } = await db
+        .from('cleaning_tasks')
+        .select('id, status')
+        .eq('tenant_id', tenantId)
+        .eq('room_id', roomId)
+        .eq('kind', kind)
+        .in('status', ['open', 'done'])
+        .or(`created_at.gte.${dayStart},done_at.gte.${dayStart}`)
+        .limit(1)
+        .maybeSingle()
+      if (same?.status === 'open') {
+        await db.from('cleaning_tasks').update({ status: 'done', done_at: new Date().toISOString(), done_by: args.staff?.name ?? by, staff_id: args.staff?.id ?? null, staff_name: args.staff?.name ?? by }).eq('id', same.id)
+      }
+      if (!same) await db.from('cleaning_tasks').insert({
         tenant_id: tenantId,
         staff_id: args.staff?.id ?? null,
         staff_name: args.staff?.name ?? by,

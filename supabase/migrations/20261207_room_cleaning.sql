@@ -140,3 +140,11 @@ create policy cleaning_tasks_tenant_isolation on public.cleaning_tasks for all
 alter publication supabase_realtime add table public.cleaning_tasks;
 -- A guest who declined cleaning: room counts as ready, but no unit of work is recorded.
 alter table public.room_cleaning add column if not exists declined_date date;
+
+-- Helping each other: requests to take a task in another cleaner's room (applied 2026-12-08).
+alter table public.cleaning_tasks drop constraint if exists cleaning_tasks_status_check;
+alter table public.cleaning_tasks add constraint cleaning_tasks_status_check check (status in ('open','done','pending','rejected'));
+alter table public.cleaning_tasks add column if not exists owner_staff_ids uuid[] not null default '{}';
+alter table public.cleaning_tasks add column if not exists decided_by text;
+alter table public.room_cleaning add column if not exists helper_staff_id uuid;
+alter table public.room_cleaning add column if not exists helper_date date;
