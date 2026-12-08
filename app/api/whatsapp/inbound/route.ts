@@ -970,10 +970,17 @@ async function replyToConversation(args: {
     .order('created_at', { ascending: false })
     .limit(HISTORY_LIMIT)
 
-  const chronological = (recent ?? []).reverse()
-  // The AI API requires the conversation to start with a guest turn.
+  // Lana's "I'm having trouble replying" apology is not part of the conversation: leaving it in made every
+  // retry end on an assistant turn, which the AI API refuses ("must end with a user message").
+  const apologies = new Set(Object.values(FALLBACK_TEXT))
+  const chronological = (recent ?? []).reverse().filter((m) => !(m.sender_type === 'lana' && apologies.has(String(m.content ?? ''))))
+  // The AI API requires the conversation to start with a guest turn…
   while (chronological.length > 0 && chronological[0].sender_type !== 'guest') {
     chronological.shift()
+  }
+  // …and to end with one.
+  while (chronological.length > 0 && chronological[chronological.length - 1].sender_type !== 'guest') {
+    chronological.pop()
   }
 
   const claudeMessages = chronological.map((m) => ({
