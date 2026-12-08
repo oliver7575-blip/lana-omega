@@ -63,7 +63,7 @@ export async function GET(request: Request) {
       rooms = board.rooms.filter((r) => myRooms.has(r.id)).map((r) => ({ ...r, picked: !(staff.room_ids ?? []).includes(r.id) }))
       allRooms = board.rooms.map((r) => ({ id: r.id, name: r.name, mine: myRooms.has(r.id), owners: r.cleaners }))
       if (new URL(request.url).searchParams.get('view') === 'hotel') {
-        const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''), myRooms)
+        const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''), myRooms, new Set(staff.room_ids ?? []))
         const sisters = await sisterHotels(db, staff.tenant_id, own.today)
         const byTime = <T extends { time?: string | null }>(a: T, b: T) => (a.time ?? '99').localeCompare(b.time ?? '99')
         const arrivals = {
@@ -222,7 +222,7 @@ export async function POST(request: Request) {
 }
 
 /** "Hotel hoy": the day at a glance for cleaning staff — arrivals (with times), departures, who is in, every room's state. */
-async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string, hotelName: string, myRooms: Set<string>) {
+async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string, hotelName: string, myRooms: Set<string>, assigned: Set<string> = new Set()) {
   const today = board.today
   const tomorrow = addDays(today, 1)
   const [arrToday, arrTomorrow, depTomorrow] = await Promise.all([
@@ -260,6 +260,8 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
     // Who has the room today (picked / handed over / assigned); empty = in the pot.
     takenBy: r.cleaners,
     mine: myRooms.has(r.id),
+    // Taken from the pot today (not a permanently assigned room) — she can give it back with a tap.
+    picked: myRooms.has(r.id) && !assigned.has(r.id),
     occupancy: r.occupancy,
     clean: r.clean,
     need: r.need,

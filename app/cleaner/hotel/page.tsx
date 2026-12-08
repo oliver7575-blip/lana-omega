@@ -9,7 +9,7 @@ import { useConfirm } from '@/components/cleaning/useConfirm'
 interface Arrival { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 interface Departure { hotel: string; statusKnown: boolean; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
 
-interface RoomBtn { id: string; name: string; occupancy: string; clean: boolean; need: string; doneToday: boolean; cleaners: string[]; takenBy: string[]; mine: boolean; guest: string | null }
+interface RoomBtn { id: string; name: string; occupancy: string; clean: boolean; need: string; doneToday: boolean; cleaners: string[]; takenBy: string[]; mine: boolean; picked?: boolean; guest: string | null }
 
 /** Red = full clean, yellow = half clean, green = clean and ready for check-in. */
 function roomColor(r: RoomBtn): 'red' | 'yellow' | 'green' {
@@ -60,7 +60,23 @@ export default function CleanerHotelPage() {
   // Tap a room button: take it from the pot (or ask whoever has it).
   async function pickRoom(r: RoomBtn) {
     if (r.mine) {
-      setFlash(`La habitación #${r.name} ya está en «Mis tareas».`)
+      if (!r.picked) {
+        setFlash(`La habitación #${r.name} está asignada a ti. Para cambiarlo, habla con la oficina.`)
+        return
+      }
+      // Tapping a room she took again gives it back to the pot.
+      if (!(await ask(`¿Quitar la habitación #${r.name} de tus tareas? Vuelve a quedar libre para otra persona.`))) return
+      setBusy('pick' + r.id)
+      setFlash(null)
+      try {
+        const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'return_room', roomId: r.id }) })
+        const json = await res.json().catch(() => ({}))
+        setFlash(res.ok ? `✓ La habitación #${r.name} ya no está en tus tareas.` : json.error ?? 'No se pudo quitar la habitación')
+      } catch {
+        setFlash('Sin conexión')
+      }
+      setBusy(null)
+      load()
       return
     }
     const color = roomColor(r)
@@ -268,7 +284,7 @@ export default function CleanerHotelPage() {
                       <p className="text-[12px] text-[#eaf0fb]">{COLOR[c].label}</p>
                       <p className="text-[11.5px] text-[#cfdcff]">{OCC[r.occupancy] ?? r.occupancy}</p>
                       {r.mine ? (
-                        <p className="mt-1.5 rounded-md bg-white px-2 py-0.5 text-center text-[12px] font-bold text-[#0b1633]">✓ Tuya</p>
+                        <p className="mt-1.5 rounded-md bg-white px-2 py-0.5 text-center text-[12px] font-bold text-[#0b1633]">✓ Tuya{r.picked ? <span className="font-normal opacity-60"> · toca para quitar</span> : null}</p>
                       ) : taken ? (
                         <p className="mt-1.5 truncate rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">🙋 {r.takenBy.map((n) => n.replace(' (hoy)', '')).join(', ')}</p>
                       ) : (
