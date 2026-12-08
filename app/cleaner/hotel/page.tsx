@@ -239,7 +239,13 @@ export default function CleanerHotelPage() {
                         {a.in ? 'Ya llegó' : a.ready ? 'Lista' : 'Sin limpiar'}
                       </span>
                     )}
+                    {arrDay === 'today' && !a.canCheckIn && (
+                      <span className="shrink-0 rounded-full bg-amber-500/20 px-2.5 py-1 text-[12px] font-semibold text-amber-200">Llega hoy</span>
+                    )}
                   </div>
+                  {arrDay === 'today' && !a.canCheckIn && (
+                    <p className="mt-1.5 text-[12px] text-[#9fb3dc]">{a.hotel} no registra check-ins en el sistema - la llegada se recibe en persona.</p>
+                  )}
                   {arrDay === 'today' && a.canCheckIn && !a.in && (
                     a.roomAssigned && a.ready === false ? (
                       <p className="mt-2 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">
