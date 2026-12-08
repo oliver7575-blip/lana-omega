@@ -280,53 +280,48 @@ async function updateGuest(db: SupabaseClient, req: RequestRow, what: GuestUpdat
 }
 
 /**
- * Finds the next person for a request and alerts them. Returns what happened.
+ * Sends a request to EVERYONE who can take it right now: all clocked-in cleaners (or, when no cleaner is
+ * working, all available maintenance staff). The first to accept gets it (see acceptRequest).
  * `tellGuestIfHeld`: false when the request was just created (Lana tells the guest in her own reply).
+ * `only`: 'maintenance' to widen an unanswered request to maintenance support.
  */
-export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGuestIfHeld: boolean): Promise<{ outcome: 'notified' | 'held'; kind?: 'cleaning' | 'maintenance'; name?: string; night?: boolean }> {
+export async function routeRequest(
+  db: SupabaseClient,
+  req: RequestRow,
+  tellGuestIfHeld: boolean,
+  only?: 'maintenance'
+): Promise<{ outcome: 'notified' | 'held'; kind?: 'cleaning' | 'maintenance'; name?: string; count?: number; night?: boolean }> {
   const tz = await tenantTz(db, req.tenant_id)
-  const cleaners = await loadCleaners(db, req.tenant_id)
-  const tried = new Set(req.tried_staff_ids ?? [])
+  const skip = new Set(req.tried_staff_ids ?? [])
 
-  // Load per person, so work spreads out.
-  const { data: open } = await db
-    .from('cleaning_requests')
-    .select('assigned_staff_id')
-    .eq('tenant_id', req.tenant_id)
-    .in('status', ['notified', 'accepted'])
-  const load = new Map<string, number>()
-  for (const r of open ?? []) if (r.assigned_staff_id) load.set(r.assigned_staff_id as string, (load.get(r.assigned_staff_id as string) ?? 0) + 1)
-
-  const free = cleaners.filter((s) => cleanerAvailable(s) && !tried.has(s.id))
-  // The room's cleaner today: whoever picked it (or was handed it) today, else the cleaner it is assigned to.
-  let todayHelper: string | null = null
-  if (req.room_id) {
-    const { data: rc } = await db.from('room_cleaning').select('helper_staff_id, helper_date').eq('tenant_id', req.tenant_id).eq('room_id', req.room_id).maybeSingle()
-    if (rc?.helper_staff_id && rc.helper_date === localDate(new Date(), tz)) todayHelper = rc.helper_staff_id as string
-  }
-  const designated = req.room_id
-    ? (todayHelper ? free.find((s) => s.id === todayHelper) : free.find((s) => (s.room_ids ?? []).includes(req.room_id!)))
-    : undefined
-  const pick = designated ?? [...free].sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.name.localeCompare(b.name))[0]
-
-  const notify = async (id: string, name: string, phone: string, kind: 'cleaning' | 'maintenance', why: string) => {
-    const ok = await alertStaff(db, req, phone, kind)
-    const patch = { status: 'notified', assigned_kind: kind, assigned_staff_id: id, assigned_name: name, notified_at: new Date().toISOString(), due_at: null }
-    Object.assign(req, patch)
-    await addLog(db, req, ok ? `Avisado: ${name} (${why})` : `No se pudo enviar el aviso a ${name} (${why})`, patch)
-    if (!ok) {
-      // Treat a failed send like no answer: move on right away.
-      req.tried_staff_ids = [...(req.tried_staff_ids ?? []), id]
-      await db.from('cleaning_requests').update({ tried_staff_ids: req.tried_staff_ids }).eq('id', req.id)
-      return routeRequest(db, req, tellGuestIfHeld)
+  const broadcast = async (people: { id: string; name: string; phone: string }[], kind: 'cleaning' | 'maintenance') => {
+    const sent: string[] = []
+    for (const p of people) if (await alertStaff(db, req, p.phone, kind)) sent.push(p.name)
+    if (!sent.length) return null
+    const patch = {
+      status: 'notified',
+      assigned_kind: kind,
+      assigned_staff_id: null,
+      assigned_name: null,
+      notified_at: new Date().toISOString(),
+      due_at: null,
+      // Everyone it went out to (so a re-send skips them, and the tick knows who was asked).
+      tried_staff_ids: [...new Set([...(req.tried_staff_ids ?? []), ...people.map((p) => p.id)])],
     }
-    return { outcome: 'notified' as const, kind, name }
+    Object.assign(req, patch)
+    await addLog(db, req, `Enviada a ${kind === 'maintenance' ? 'mantenimiento' : 'limpieza'}: ${sent.join(', ')}`, patch)
+    return { outcome: 'notified' as const, kind, name: sent.join(', '), count: sent.length }
   }
 
-  if (pick) return notify(pick.id, pick.name, pick.phone, 'cleaning', designated ? 'asignada a esta habitación' : 'disponible')
-
-  const maint = (await loadMaint(db, req.tenant_id)).filter((s) => maintAvailable(s, tz) && !tried.has(s.id)).sort((a, b) => a.name.localeCompare(b.name))
-  if (maint[0]) return notify(maint[0].id, maint[0].name, maint[0].phone, 'maintenance', 'apoyo de mantenimiento')
+  if (only !== 'maintenance') {
+    const cleaners = (await loadCleaners(db, req.tenant_id)).filter((s) => cleanerAvailable(s) && !skip.has(s.id))
+    const r = cleaners.length ? await broadcast(cleaners, 'cleaning') : null
+    if (r) return r
+  }
+  const maint = (await loadMaint(db, req.tenant_id)).filter((s) => maintAvailable(s, tz) && !skip.has(s.id))
+  const m = maint.length ? await broadcast(maint, 'maintenance') : null
+  if (m) return m
+  if (only === 'maintenance') return { outcome: 'notified', kind: req.assigned_kind ?? 'cleaning' }
 
   // Nobody can do it now: it waits until a cleaner clocks in (at night that means first thing in the morning).
   const night = isNight(tz)
@@ -443,7 +438,7 @@ export async function createCleaningRequest(a: {
   if (esc?.id) {
     await db
       .from('escalations')
-      .update({ summary: `${a.summary} (Solicitud de limpieza #${req.code}${r.outcome === 'held' ? ', se enviará al equipo a primera hora' : ` enviada a ${r.name}`})` })
+      .update({ summary: `${a.summary} (Solicitud de limpieza #${req.code}${r.outcome === 'held' ? ', se enviará al equipo a primera hora' : ` enviada a: ${r.name}`})` })
       .eq('id', esc.id)
   }
   if (r.outcome === 'held') {
@@ -457,20 +452,30 @@ export async function createCleaningRequest(a: {
   }
   return {
     success: true,
-    note: 'The request has been sent to a member of the housekeeping team. Tell the guest housekeeping has been notified and they will get another message as soon as someone is on the way. Do not name the staff member and do not promise a time.',
+    note: 'The request has been sent to the housekeeping team. Tell the guest housekeeping has been notified and they will get another message as soon as someone has taken it. Do not name staff and do not promise a time.',
   }
 }
 
-/** Every 5 minutes: unanswered alerts move to the next person, and requests held overnight go out in the morning. */
+/**
+ * Every 5 minutes. A request nobody has accepted after 10 minutes is also offered to maintenance support;
+ * if it still sits, the cleaning contact is told once. Held requests go out once a cleaner is working.
+ */
 export async function runCleaningTick(tenantId: string, db: SupabaseClient = createServiceClient()) {
   const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', tenantId).in('status', ['notified', 'held', 'pending'])
   let moved = 0
   for (const req of (data ?? []) as RequestRow[]) {
-    if (req.status === 'notified' && req.notified_at && Date.now() - Date.parse(req.notified_at) >= ACCEPT_MINUTES * 60000) {
-      req.tried_staff_ids = [...new Set([...(req.tried_staff_ids ?? []), req.assigned_staff_id!].filter(Boolean))]
-      await addLog(db, req, `${req.assigned_name ?? 'El staff'} no respondió en ${ACCEPT_MINUTES} min`, { tried_staff_ids: req.tried_staff_ids })
-      await routeRequest(db, req, true)
-      moved++
+    const waited = req.notified_at ? Date.now() - Date.parse(req.notified_at) : 0
+    if (req.status === 'notified' && waited >= ACCEPT_MINUTES * 60000) {
+      const r = req.assigned_kind === 'cleaning' ? await routeRequest(db, req, true, 'maintenance') : null
+      if (r?.kind === 'maintenance' && r.count) {
+        moved++
+        continue
+      }
+      if (!(req.log ?? []).some((l) => l.text.startsWith('Nadie ha aceptado'))) {
+        await addLog(db, req, `Nadie ha aceptado en ${ACCEPT_MINUTES} min; se avisó a la oficina`)
+        await alertContact(db, req, `#${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}: ${req.summary}\nNadie ha aceptado esta solicitud todavía.`)
+        moved++
+      }
     } else if (req.status === 'held' && req.due_at && Date.parse(req.due_at) <= Date.now() && (await loadCleaners(db, tenantId)).some(cleanerAvailable)) {
       req.tried_staff_ids = []
       await routeRequest(db, req, false)
@@ -483,13 +488,41 @@ export async function runCleaningTick(tenantId: string, db: SupabaseClient = cre
   return { tenantId, cleaningMoved: moved }
 }
 
-/** A staff member takes the request: the guest is told someone is on the way, and the escalation is cleared. */
-export async function acceptRequest(db: SupabaseClient, req: RequestRow, staffName: string) {
-  await addLog(db, req, `Aceptada por ${staffName}`, { status: 'accepted', accepted_at: new Date().toISOString() })
+/**
+ * First to accept gets it. The claim only succeeds while nobody else has taken it, so two people can't both
+ * get it. Returns the name of whoever already has it when it's taken. Then the guest is told someone is on it.
+ */
+export async function acceptRequest(
+  db: SupabaseClient,
+  req: RequestRow,
+  staff: { id: string; name: string }
+): Promise<{ ok: true } | { ok: false; takenBy: string | null; status: string }> {
+  const now = new Date().toISOString()
+  const { data: claimed } = await db
+    .from('cleaning_requests')
+    .update({ status: 'accepted', accepted_at: now, assigned_staff_id: staff.id, assigned_name: staff.name })
+    .eq('id', req.id)
+    .in('status', ['notified', 'held', 'pending'])
+    .select('id')
+  if (!claimed?.length) {
+    const { data: cur } = await db.from('cleaning_requests').select('status, assigned_name, assigned_staff_id').eq('id', req.id).maybeSingle()
+    if (cur?.assigned_staff_id === staff.id && cur.status === 'accepted') return { ok: true }
+    return { ok: false, takenBy: (cur?.assigned_name as string | null) ?? null, status: String(cur?.status ?? '') }
+  }
+  Object.assign(req, { status: 'accepted', assigned_staff_id: staff.id, assigned_name: staff.name })
+  await addLog(db, req, `Aceptada por ${staff.name}`)
   if (req.escalation_id) {
-    await db.from('escalations').update({ handled_at: new Date().toISOString(), handled_by: `auto: limpieza aceptada por ${staffName}`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
+    await db.from('escalations').update({ handled_at: now, handled_by: `auto: limpieza aceptada por ${staff.name}`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
   }
   await updateGuest(db, req, 'accepted')
+  return { ok: true }
+}
+
+/** The message for someone who tried to take a request that is no longer free. */
+export function alreadyTakenText(r: { takenBy: string | null; status: string }, code: string): string {
+  if (r.status === 'done') return `La solicitud #${code} ya fue atendida. No hace falta hacer nada. 🙏`
+  if (r.status === 'cancelled') return `La solicitud #${code} fue cancelada. No hace falta hacer nada.`
+  return `La solicitud #${code} ya fue aceptada por ${r.takenBy ?? 'otra persona'}. No hace falta hacer nada. 🙏`
 }
 
 /** Clock in: the cleaner becomes available, and anything waiting for someone goes out right away. */
@@ -498,8 +531,16 @@ export async function clockIn(db: SupabaseClient, staff: CleaningStaffRow) {
   const now = new Date().toISOString()
   await db.from('cleaning_staff').update({ clocked_in: true, clocked_in_at: now }).eq('id', staff.id)
   await db.from('cleaning_shifts').insert({ tenant_id: staff.tenant_id, staff_id: staff.id, clock_in: now })
-  const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', staff.tenant_id).in('status', ['held', 'pending']).order('created_at')
+  // Anything waiting goes out now; requests already out but not taken are also sent to her.
+  const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', staff.tenant_id).in('status', ['held', 'pending', 'notified']).order('created_at')
   for (const req of (data ?? []) as RequestRow[]) {
+    if (req.status === 'notified') {
+      if ((req.tried_staff_ids ?? []).includes(staff.id)) continue
+      if (await alertStaff(db, req, staff.phone, 'cleaning')) {
+        await addLog(db, req, `Enviada también a ${staff.name} (registró su entrada)`, { tried_staff_ids: [...(req.tried_staff_ids ?? []), staff.id] })
+      }
+      continue
+    }
     req.tried_staff_ids = []
     await routeRequest(db, req, false)
   }
@@ -510,10 +551,14 @@ export async function clockOut(db: SupabaseClient, staff: CleaningStaffRow) {
   if (!staff.clocked_in) return
   await db.from('cleaning_staff').update({ clocked_in: false, clocked_in_at: null }).eq('id', staff.id)
   await db.from('cleaning_shifts').update({ clock_out: new Date().toISOString() }).eq('staff_id', staff.id).is('clock_out', null)
-  const { data } = await db.from('cleaning_requests').select('*').eq('assigned_staff_id', staff.id).in('status', ['notified', 'accepted'])
+  // Requests she accepted but didn't finish go back out to whoever is still working.
+  const { data } = await db.from('cleaning_requests').select('*').eq('assigned_staff_id', staff.id).eq('status', 'accepted')
   for (const req of (data ?? []) as RequestRow[]) {
-    req.tried_staff_ids = [...new Set([...(req.tried_staff_ids ?? []), staff.id])]
-    await addLog(db, req, `${staff.name} registró su salida; se pasa a la siguiente persona`, { tried_staff_ids: req.tried_staff_ids })
+    req.tried_staff_ids = [staff.id]
+    await addLog(db, req, `${staff.name} registró su salida sin terminarla; se envía de nuevo al equipo`, {
+      status: 'pending', assigned_staff_id: null, assigned_name: null, tried_staff_ids: req.tried_staff_ids,
+    })
+    req.status = 'pending'
     await routeRequest(db, req, true)
   }
 }
@@ -544,52 +589,78 @@ export async function processCleaningStaffReply(
   wa: { phoneNumberId: string; credentials: EncryptedPayload }
 ): Promise<{ handled: boolean }> {
   const db = createServiceClient()
-  const { data: open } = await db
+  const cleaners = await loadCleaners(db, tenantId)
+  const maint = await loadMaint(db, tenantId)
+  const people = [...cleaners, ...maint].filter((s) => samePhone(s.phone, fromPhone))
+  if (!people.length) return { handled: false }
+  const me = people.map((s) => s.id)
+  const meName = people[0].name
+
+  // Requests sent to her in the last day: still open, or already taken / finished (to tell her it's taken).
+  const { data: recent } = await db
     .from('cleaning_requests')
     .select('*')
     .eq('tenant_id', tenantId)
-    .in('status', ['notified', 'accepted'])
-    .not('assigned_staff_id', 'is', null)
-  if (!open?.length) return { handled: false }
-
-  const cleaners = await loadCleaners(db, tenantId)
-  const maint = await loadMaint(db, tenantId)
-  const me = [...cleaners, ...maint].filter((s) => samePhone(s.phone, fromPhone)).map((s) => s.id)
-  const mine = (open as RequestRow[]).filter((r) => me.includes(r.assigned_staff_id!)).sort((a, b) => (b.notified_at ?? '').localeCompare(a.notified_at ?? ''))
-  if (!mine.length) return { handled: false }
+    .gte('created_at', new Date(Date.now() - 24 * 3600_000).toISOString())
+    .order('notified_at', { ascending: false })
+  const sentToMe = ((recent ?? []) as RequestRow[]).filter((r) => (r.tried_staff_ids ?? []).some((id) => me.includes(id)) || me.includes(r.assigned_staff_id ?? ''))
+  if (!sentToMe.length) return { handled: false }
 
   const code = text.match(/#?\b(L[0-9A-F]{3})\b/i)?.[1]?.toUpperCase()
   const action = DECLINE.test(text) ? 'decline' : DONE.test(text) ? 'done' : ACCEPT.test(text) ? 'accept' : null
   if (!action) return { handled: false }
 
-  let req: RequestRow | undefined = code ? mine.find((r) => r.code === code) : undefined
-  if (!req) {
-    if (action === 'done') {
-      req = mine.find((r) => r.status === 'accepted') ?? mine[0]
-      // "La 5 está lista" about another room → not this request.
-      const nums = text.match(/\d+/g) ?? []
-      if (!code && nums.length && req.room_name && !nums.some((n) => roomKey(n) === roomKey(req!.room_name))) return { handled: false }
-    } else {
-      req = mine.find((r) => r.status === 'notified') ?? (action === 'decline' ? mine[0] : undefined)
-    }
-  }
-  if (!req) return { handled: false }
-
-  const staffName = req.assigned_name ?? ''
-  const first = staffName.split(/\s+/)[0]
+  const first = meName.split(/\s+/)[0]
   const reply = (t: string) => sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, t)
+  const open = sentToMe.filter((r) => r.status === 'notified')
+  const mineAccepted = sentToMe.filter((r) => r.status === 'accepted' && me.includes(r.assigned_staff_id ?? ''))
+  const byCode = code ? sentToMe.find((r) => r.code === code) : undefined
 
   if (action === 'accept') {
-    await acceptRequest(db, req, staffName)
-    await reply(`Gracias ${first}. Le aviso al huésped que vas en camino. Cuando termines responde LISTO${mine.length > 1 ? ` #${req.code}` : ''}.`)
-  } else if (action === 'decline') {
-    req.tried_staff_ids = [...new Set([...(req.tried_staff_ids ?? []), req.assigned_staff_id!])]
-    await addLog(db, req, `${staffName} no puede`, { tried_staff_ids: req.tried_staff_ids })
-    await reply(`Entendido ${first}, se lo paso a otra persona.`)
-    await routeRequest(db, req, true)
-  } else {
-    await completeRequest(db, req, staffName)
-    await reply(`¡Gracias ${first}! Le aviso al huésped.`)
+    const req = byCode ?? open[0]
+    if (!req) {
+      // Nothing free: tell her the latest one was already taken.
+      const last = sentToMe.find((r) => !me.includes(r.assigned_staff_id ?? ''))
+      if (!last) return { handled: false }
+      await reply(alreadyTakenText({ takenBy: last.assigned_name, status: last.status }, last.code))
+      return { handled: true }
+    }
+    const r = await acceptRequest(db, req, { id: people.find((p) => cleaners.includes(p as CleaningStaffRow))?.id ?? people[0].id, name: meName })
+    if (!r.ok) await reply(alreadyTakenText(r, req.code))
+    else await reply(`Gracias ${first}, es tuya${req.room_name ? ` (hab. ${req.room_name})` : ''}. Le aviso al huésped. Cuando termines responde LISTO${mineAccepted.length ? ` #${req.code}` : ''} o márcala en «Mis tareas».`)
+    return { handled: true }
   }
+
+  if (action === 'decline') {
+    const req = byCode ?? open[0]
+    if (!req) return { handled: false }
+    await addLog(db, req, `${meName} no puede`)
+    await reply(`Entendido ${first}. Queda para otra persona del equipo.`)
+    return { handled: true }
+  }
+
+  // LISTO
+  let req = byCode ?? mineAccepted[0]
+  if (!req) return { handled: false }
+  if (!code) {
+    // "La 5 está lista" about another room → not this request (the room-ready handler takes it).
+    const nums = text.match(/\d+/g) ?? []
+    if (nums.length && req.room_name && !nums.some((n) => roomKey(n) === roomKey(req!.room_name))) return { handled: false }
+  }
+  if (req.status !== 'accepted' || !me.includes(req.assigned_staff_id ?? '')) {
+    if (req.status === 'notified') {
+      // She did it without accepting first: it's hers.
+      const r = await acceptRequest(db, req, { id: people[0].id, name: meName })
+      if (!r.ok) {
+        await reply(alreadyTakenText(r, req.code))
+        return { handled: true }
+      }
+    } else {
+      await reply(alreadyTakenText({ takenBy: req.assigned_name, status: req.status }, req.code))
+      return { handled: true }
+    }
+  }
+  await completeRequest(db, req, meName)
+  await reply(`¡Gracias ${first}! Le aviso al huésped.`)
   return { handled: true }
 }

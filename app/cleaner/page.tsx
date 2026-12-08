@@ -91,7 +91,7 @@ export default function CleanerPage() {
 
   useEffect(() => {
     load()
-    const t = setInterval(load, 30000)
+    const t = setInterval(load, 15000)
     return () => clearInterval(t)
   }, [load])
 
@@ -250,19 +250,20 @@ export default function CleanerPage() {
             <h2 className="mb-2 text-[17px] font-semibold text-white">Solicitudes de huéspedes</h2>
             <div className="space-y-3">
               {data.requests.map((q) => (
-                <div key={q.id} className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4">
-                  <p className="text-[13px] text-amber-200/80">#{q.code}{q.room_name ? ` · Habitación ${q.room_name}` : ''}</p>
+                <div key={q.id} className={`rounded-2xl border p-4 ${q.status === 'accepted' ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-amber-400/40 bg-amber-500/10'}`}>
+                  <p className={`text-[13px] ${q.status === 'accepted' ? 'text-emerald-200/90' : 'text-amber-200/80'}`}>
+                    {q.status === 'accepted' ? '✓ Tuya' : 'Nueva - la primera en aceptar se la lleva'} · #{q.code}{q.room_name ? <> · <span className="font-bold text-red-400">#{q.room_name}</span></> : ''}
+                  </p>
                   <p className="mt-1 text-[16px] text-white">{q.summary}</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {q.status === 'notified' && (
-                      <button disabled={busy !== null} onClick={() => act('accept', { requestId: q.id })} className="rounded-xl bg-[#5b95f5] py-3 text-[16px] font-bold text-white disabled:opacity-50">
-                        Acepto
-                      </button>
-                    )}
-                    <button disabled={busy !== null} onClick={() => act('done', { requestId: q.id })} className={`rounded-xl bg-emerald-500 py-3 text-[16px] font-bold text-white disabled:opacity-50 ${q.status === 'accepted' ? 'col-span-2' : ''}`}>
-                      Listo
+                  {q.status === 'notified' ? (
+                    <button disabled={busy !== null} onClick={() => act('accept', { requestId: q.id })} className="mt-3 w-full rounded-xl bg-[#5b95f5] py-3 text-[16px] font-bold text-white disabled:opacity-50">
+                      Acepto
                     </button>
-                  </div>
+                  ) : (
+                    <button disabled={busy !== null} onClick={() => act('done', { requestId: q.id })} className="mt-3 w-full rounded-xl bg-emerald-500 py-3 text-[16px] font-bold text-white disabled:opacity-50">
+                      Listo - avisar al huésped
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

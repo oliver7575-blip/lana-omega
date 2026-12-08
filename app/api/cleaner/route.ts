@@ -8,7 +8,7 @@ import { dirtyRoomsForCheckIn } from '@/lib/room-readiness'
 import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
+import { acceptRequest, alreadyTakenText, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
 import { addTask, completeTask, dayStartIso, decideTransfer, deleteTask, pickRoom, returnRoom, roomsForCleaner, type TaskKind } from '@/lib/cleaning-tasks'
 
 export const maxDuration = 60
@@ -23,7 +23,13 @@ export async function GET(request: Request) {
   const { db, staff } = s
   const [{ data: tenant }, { data: reqs }] = await Promise.all([
     db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
-    db.from('cleaning_requests').select('id, code, room_name, summary, status, created_at').eq('assigned_staff_id', staff.id).in('status', ['notified', 'accepted']).order('created_at'),
+    // Open requests (anyone working can take them) + the ones she accepted. Taken by someone else → gone.
+    db
+      .from('cleaning_requests')
+      .select('id, code, room_name, summary, status, created_at, assigned_staff_id')
+      .eq('tenant_id', staff.tenant_id)
+      .or(`and(status.eq.notified,assigned_staff_id.is.null),and(status.eq.accepted,assigned_staff_id.eq.${staff.id})`)
+      .order('created_at'),
   ])
   const tz = (tenant?.timezone as string) || 'America/Mexico_City'
   const start = dayStartIso(tz)
@@ -90,7 +96,8 @@ export async function GET(request: Request) {
     rooms,
     allRooms,
     roomsError,
-    requests: reqs ?? [],
+    // Open ones only while she's clocked in (available to receive requests).
+    requests: (reqs ?? []).filter((q) => q.status === 'accepted' || staff.clocked_in).map(({ assigned_staff_id: _a, ...q }) => q),
     // A room request (picked) shows while waiting / declined; once accepted the room itself is on her list.
     tasks: (tasks ?? []).filter((t) => t.source === 'added' || t.status === 'pending' || t.status === 'rejected'),
     helpRequests: incoming ?? [],
@@ -195,10 +202,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
   if ((body.action === 'accept' || body.action === 'done') && body.requestId) {
-    const { data } = await db.from('cleaning_requests').select('*').eq('id', body.requestId).eq('assigned_staff_id', staff.id).maybeSingle()
+    const { data } = await db.from('cleaning_requests').select('*').eq('id', body.requestId).eq('tenant_id', staff.tenant_id).maybeSingle()
     if (!data) return NextResponse.json({ error: 'Solicitud no encontrada' }, { status: 404 })
-    if (body.action === 'accept') await acceptRequest(db, data as RequestRow, staff.name)
-    else await completeRequest(db, data as RequestRow, staff.name)
+    const req = data as RequestRow
+    if (body.action === 'accept') {
+      if (!staff.clocked_in) return NextResponse.json({ error: 'Registra tu entrada («Bienvenida a Soiree») para aceptar solicitudes.' }, { status: 409 })
+      const r = await acceptRequest(db, req, { id: staff.id, name: staff.name })
+      if (!r.ok) return NextResponse.json({ error: alreadyTakenText(r, req.code), taken: true }, { status: 409 })
+      return NextResponse.json({ ok: true })
+    }
+    // Listo: only the person who has it.
+    if (req.assigned_staff_id !== staff.id || req.status !== 'accepted') {
+      return NextResponse.json({ error: alreadyTakenText({ takenBy: req.assigned_name, status: req.status }, req.code) }, { status: 409 })
+    }
+    await completeRequest(db, req, staff.name)
     return NextResponse.json({ ok: true })
   }
   return NextResponse.json({ error: 'Acción desconocida' }, { status: 400 })

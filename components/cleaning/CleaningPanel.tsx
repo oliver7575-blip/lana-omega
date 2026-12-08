@@ -117,7 +117,7 @@ function StatusBadge({ r }: { r: Room }) {
 
 function requestState(q: Request): string {
   if (q.status === 'accepted') return `✓ Accepted by ${q.assignedName} — on the way`
-  if (q.status === 'notified') return q.assignedKind === 'maintenance' ? `⏳ No cleaner free — asked ${q.assignedName} (maintenance), waiting for an answer` : `⏳ Sent to ${q.assignedName}, waiting for an answer (10 min)`
+  if (q.status === 'notified') return q.assignedKind === 'maintenance' ? '⏳ No cleaner took it — sent to maintenance too, waiting for someone to accept' : '⏳ Sent to all cleaners on shift — first to accept gets it'
   if (q.status === 'held') return `🌙 Nobody available — goes to the team ${q.dueAt ? fmtLocalDateTime(q.dueAt) : 'in the morning'}; guest was told`
   return q.lastLog ?? 'Finding someone…'
 }
