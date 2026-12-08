@@ -14,6 +14,7 @@ import { localDate, zonedParts } from './tz'
 import { loadMessagingContext } from './guest-messages'
 import { notifyStaff } from './escalation'
 import type { CleaningStaffRow } from './cleaning-requests'
+import { staffHomeTenant } from './hotel-group'
 
 export type TaskKind = 'room_check' | 'half' | 'full'
 export const TASK_LABEL: Record<TaskKind, string> = { room_check: 'Room check', half: 'Media limpieza', full: 'Limpieza completa' }
@@ -27,8 +28,10 @@ interface Override { room_id: string; helper_staff_id: string | null; helper_dat
 
 async function loadContext(db: SupabaseClient, tenantId: string, tz: string) {
   const today = localDate(new Date(), tz)
+  const home = await staffHomeTenant(db, tenantId)
   const [{ data: cleaners }, { data: overrides }] = await Promise.all([
-    db.from('cleaning_staff').select('id, name, phone, active, room_ids').eq('tenant_id', tenantId),
+    // The team belongs to the home hotel (Soirée's cleaners also clean Lalo's houses).
+    db.from('cleaning_staff').select('id, name, phone, active, room_ids').eq('tenant_id', home),
     db.from('room_cleaning').select('room_id, helper_staff_id, helper_date').eq('tenant_id', tenantId).eq('helper_date', today),
   ])
   return { today, cleaners: (cleaners ?? []) as Pick<CleaningStaffRow, 'id' | 'name' | 'phone' | 'active' | 'room_ids'>[], overrides: (overrides ?? []) as Override[] }

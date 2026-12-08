@@ -37,3 +37,9 @@ export async function loginHotels(db: SupabaseClient, authUids: string[]): Promi
   )
   return out
 }
+
+/** The hotel whose team (cleaning_staff / maintenance_staff) works here: the home hotel for a sister hotel. */
+export async function staffHomeTenant(db: SupabaseClient, tenantId: string): Promise<string> {
+  const { data } = await db.from('tenants').select('maintenance_home_tenant_id').eq('id', tenantId).maybeSingle()
+  return (data?.maintenance_home_tenant_id as string | null) || tenantId
+}

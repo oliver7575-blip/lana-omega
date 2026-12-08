@@ -9,7 +9,11 @@ import { useConfirm } from '@/components/cleaning/useConfirm'
 interface Arrival { hotel: string; hotelTenantId?: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 interface Departure { hotel: string; statusKnown: boolean; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
 
-interface RoomBtn { id: string; name: string; occupancy: string; clean: boolean; need: string; doneToday: boolean; cleaners: string[]; takenBy: string[]; mine: boolean; picked?: boolean; guest: string | null }
+interface RoomBtn { id: string; name: string; occupancy: string; clean: boolean; need: string; doneToday: boolean; cleaners: string[]; takenBy: string[]; mine: boolean; picked?: boolean; guest: string | null; hotelTenantId?: string }
+
+/** "la habitación #4" for Soirée rooms, "la casa El Tabachín" for Lalo houses. */
+const place = (r: { name: string; hotelTenantId?: string }) => (r.hotelTenantId ? `la casa ${r.name}` : `la habitación #${r.name}`)
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 /** Red = full clean, yellow = half clean, green = clean and ready for check-in. */
 function roomColor(r: RoomBtn): 'red' | 'yellow' | 'green' {
@@ -31,7 +35,7 @@ interface Data {
   canPick?: boolean
   hotelLabel?: string
   roleLabel?: string
-  houses?: { hotel: string; hotelTenantId: string; houses: { id: string; name: string; occupancy: string; guest: string | null }[] }[]
+  houses?: { hotel: string; hotelTenantId: string; rooms: RoomBtn[] }[]
   today: string
   counts: { arrivals: number; departures: number; inHouse: number; toClean: number; clean: number; total: number }
   arrivals: { today: Arrival[]; tomorrow: Arrival[] }
@@ -69,26 +73,27 @@ export default function CleanerHotelPage() {
   }
 
   function patchRoom(id: string, patch: Partial<RoomBtn>) {
-    setData((d) => (d ? { ...d, rooms: d.rooms.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : d))
+    const fix = (x: RoomBtn) => (x.id === id ? { ...x, ...patch } : x)
+    setData((d) => (d ? { ...d, rooms: d.rooms.map(fix), houses: d.houses?.map((g) => ({ ...g, rooms: g.rooms.map(fix) })) } : d))
   }
 
   // Tap a room button: take it from the pot (or ask whoever has it).
   async function pickRoom(r: RoomBtn) {
     if (r.mine) {
       if (!r.picked) {
-        setFlash(`La habitación #${r.name} está asignada a ti. Para cambiarlo, habla con la oficina.`)
+        setFlash(`${cap(place(r))} está asignada a ti. Para cambiarlo, habla con la oficina.`)
         return
       }
       // Tapping a room she took again gives it back to the pot.
-      if (!(await ask(`¿Quitar la habitación #${r.name} de tus tareas? Vuelve a quedar libre para otra persona.`))) return
+      if (!(await ask(`¿Quitar ${place(r)} de tus tareas? Vuelve a quedar libre para otra persona.`))) return
       setBusy('pick' + r.id)
       setFlash(null)
       try {
-        const res = await saving(fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'return_room', roomId: r.id }) }))
+        const res = await saving(fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'return_room', roomId: r.id, hotelTenantId: r.hotelTenantId }) }))
         const json = await res.json().catch(() => ({}))
         if (res.ok) {
           patchRoom(r.id, { mine: false, picked: false, takenBy: [] })
-          setFlash(`✓ La habitación #${r.name} ya no está en tus tareas.`)
+          setFlash(`✓ ${cap(place(r))} ya no está en tus tareas.`)
         } else setFlash(json.error ?? 'No se pudo quitar la habitación')
       } catch {
         setFlash('Sin conexión')
@@ -99,13 +104,13 @@ export default function CleanerHotelPage() {
     }
     const color = roomColor(r)
     if (color === 'green' && !r.takenBy.length) {
-      setFlash(`La habitación #${r.name} está limpia y lista — no hay nada que limpiar.`)
+      setFlash(`${cap(place(r))} está limpia y lista — no hay nada que limpiar.`)
       return
     }
     const owner = r.takenBy.map((n) => n.replace(' (hoy)', '')).join(' / ')
     const q = r.takenBy.length
-      ? `La habitación #${r.name} es de ${owner}. ¿Pedirle que te la pase a tus tareas?`
-      : `¿Añadir la habitación #${r.name} (${COLOR[color].label}) a tus tareas?`
+      ? `${cap(place(r))} es de ${owner}. ¿Pedirle que te la pase a tus tareas?`
+      : `¿Añadir ${place(r)} (${COLOR[color].label}) a tus tareas?`
     if (!(await ask(q))) return
     setBusy('pick' + r.id)
     setFlash(null)
@@ -114,7 +119,7 @@ export default function CleanerHotelPage() {
         fetch('/api/cleaner', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: 'pick_room', roomId: r.id, roomName: r.name, need: r.need, clean: r.clean }),
+          body: JSON.stringify({ action: 'pick_room', roomId: r.id, roomName: r.name, need: r.need, clean: r.clean, hotelTenantId: r.hotelTenantId }),
         })
       )
       const json = await res.json().catch(() => ({}))
@@ -122,7 +127,7 @@ export default function CleanerHotelPage() {
       else if (json.status === 'requested') setFlash(`Le pedimos permiso a ${(json.ownerNames ?? []).join(' / ') || owner}. La habitación será tuya cuando acepte.`)
       else {
         patchRoom(r.id, { mine: true, picked: true })
-        setFlash(`✓ La habitación #${r.name} está en tus tareas.`)
+        setFlash(`✓ ${cap(place(r))} está en tus tareas.`)
       }
     } catch {
       setFlash('Sin conexión')
@@ -196,6 +201,37 @@ export default function CleanerHotelPage() {
       <p className="mt-1 text-[12px] text-[#9fb3dc]">{label}</p>
     </div>
   )
+
+  const roomButton = (r: RoomBtn) => {
+    const c = roomColor(r)
+    const taken = r.takenBy.length > 0
+    return (
+      <button
+        key={r.id}
+        disabled={busy !== null}
+        onClick={() => (data?.canPick === false ? undefined : pickRoom(r))}
+        className={`relative rounded-xl border-2 px-3 py-2.5 text-left ${data?.canPick === false ? 'cursor-default' : 'active:scale-[.98]'} ${COLOR[c].box} ${r.mine ? '!border-white ring-2 ring-white/60' : taken ? 'border-dashed opacity-80' : ''}`}
+      >
+        <div className="flex items-center justify-between">
+          <p className={`font-bold text-white ${r.hotelTenantId ? 'text-[15px] leading-tight' : 'text-[20px]'}`}>{r.hotelTenantId ? r.name : `#${r.name}`}</p>
+          <span className={`h-3 w-3 rounded-full ${COLOR[c].dot}`} />
+        </div>
+        <p className="text-[12px] text-[#eaf0fb]">{COLOR[c].label}</p>
+        <p className="text-[11.5px] text-[#cfdcff]">{OCC[r.occupancy] ?? r.occupancy}</p>
+        {busy === 'pick' + r.id ? (
+          <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">
+            <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Guardando…
+          </p>
+        ) : r.mine ? (
+          <p className="mt-1.5 rounded-md bg-white px-2 py-0.5 text-center text-[12px] font-bold text-[#0b1633]">✓ Tuya{r.picked ? <span className="font-normal opacity-60"> · toca para quitar</span> : null}</p>
+        ) : taken ? (
+          <p className="mt-1.5 truncate rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">🙋 {r.takenBy.map((n) => n.replace(' (hoy)', '')).join(', ')}</p>
+        ) : (
+          <p className="mt-1.5 text-center text-[11.5px] text-[#9fb3dc]">Libre</p>
+        )}
+      </button>
+    )
+  }
 
   return (
     <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
@@ -300,57 +336,17 @@ export default function CleanerHotelPage() {
                 <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />Lista</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {data.rooms.map((r) => {
-                  const c = roomColor(r)
-                  const taken = r.takenBy.length > 0
-                  return (
-                    <button
-                      key={r.id}
-                      disabled={busy !== null}
-                      onClick={() => (data.canPick === false ? undefined : pickRoom(r))}
-                      className={`relative rounded-xl border-2 px-3 py-2.5 text-left ${data.canPick === false ? 'cursor-default' : 'active:scale-[.98]'} ${COLOR[c].box} ${r.mine ? '!border-white ring-2 ring-white/60' : taken ? 'border-dashed opacity-80' : ''}`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <p className="text-[20px] font-bold text-white">#{r.name}</p>
-                        <span className={`h-3 w-3 rounded-full ${COLOR[c].dot}`} />
-                      </div>
-                      <p className="text-[12px] text-[#eaf0fb]">{COLOR[c].label}</p>
-                      <p className="text-[11.5px] text-[#cfdcff]">{OCC[r.occupancy] ?? r.occupancy}</p>
-                      {busy === 'pick' + r.id ? (
-                        <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">
-                          <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Guardando…
-                        </p>
-                      ) : r.mine ? (
-                        <p className="mt-1.5 rounded-md bg-white px-2 py-0.5 text-center text-[12px] font-bold text-[#0b1633]">✓ Tuya{r.picked ? <span className="font-normal opacity-60"> · toca para quitar</span> : null}</p>
-                      ) : taken ? (
-                        <p className="mt-1.5 truncate rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">🙋 {r.takenBy.map((n) => n.replace(' (hoy)', '')).join(', ')}</p>
-                      ) : (
-                        <p className="mt-1.5 text-center text-[11.5px] text-[#9fb3dc]">Libre</p>
-                      )}
-                    </button>
-                  )
-                })}
+                {data.rooms.map(roomButton)}
               </div>
             </section>
             )}
 
-            {/* Sister hotels (Lalo): each house and who leaves / arrives / stays today. */}
+            {/* Sister hotels (Lalo): their houses work the same way (pick, clean, give back). */}
             {(data.houses ?? []).map((g) => (
               <section key={g.hotelTenantId} className="mt-6">
                 <h2 className="text-[17px] font-semibold text-white">Casas · {g.hotel}</h2>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {g.houses.map((h) => {
-                    const leaves = h.occupancy === 'departing' || h.occupancy === 'turnover'
-                    const box = leaves ? COLOR.red.box : h.occupancy === 'vacant' ? COLOR.green.box : 'border-[#8fb4ff]/30 bg-[#16285c]/60'
-                    return (
-                      <div key={h.id} className={`rounded-xl border-2 px-3 py-2.5 ${box}`}>
-                        <p className="text-[16px] font-bold leading-tight text-white">{h.name}</p>
-                        <p className="mt-0.5 text-[12px] text-[#eaf0fb]">{OCC[h.occupancy] ?? h.occupancy}</p>
-                        {h.guest && <p className="truncate text-[11.5px] text-[#cfdcff]">{h.guest}</p>}
-                      </div>
-                    )
-                  })}
-                </div>
+                {data.canPick !== false && <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una casa para añadirla a tus tareas.</p>}
+                <div className="grid grid-cols-2 gap-2">{g.rooms.map(roomButton)}</div>
               </section>
             ))}
           </>

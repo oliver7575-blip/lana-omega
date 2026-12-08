@@ -732,3 +732,25 @@ export async function housesTodayLodgify(auth: LodgifyAuth, today: string) {
     return { id: p.id, name: p.name, occupancy, guest: g(coming) || g(staying) || g(leaving) || null }
   })
 }
+
+/** Rooms-today for the cleaning board (same shape as Cloudbeds' roomsToday): each house with who leaves / arrives / stays. */
+export async function roomsTodayLodgify(auth: LodgifyAuth, today: string): Promise<import('./cloudbeds-ops').RoomToday[]> {
+  const [props, all] = await Promise.all([loadProps(auth), allBookings(auth)])
+  const stays = all.filter(isStay)
+  return props.map((p) => {
+    const here = stays.filter((b) => str(b.property_id) === p.id)
+    const stay = (b: Raw) => ({ reservationID: str(b.id), guestName: str(guestOf(b).name), status: 'confirmed', start: day(b.arrival), end: day(b.departure) })
+    const dep = here.find((b) => day(b.departure) === today)
+    const arr = here.find((b) => day(b.arrival) === today)
+    const st = here.find((b) => day(b.arrival) < today && day(b.departure) > today)
+    return { id: p.id, name: p.name, typeName: 'Casa', departure: dep ? stay(dep) : null, arrival: arr ? stay(arr) : null, stay: st ? stay(st) : null }
+  })
+}
+
+/** Guest phone / email of a Lodgify booking (for "your room is ready"). */
+export async function guestContactLodgify(auth: LodgifyAuth, id: string): Promise<{ phone: string | null; email: string | null; country: string | null }> {
+  const r = await lodgifyFetch(auth, `/v2/reservations/bookings/${encodeURIComponent(id)}`)
+  if (!r.ok) throw new Error(r.error)
+  const g = guestOf(r.data as Raw)
+  return { phone: str(g.phone) || null, email: str(g.email) || null, country: str(g.country_code) || null }
+}

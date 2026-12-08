@@ -2,13 +2,12 @@ import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { cleanerSession as staffFor } from '@/lib/cleaner-session'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
-import { cleaningBoard, updateRoom } from '@/lib/cleaning'
+import { cleaningBoard, updateRoom, type CleaningSource } from '@/lib/cleaning'
 import { addDays, checkIn, dashList } from '@/lib/cloudbeds-ops'
 import { dirtyRoomsForCheckIn } from '@/lib/room-readiness'
 import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
 import { allowedHotels, hotelGroup } from '@/lib/hotel-group'
-import { housesTodayLodgify } from '@/lib/lodgify-ops'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACTIVE_STATUSES, acknowledgeTask, completeTask as completeMaintTask, loadEngineContext, logEvent, requestHelp, type StaffRow as MaintStaffRow, type TaskRow } from '@/lib/maintenance-engine'
 import { acceptRequest, alreadyTakenText, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
@@ -48,8 +47,8 @@ export async function GET(request: Request) {
   // Units recorded by marking a room clean are not listed here (they show on the room).
   const { data: tasks } = await db
     .from('cleaning_tasks')
-    .select('id, room_id, room_name, kind, status, created_at, done_at, decided_by, owner_staff_ids, source')
-    .eq('tenant_id', staff.tenant_id)
+    .select('id, tenant_id, room_id, room_name, kind, status, created_at, done_at, decided_by, owner_staff_ids, source')
+    .in('tenant_id', allowed.map((h) => h.id))
     .eq('staff_id', staff.id)
     .in('source', ['added', 'picked'])
     .or(`status.in.(open,pending),done_at.gte.${start},and(status.eq.rejected,created_at.gte.${start})`)
@@ -58,19 +57,19 @@ export async function GET(request: Request) {
   const { data: incoming } = await db
     .from('cleaning_tasks')
     .select('id, room_name, kind, staff_name, created_at')
-    .eq('tenant_id', staff.tenant_id)
+    .in('tenant_id', allowed.map((h) => h.id))
     .eq('status', 'pending')
     .contains('owner_staff_ids', [staff.id])
     .order('created_at')
   const myRooms = await roomsForCleaner(db, staff, tz)
-  let allRooms: { id: string; name: string; mine: boolean; owners: string[] }[] = []
+  let allRooms: { id: string; name: string; mine: boolean; owners: string[]; hotelTenantId?: string; hotel?: string }[] = []
   let rooms: unknown[] = []
   let roomsError: string | null = null
   const cb = ownOk ? await cloudbedsForTenant(db, staff.tenant_id) : null
   const isHotelView = new URL(request.url).searchParams.get('view') === 'hotel'
   // Works only at the sister hotel(s): Hotel hoy shows just those.
   if (!ownOk && isHotelView) {
-    const sisters = await sisterHotels(db, staff.tenant_id, localDate(new Date(), tz), allowed.map((h) => h.id))
+    const sisters = await sisterHotels(db, staff.tenant_id, localDate(new Date(), tz), allowed.map((h) => h.id), staff)
     return NextResponse.json({
       hotel: tenant?.name ?? '', hotels: sisters.names, staff: { name: staff.name, clockedIn: staff.clocked_in }, role: s.role, canPick: false, ...header,
       rooms: [], onShift: [], counts: { arrivals: sisters.arrivals.today.length, departures: sisters.departures.today.length },
@@ -85,7 +84,7 @@ export async function GET(request: Request) {
       allRooms = board.rooms.map((r) => ({ id: r.id, name: r.name, mine: myRooms.has(r.id), owners: r.cleaners }))
       if (new URL(request.url).searchParams.get('view') === 'hotel') {
         const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''), myRooms, new Set(staff.room_ids ?? []))
-        const sisters = await sisterHotels(db, staff.tenant_id, own.today, allowed.map((h) => h.id))
+        const sisters = await sisterHotels(db, staff.tenant_id, own.today, allowed.map((h) => h.id), staff)
         const byTime = <T extends { time?: string | null }>(a: T, b: T) => (a.time ?? '99').localeCompare(b.time ?? '99')
         const arrivals = {
           today: [...own.arrivals.today, ...sisters.arrivals.today].sort(byTime),
@@ -115,11 +114,26 @@ export async function GET(request: Request) {
       roomsError = 'No se pudieron cargar las habitaciones. Intenta de nuevo en un momento.'
     }
   }
+  // Sister hotels' houses (Lalo): the ones she took today, and all of them for + Tareas.
+  let sisterMine = 0
+  for (const h of allowed.filter((x) => x.id !== staff.tenant_id)) {
+    try {
+      const c = await hotelCtx(db, staff, h.id)
+      if (!c.src) continue
+      const board = await cleaningBoard(db, h.id, c.src, c.tz)
+      const mineS = await roomsForCleaner(db, c.as, c.tz)
+      sisterMine += mineS.size
+      rooms = [...rooms, ...board.rooms.filter((r) => mineS.has(r.id)).map((r) => ({ ...r, picked: true, hotelTenantId: h.id, hotel: h.name }))]
+      allRooms = [...allRooms, ...board.rooms.map((r) => ({ id: r.id, name: r.name, mine: mineS.has(r.id), owners: r.cleaners, hotelTenantId: h.id, hotel: h.name }))]
+    } catch (e) {
+      console.error('[cleaner] sister rooms failed', h.name, e)
+    }
+  }
   return NextResponse.json({
     hotel: tenant?.name ?? '',
     ...header,
     timezone: tz,
-    staff: { name: staff.name, clockedIn: staff.clocked_in, clockedInAt: staff.clocked_in_at, hasRooms: myRooms.size > 0 },
+    staff: { name: staff.name, clockedIn: staff.clocked_in, clockedInAt: staff.clocked_in_at, hasRooms: myRooms.size + sisterMine > 0 },
     rooms,
     allRooms,
     roomsError,
@@ -139,8 +153,8 @@ export async function POST(request: Request) {
 
   {
     const allowedIds = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels).map((h) => h.id)
-    const target = body.action === 'check_in' && body.hotelTenantId ? body.hotelTenantId : staff.tenant_id
-    if (!['clock_in', 'clock_out', 'accept', 'done', 'maint'].includes(body.action ?? '') && !allowedIds.includes(target)) {
+    const target = body.hotelTenantId || staff.tenant_id
+    if (!['clock_in', 'clock_out', 'accept', 'done', 'maint', 'task_done', 'task_delete', 'transfer_accept', 'transfer_reject'].includes(body.action ?? '') && !allowedIds.includes(target)) {
       return NextResponse.json({ error: 'No tienes acceso a este hotel.' }, { status: 403 })
     }
   }
@@ -160,16 +174,12 @@ export async function POST(request: Request) {
     await clockOut(db, staff)
     return NextResponse.json({ ok: true })
   }
-  const tzOf = async () => {
-    const { data } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
-    return (data?.timezone as string) || 'America/Mexico_City'
-  }
   if ((body.action === 'clean' || body.action === 'notify' || body.action === 'declined') && body.roomId) {
-    if ((await roomsForCleaner(db, staff, await tzOf())).has(body.roomId)) {
-      const cb = await cloudbedsForTenant(db, staff.tenant_id)
-      if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
-      const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
-      const r = await updateRoom({ db, tenantId: staff.tenant_id, cb, tz: (t?.timezone as string) || 'America/Mexico_City', roomId: body.roomId, action: body.action === 'notify' ? 'notify' : body.action === 'declined' ? 'declined' : 'clean', by: staff.name, staff: { id: staff.id, name: staff.name } })
+    // Soirée room or a Lalo house (hotelTenantId).
+    const c = await hotelCtx(db, staff, body.hotelTenantId)
+    if ((await roomsForCleaner(db, c.as, c.tz)).has(body.roomId)) {
+      if (!c.src) return NextResponse.json({ error: 'El sistema de reservas no está conectado' }, { status: 400 })
+      const r = await updateRoom({ db, tenantId: c.tenantId, cb: c.src, tz: c.tz, roomId: body.roomId, action: body.action === 'notify' ? 'notify' : body.action === 'declined' ? 'declined' : 'clean', by: staff.name, staff: { id: staff.id, name: staff.name } })
       if (!r.ok) return NextResponse.json({ error: r.error === 'Room not found' ? 'Habitación no encontrada' : 'No se pudo guardar. Intenta de nuevo.' }, { status: 400 })
       const n = r.guestNotice
       if (body.action === 'notify' && n && !n.sent) return NextResponse.json({ error: `No se pudo avisar al huésped. La oficina lo verá en el panel.` }, { status: 400 })
@@ -189,6 +199,12 @@ export async function POST(request: Request) {
     const today = localDate(new Date(), (sis.timezone as string) || 'America/Mexico_City')
     const list = await pms.getArrivalsInWindow(today).catch(() => null)
     if (!list?.arrivals?.some((a) => a.reservationID === body.reservationId)) return NextResponse.json({ error: 'Esta reserva no llega hoy.' }, { status: 400 })
+    // Same rule as Soirée: no check-in into a house that isn't clean.
+    if (pms.lodgify) {
+      const board = await cleaningBoard(db, sis.id as string, { lodgify: pms.lodgify }, (sis.timezone as string) || 'America/Mexico_City').catch(() => null)
+      const house = board?.rooms.find((r) => r.arrival?.reservationID === body.reservationId)
+      if (house && !house.clean) return NextResponse.json({ error: `${house.name} todavía no está limpia. Márcala como «Limpia y lista» antes de hacer el check-in.` }, { status: 409 })
+    }
     const { error } = await db
       .from('local_stay_status')
       .upsert({ tenant_id: sis.id, reservation_id: body.reservationId, checked_in_at: new Date().toISOString(), checked_in_by: staff.name }, { onConflict: 'tenant_id,reservation_id' })
@@ -232,41 +248,51 @@ export async function POST(request: Request) {
     // She must confirm the guest or the office asked for it (recorded for the pay records).
     const requestedBy = body.requestedBy === 'guest' || body.requestedBy === 'office' ? body.requestedBy : null
     if (!requestedBy) return NextResponse.json({ error: 'Confirma quién pidió la tarea: el huésped o la oficina.' }, { status: 400 })
-    const r = await addTask(db, staff, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, await tzOf(), 'added', requestedBy)
+    const c = await hotelCtx(db, staff, body.hotelTenantId)
+    const r = await addTask(db, c.as, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, c.tz, 'added', requestedBy)
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 })
     return NextResponse.json(r)
   }
+  // Task actions run in the hotel the task belongs to (Soirée or Lalo).
+  const taskCtx = async () => {
+    const { data } = await db.from('cleaning_tasks').select('tenant_id').eq('id', body.taskId!).maybeSingle()
+    return hotelCtx(db, staff, (data?.tenant_id as string | undefined) ?? null)
+  }
   if ((body.action === 'transfer_accept' || body.action === 'transfer_reject') && body.taskId) {
-    const r = await decideTransfer(db, staff, body.taskId, body.action === 'transfer_accept', await tzOf())
+    const c = await taskCtx()
+    const r = await decideTransfer(db, c.as, body.taskId, body.action === 'transfer_accept', c.tz)
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
   }
   // Hotel hoy: take a room from the pot (or ask its cleaner), give a picked room back, delete a task.
   if (body.action === 'pick_room' && body.roomId) {
-    const tz = await tzOf()
+    const c = await hotelCtx(db, staff, body.hotelTenantId)
+    const tz = c.tz
     // Fast path: the button already knows the room (no slow Cloudbeds reload just to save a pick).
     let room: { id: string; name: string; need: 'checkout' | 'full' | 'half' | 'none'; clean: boolean } | undefined
     const need = body.need as string | undefined
     if (body.roomName && need && ['checkout', 'full', 'half', 'none'].includes(need)) {
       room = { id: body.roomId, name: body.roomName, need: need as 'checkout' | 'full' | 'half' | 'none', clean: !!body.clean }
     } else {
-      const cb = await cloudbedsForTenant(db, staff.tenant_id)
-      if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
-      room = (await cleaningBoard(db, staff.tenant_id, cb, tz)).rooms.find((r) => r.id === body.roomId)
+      if (!c.src) return NextResponse.json({ error: 'El sistema de reservas no está conectado' }, { status: 400 })
+      room = (await cleaningBoard(db, c.tenantId, c.src, tz)).rooms.find((r) => r.id === body.roomId)
     }
     if (!room) return NextResponse.json({ error: 'Habitación no encontrada' }, { status: 404 })
-    const r = await pickRoom(db, staff, room, tz)
+    const r = await pickRoom(db, c.as, room, tz)
     return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: 409 })
   }
   if (body.action === 'return_room' && body.roomId) {
-    const r = await returnRoom(db, staff, body.roomId, await tzOf())
+    const c = await hotelCtx(db, staff, body.hotelTenantId)
+    const r = await returnRoom(db, c.as, body.roomId, c.tz)
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
   }
   if (body.action === 'task_delete' && body.taskId) {
-    const r = await deleteTask(db, staff, body.taskId, await tzOf())
+    const c = await taskCtx()
+    const r = await deleteTask(db, c.as, body.taskId, c.tz)
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
   }
   if (body.action === 'task_done' && body.taskId) {
-    await completeTask(db, staff, body.taskId)
+    const c = await taskCtx()
+    await completeTask(db, c.as, body.taskId)
     return NextResponse.json({ ok: true })
   }
   if ((body.action === 'accept' || body.action === 'done') && body.requestId) {
@@ -359,8 +385,8 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
  * Arrivals and departures of sister hotels that share this hotel's team (e.g. Lalo, on Lodgify, shares Soirée's
  * maintenance team), so cleaning staff see both in one place. Read-only: no check-in, no cleaning state.
  */
-async function sisterHotels(db: SupabaseClient, tenantId: string, today: string, allowedIds?: string[]) {
-  const empty = { houses: [] as { hotel: string; hotelTenantId: string; houses: Awaited<ReturnType<typeof housesTodayLodgify>> }[], names: [] as string[], arrivals: { today: [] as SisterArrival[], tomorrow: [] as SisterArrival[] }, departures: { today: [] as SisterDeparture[], tomorrow: [] as SisterDeparture[] } }
+async function sisterHotels(db: SupabaseClient, tenantId: string, today: string, allowedIds?: string[], staff?: CleaningStaffRow) {
+  const empty = { houses: [] as { hotel: string; hotelTenantId: string; rooms: ReturnType<typeof roomButtons> }[], names: [] as string[], arrivals: { today: [] as SisterArrival[], tomorrow: [] as SisterArrival[] }, departures: { today: [] as SisterDeparture[], tomorrow: [] as SisterDeparture[] } }
   const { data: me } = await db.from('tenants').select('maintenance_home_tenant_id').eq('id', tenantId).maybeSingle()
   const home = (me?.maintenance_home_tenant_id as string | null) || tenantId
   const { data: group } = await db.from('tenants').select('id, name').or(`id.eq.${home},maintenance_home_tenant_id.eq.${home}`)
@@ -372,10 +398,18 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string,
     const pms = await pmsForTenant(db, t.id as string).catch(() => null)
     if (!pms) continue
     out.names.push(String(t.name))
-    // Its houses for the room grid (who leaves / arrives / stays today).
-    if (pms.lodgify) {
-      const houses = await housesTodayLodgify(pms.lodgify, today).catch(() => [])
-      if (houses.length) out.houses.push({ hotel: String(t.name), hotelTenantId: String(t.id), houses })
+    // Its houses as room buttons with cleaning state (Lalo's houses are cleaned by this team too).
+    let readyOf = new Map<string, boolean>()
+    if (pms.lodgify && staff) {
+      try {
+        const c = await hotelCtx(db, staff, String(t.id))
+        const board = await cleaningBoard(db, String(t.id), { lodgify: pms.lodgify }, c.tz)
+        const mine = await roomsForCleaner(db, c.as, c.tz)
+        out.houses.push({ hotel: String(t.name), hotelTenantId: String(t.id), rooms: roomButtons(board, mine, new Set(), String(t.id)) })
+        readyOf = new Map(board.rooms.filter((r) => r.arrival).map((r) => [r.arrival!.reservationID, r.clean]))
+      } catch (e) {
+        console.error('[cleaner] sister board failed', t.name, e)
+      }
     }
     const [aT, aM, dT, dM] = await Promise.all([
       pms.getArrivalsInWindow(today).catch(() => null),
@@ -406,7 +440,7 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string,
     const arr = (list: typeof aT) =>
       (list?.arrivals ?? []).filter((a) => live(a.status)).map((a) => ({
         hotel: String(t.name), hotelTenantId: String(t.id), canCheckIn: true, reservationID: a.reservationID, room: roomOf(a), roomAssigned: true,
-        guest: a.guestName ?? '', time: timeOf.get(a.reservationID) ?? null, in: !!stayOf.get(a.reservationID)?.checked_in_at, ready: null,
+        guest: a.guestName ?? '', time: timeOf.get(a.reservationID) ?? null, in: !!stayOf.get(a.reservationID)?.checked_in_at, ready: readyOf.has(a.reservationID) ? readyOf.get(a.reservationID)! : null,
       }))
     const dep = (list: typeof dT) =>
       (list?.departures ?? []).filter((d) => live(d.status)).map((d) => ({
@@ -470,4 +504,41 @@ async function maintenanceAction(db: SupabaseClient, staff: CleaningStaffRow, ta
   }
   await logEvent(ctx, task.id, 'app_action', `${staff.name}: ${label}`).catch(() => null)
   return NextResponse.json({ ok: true })
+}
+
+/**
+ * One hotel she works at: its rooms source (Cloudbeds / Lodgify houses), time zone, and "her" as seen from that
+ * hotel (same person; tasks and room picks are recorded under that hotel).
+ */
+async function hotelCtx(db: SupabaseClient, staff: CleaningStaffRow, hotelTenantId?: string | null) {
+  const tenantId = hotelTenantId || staff.tenant_id
+  const own = tenantId === staff.tenant_id
+  const { data: t } = await db.from('tenants').select('name, timezone').eq('id', tenantId).maybeSingle()
+  const tz = (t?.timezone as string) || 'America/Mexico_City'
+  let src: CleaningSource | null = null
+  if (own) src = await cloudbedsForTenant(db, tenantId)
+  else {
+    const pms = await pmsForTenant(db, tenantId).catch(() => null)
+    src = pms?.lodgify ? { lodgify: pms.lodgify } : await cloudbedsForTenant(db, tenantId)
+  }
+  const as: CleaningStaffRow = own ? staff : { ...staff, tenant_id: tenantId, room_ids: [] }
+  return { tenantId, name: String(t?.name ?? ''), tz, src, as }
+}
+
+/** Room buttons for Hotel hoy (same shape as Soirée's). */
+function roomButtons(board: Awaited<ReturnType<typeof cleaningBoard>>, mine: Set<string>, assigned: Set<string>, hotelTenantId?: string) {
+  return board.rooms.map((r) => ({
+    id: r.id,
+    name: r.name,
+    takenBy: r.cleaners,
+    mine: mine.has(r.id),
+    picked: mine.has(r.id) && !assigned.has(r.id),
+    occupancy: r.occupancy,
+    clean: r.clean,
+    need: r.need,
+    doneToday: r.doneToday,
+    cleaners: r.cleaners,
+    guest: r.stay?.guestName ?? r.arrival?.guestName ?? r.departure?.guestName ?? null,
+    ...(hotelTenantId ? { hotelTenantId } : {}),
+  }))
 }

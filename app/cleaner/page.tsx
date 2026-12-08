@@ -23,11 +23,14 @@ interface Room {
   notified: boolean
   /** Taken from the pot (or handed over) today — can be given back. */
   picked?: boolean
+  /** Set for a sister hotel's house (Lalo). */
+  hotelTenantId?: string
+  hotel?: string
 }
 interface Req { id: string; code: string; room_name: string | null; summary: string; status: 'notified' | 'accepted'; created_at: string }
 type TaskKind = 'room_check' | 'half' | 'full'
 interface Task { id: string; room_id: string; room_name: string | null; kind: TaskKind; status: 'open' | 'done' | 'pending' | 'rejected'; created_at: string; done_at: string | null; decided_by: string | null }
-interface PickRoom { id: string; name: string; mine: boolean; owners: string[] }
+interface PickRoom { id: string; name: string; mine: boolean; owners: string[]; hotelTenantId?: string; hotel?: string }
 interface HelpRequest { id: string; room_name: string | null; kind: TaskKind; staff_name: string | null; created_at: string }
 const TASK_KINDS: { key: TaskKind; label: string; icon: string }[] = [
   { key: 'room_check', label: 'Room check', icon: '👀' },
@@ -101,7 +104,7 @@ export default function CleanerPage() {
     return () => clearInterval(t)
   }, [load])
 
-  async function act(action: string, extra: Record<string, string> = {}) {
+  async function act(action: string, extra: Record<string, string | undefined> = {}) {
     setBusy(action + (extra.roomId ?? extra.requestId ?? extra.taskId ?? ''))
     try {
       const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) })
@@ -132,7 +135,7 @@ export default function CleanerPage() {
     setBusy('add_task')
     setNotice(null)
     try {
-      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'add_task', roomId: room.id, roomName: room.name, kind, requestedBy }) })
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'add_task', roomId: room.id, roomName: room.name, kind, requestedBy, hotelTenantId: room.hotelTenantId }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) setNotice(json.error ?? 'No se pudo añadir la tarea')
       else if (json.pending) setNotice(`La habitación #${room.name} es de ${(json.ownerNames ?? []).join(' / ') || 'otra compañera'}. Le pedimos permiso — la tarea será tuya cuando acepte.`)
@@ -243,6 +246,7 @@ export default function CleanerPage() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[22px] font-bold leading-tight text-white">{r.name}</p>
+            {r.hotel && <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9be0a9]">{r.hotel}</p>}
             <p className="text-[13px] text-[#9fb3dc]">{OCC[r.occupancy] ?? r.occupancy}{guest ? ` · ${guest}` : ''}</p>
           </div>
           <span className={`rounded-full px-3 py-1 text-[13px] font-semibold ${r.clean ? 'bg-emerald-500/20 text-emerald-200' : 'bg-red-500/20 text-red-200'}`}>
@@ -254,7 +258,7 @@ export default function CleanerPage() {
         {pending && (
           <button
             disabled={busy !== null || !on}
-            onClick={() => act('clean', { roomId: r.id })}
+            onClick={() => act('clean', { roomId: r.id, hotelTenantId: r.hotelTenantId })}
             className="mt-3 w-full rounded-xl bg-emerald-500 py-3 text-[17px] font-bold text-white active:scale-[.99] disabled:opacity-40"
           >
             {busy === 'clean' + r.id ? 'Guardando…' : '✓ Limpia y lista'}
@@ -263,7 +267,7 @@ export default function CleanerPage() {
         {pending && (
           <button
             disabled={busy !== null || !on}
-            onClick={async () => { if (await ask(`¿El huésped de la habitación ${r.name} no quiso limpieza? La habitación queda lista sin registrar limpieza.`)) act('declined', { roomId: r.id }) }}
+            onClick={async () => { if (await ask(`¿El huésped de la habitación ${r.name} no quiso limpieza? La habitación queda lista sin registrar limpieza.`)) act('declined', { roomId: r.id, hotelTenantId: r.hotelTenantId }) }}
             className="mt-2 w-full rounded-xl border border-white/15 py-2 text-[14px] font-semibold text-[#cfdcff] disabled:opacity-40"
           >
             No quiso limpieza
@@ -272,7 +276,7 @@ export default function CleanerPage() {
         {r.picked && (
           <button
             disabled={busy !== null}
-            onClick={async () => { if (await ask(`¿Devolver la habitación #${r.name}? Volverá a la lista de habitaciones para que otra persona la tome.`)) act('return_room', { roomId: r.id }) }}
+            onClick={async () => { if (await ask(`¿Devolver la habitación #${r.name}? Volverá a la lista de habitaciones para que otra persona la tome.`)) act('return_room', { roomId: r.id, hotelTenantId: r.hotelTenantId }) }}
             className="mt-2 w-full py-1.5 text-[13px] text-[#9fb3dc] underline disabled:opacity-40"
           >
             Devolver habitación
@@ -284,7 +288,7 @@ export default function CleanerPage() {
           ) : (
             <button
               disabled={busy !== null || !on}
-              onClick={() => act('notify', { roomId: r.id })}
+              onClick={() => act('notify', { roomId: r.id, hotelTenantId: r.hotelTenantId })}
               className="mt-3 w-full rounded-xl bg-[#8b6cf0] py-3 text-[17px] font-bold text-white active:scale-[.99] disabled:opacity-40"
             >
               {busy === 'notify' + r.id ? 'Enviando…' : `Avisar a ${((r.readyGuest === 'arrival' ? r.arrival : r.stay)?.guestName ?? '').split(' ')[0] || 'el huésped'} que está lista`}
@@ -441,14 +445,14 @@ export default function CleanerPage() {
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={() => setAddOpen(false)}>
           <div className="w-full max-w-sm rounded-2xl border border-[#8fb4ff]/25 bg-[#13234d] p-5" onClick={(e) => e.stopPropagation()}>
-            <p className="text-[20px] font-bold text-white">{addRoom ? `Habitación #${addRoom.name}` : 'Nueva tarea'}</p>
+            <p className="text-[20px] font-bold text-white">{addRoom ? (addRoom.hotelTenantId ? addRoom.name : `Habitación #${addRoom.name}`) : 'Nueva tarea'}</p>
             <p className="mb-4 text-[14px] text-[#9fb3dc]">
               {addRoom && addKind ? 'Último paso' : addRoom ? (addRoom.mine || !addRoom.owners.length ? '¿Qué tipo de tarea?' : `Es de ${addRoom.owners.join(' / ')} — le pediremos permiso. ¿Qué tipo de tarea?`) : '¿En qué habitación?'}
             </p>
             {addRoom && addKind ? (
               <div className="space-y-2">
                 <p className="rounded-xl bg-white/[0.06] px-4 py-3 text-[15px] text-white">
-                  {TASK_KINDS.find((k) => k.key === addKind)?.icon} {taskLabel(addKind)} en #{addRoom.name}
+                  {TASK_KINDS.find((k) => k.key === addKind)?.icon} {taskLabel(addKind)} en {addRoom.hotelTenantId ? addRoom.name : `#${addRoom.name}`}
                 </p>
                 <p className="pt-1 text-[15px] font-semibold text-white">Confirma: ¿quién te pidió esta tarea?</p>
                 <button onClick={() => addTask(addKind, 'guest')} className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-left text-[17px] font-bold text-white">
@@ -463,7 +467,7 @@ export default function CleanerPage() {
               <div className="grid max-h-[55vh] grid-cols-3 gap-2 overflow-y-auto">
                 {data.allRooms.map((r) => (
                   <button key={r.id} onClick={() => setAddRoom(r)} className={`rounded-xl border py-2.5 text-center ${r.mine ? 'border-emerald-400/50 bg-emerald-500/15' : 'border-[#8fb4ff]/30 bg-[#16285c]'}`}>
-                    <span className="block text-[18px] font-bold text-white">#{r.name}</span>
+                    <span className={`block font-bold text-white ${r.hotelTenantId ? 'px-1 text-[13px] leading-tight' : 'text-[18px]'}`}>{r.hotelTenantId ? r.name : `#${r.name}`}</span>
                     <span className="block truncate px-1 text-[10.5px] text-[#9fb3dc]">{r.mine ? 'tuya' : r.owners.length ? `de ${r.owners.join(', ')}` : 'libre'}</span>
                   </button>
                 ))}

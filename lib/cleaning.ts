@@ -1,5 +1,33 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { roomsToday, getReservationGuestContact, type CB, type RoomStay, type RoomToday } from './cloudbeds-ops'
+import { guestContactLodgify, roomsTodayLodgify } from './lodgify-ops'
+import type { LodgifyAuth } from './lodgify'
+import { staffHomeTenant } from './hotel-group'
+
+/** Where a hotel's rooms come from: Cloudbeds (Soirée) or Lodgify houses (Lalo). */
+export type CleaningSource = CB | { lodgify: LodgifyAuth }
+const isLodgify = (s: CleaningSource): s is { lodgify: LodgifyAuth } => 'lodgify' in s && !!s.lodgify
+
+/**
+ * Today's rooms for the board. Lodgify has no check-in / check-out status: the app's own check-ins
+ * (local_stay_status) count, and today's departures count as checked out from 11:00 (like Soirée).
+ */
+async function sourceRoomsToday(db: SupabaseClient, tenantId: string, src: CleaningSource, today: string, tz: string): Promise<RoomToday[]> {
+  if (!isLodgify(src)) return roomsToday(src, today)
+  const rooms = await roomsTodayLodgify(src.lodgify, today)
+  const ids = rooms.flatMap((r) => [r.arrival, r.stay, r.departure].filter(Boolean).map((x) => x!.reservationID))
+  const { data, error } = ids.length
+    ? await db.from('local_stay_status').select('reservation_id, checked_in_at, checked_out_at').eq('tenant_id', tenantId).in('reservation_id', ids)
+    : { data: [], error: null }
+  const st = new Map((error ? [] : data ?? []).map((x) => [String(x.reservation_id), x]))
+  const after11 = zonedParts(new Date(), tz).hour >= 11
+  for (const r of rooms) {
+    if (r.stay) r.stay.status = 'checked_in'
+    if (r.arrival && st.get(r.arrival.reservationID)?.checked_in_at) r.arrival.status = 'checked_in'
+    if (r.departure) r.departure.status = after11 || st.get(r.departure.reservationID)?.checked_out_at ? 'checked_out' : 'checked_in'
+  }
+  return rooms
+}
 import { fromZoned, localDate, zonedParts } from './tz'
 import { isPlaceholderPhone, normalizePhone } from './phone'
 import { linkedPhoneForReservation } from './reservation-link'
@@ -185,14 +213,16 @@ function readyTarget(room: RoomToday, need: CleaningNeed, cleanedToday: boolean)
   return null
 }
 
-export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB, tz: string) {
+export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CleaningSource, tz: string) {
   const today = localDate(new Date(), tz)
   const dayStart = startOfToday(tz).toISOString()
+  const home = await staffHomeTenant(db, tenantId)
   const [rooms, { data: rows }, requests, { data: staff }] = await Promise.all([
-    roomsToday(cb, today),
+    sourceRoomsToday(db, tenantId, cb, today, tz),
     db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation, ready_notified_at, declined_date, helper_staff_id, helper_date').eq('tenant_id', tenantId),
     openCleaningRequests(db, tenantId),
-    db.from('cleaning_staff').select('id, name, room_ids, active, clocked_in, clocked_in_at').eq('tenant_id', tenantId),
+    // The team works for the home hotel (Lalo's houses are cleaned by Soirée's cleaners).
+    db.from('cleaning_staff').select('id, name, room_ids, active, clocked_in, clocked_in_at').eq('tenant_id', home),
   ])
   const rec = new Map(((rows ?? []) as CleaningRow[]).map((r) => [r.room_id, r]))
   const matched = new Set<string>()
@@ -309,7 +339,7 @@ export interface MarkResult {
 export async function updateRoom(args: {
   db: SupabaseClient
   tenantId: string
-  cb: CB
+  cb: CleaningSource
   tz: string
   roomId: string
   action: 'clean' | 'dirty' | 'service_on' | 'service_off' | 'notify' | 'declined'
@@ -320,7 +350,7 @@ export async function updateRoom(args: {
 }): Promise<MarkResult> {
   const { db, tenantId, cb, tz, roomId, action, by } = args
   const today = localDate(new Date(), tz)
-  const rooms = await roomsToday(cb, today)
+  const rooms = await sourceRoomsToday(db, tenantId, cb, today, tz)
   const room = rooms.find((r) => r.id === roomId)
   if (!room) return { ok: false, error: 'Room not found' }
 
@@ -446,7 +476,7 @@ async function composeReadyMessage(db: SupabaseClient, conversationId: string | 
 export async function notifyRoomReady(
   db: SupabaseClient,
   tenantId: string,
-  cb: CB,
+  cb: CleaningSource,
   stay: RoomStay,
   roomName: string
 ): Promise<{ sent: boolean; channels: string[]; skipped?: string; error?: string }> {
@@ -455,7 +485,7 @@ export async function notifyRoomReady(
 
   let contact: { phone: string | null; email: string | null } = { phone: null, email: null }
   try {
-    contact = await getReservationGuestContact(cb, stay.reservationID)
+    contact = isLodgify(cb) ? await guestContactLodgify(cb.lodgify, stay.reservationID) : await getReservationGuestContact(cb, stay.reservationID)
   } catch {
     // Fall back to the number the guest linked by quoting the booking.
   }
