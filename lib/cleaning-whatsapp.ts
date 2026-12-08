@@ -26,8 +26,9 @@ export async function processCleaningReadyMessage(
   const isCleaning = parseEscalationContacts(tenant?.escalation_contacts).some(
     (c) => (c.key.includes('clean') || c.key.includes('limpieza') || c.key.includes('housekeeping')) && samePhone(c.phone, fromPhone)
   )
-  const { data: cleaners } = await db.from('cleaning_staff').select('phone').eq('tenant_id', tenantId).eq('active', true)
-  if (!isCleaning && !(cleaners ?? []).some((c) => samePhone(c.phone as string, fromPhone))) return { handled: false }
+  const { data: cleaners } = await db.from('cleaning_staff').select('id, name, phone').eq('tenant_id', tenantId).eq('active', true)
+  const me = (cleaners ?? []).find((c) => samePhone(c.phone as string, fromPhone))
+  if (!isCleaning && !me) return { handled: false }
 
   const cb = await cloudbedsForTenant(db, tenantId)
   if (!cb) return { handled: false }
@@ -50,7 +51,7 @@ export async function processCleaningReadyMessage(
 
   const lines: string[] = []
   for (const room of hits) {
-    const res = await updateRoom({ db, tenantId, cb, tz, roomId: room.id, action: 'clean', by: 'WhatsApp (limpieza)' })
+    const res = await updateRoom({ db, tenantId, cb, tz, roomId: room.id, action: 'clean', by: me ? (me.name as string) : 'WhatsApp (limpieza)', staff: me ? { id: me.id as string, name: me.name as string } : null })
     if (!res.ok) {
       lines.push(`⚠️ ${room.name}: no pude marcarla (${res.error ?? 'error'}).`)
       continue

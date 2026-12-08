@@ -65,6 +65,8 @@ export interface BoardRoom {
   need: CleaningNeed
   /** Already cleaned today (only meaningful when need ≠ none). */
   doneToday: boolean
+  /** The guest didn't want cleaning today (room ready, no work recorded). */
+  declinedToday: boolean
   clean: boolean
   statusAt: string | null
   statusBy: string | null
@@ -96,6 +98,7 @@ interface CleaningRow {
   skip_date: string | null
   ready_notified_reservation: string | null
   ready_notified_at: string | null
+  declined_date: string | null
 }
 
 /** "Habitación 3", "hab. 3", "Room 3", "#3" → "3"; "Suite Mar" → "suitemar". */
@@ -166,6 +169,13 @@ async function openCleaningRequests(db: SupabaseClient, tenantId: string): Promi
   }))]
 }
 
+/** Which paid unit a room clean counts as: check-out and 4th-day cleans are full, stay-over cleans half. */
+function workKindFor(room: RoomToday, _extraToday: boolean, today: string): 'half' | 'full' {
+  if (room.departure) return 'full'
+  if (room.stay) return scheduledService(room.stay.start, today) ?? 'half' // extra / requested stay-over clean = half
+  return 'full'
+}
+
 /** The guest who should hear "your room is ready" for this room today, if any. */
 function readyTarget(room: RoomToday, need: CleaningNeed, cleanedToday: boolean): { kind: 'arrival' | 'stay'; stay: RoomStay } | null {
   if (room.arrival && room.arrival.status !== 'checked_in') return { kind: 'arrival', stay: room.arrival }
@@ -178,7 +188,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
   const dayStart = startOfToday(tz).toISOString()
   const [rooms, { data: rows }, requests, { data: staff }] = await Promise.all([
     roomsToday(cb, today),
-    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation, ready_notified_at').eq('tenant_id', tenantId),
+    db.from('room_cleaning').select('room_id, room_name, status, status_at, status_by, service_date, skip_date, ready_notified_reservation, ready_notified_at, declined_date').eq('tenant_id', tenantId),
     openCleaningRequests(db, tenantId),
     db.from('cleaning_staff').select('id, name, room_ids, active, clocked_in, clocked_in_at').eq('tenant_id', tenantId),
   ])
@@ -228,6 +238,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
       stay: room.stay,
       need,
       doneToday: need !== 'none' && cleanedToday,
+      declinedToday: r?.declined_date === today && cleanedToday,
       clean,
       statusAt: r?.status_at ?? null,
       statusBy: r?.status_by ?? null,
@@ -244,8 +255,31 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: CB
   })
 
   board.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+  // Work registry for today: units per staff member and type (cleaners are paid per unit).
+  const { data: work } = await db
+    .from('cleaning_tasks')
+    .select('staff_name, kind')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'done')
+    .gte('done_at', dayStart)
+  const perStaff = new Map<string, { room_check: number; half: number; full: number }>()
+  for (const w of work ?? []) {
+    const k = String(w.staff_name ?? '—')
+    const row = perStaff.get(k) ?? { room_check: 0, half: 0, full: 0 }
+    row[w.kind as 'room_check' | 'half' | 'full']++
+    perStaff.set(k, row)
+  }
+  const { data: openTasks } = await db
+    .from('cleaning_tasks')
+    .select('id, room_id, room_name, kind, staff_name, created_at')
+    .eq('tenant_id', tenantId)
+    .eq('status', 'open')
+    .order('created_at')
+
   return {
     today,
+    workToday: [...perStaff.entries()].map(([name, c]) => ({ name, ...c })),
+    openTasks: openTasks ?? [],
     rooms: board,
     otherRequests: requests.filter((q) => !matched.has(q.id)),
     staff: (staff ?? []).filter((m) => m.active).map((m) => ({ id: m.id as string, name: m.name as string, clockedIn: Boolean(m.clocked_in), clockedInAt: (m.clocked_in_at as string | null) ?? null })),
@@ -272,9 +306,11 @@ export async function updateRoom(args: {
   cb: CB
   tz: string
   roomId: string
-  action: 'clean' | 'dirty' | 'service_on' | 'service_off' | 'notify'
+  action: 'clean' | 'dirty' | 'service_on' | 'service_off' | 'notify' | 'declined'
   by: string
   notify?: boolean
+  /** The cleaner doing the work (cleaner page / WhatsApp). Marking a room clean records one paid unit for them. */
+  staff?: { id: string; name: string } | null
 }): Promise<MarkResult> {
   const { db, tenantId, cb, tz, roomId, action, by } = args
   const today = localDate(new Date(), tz)
@@ -296,12 +332,40 @@ export async function updateRoom(args: {
     return { ok: true }
   }
 
-  if (action === 'clean' || action === 'dirty') {
+  // The guest didn't want cleaning: the room counts as ready today, but NO unit of work is recorded (cleaners are paid per unit).
+  if (action === 'declined') {
     const { error } = await db
       .from('room_cleaning')
-      .upsert({ ...base, status: action, status_at: new Date().toISOString(), status_by: by }, { onConflict: 'tenant_id,room_id' })
+      .upsert({ ...base, status: 'clean', status_at: new Date().toISOString(), status_by: `${by} (no quiso limpieza)`, declined_date: today }, { onConflict: 'tenant_id,room_id' })
+    if (error) return { ok: false, error: error.message }
+    await logEvent(db, tenantId, roomId, room.name, 'declined', `No quiso limpieza — ${by}`)
+    return { ok: true }
+  }
+
+  if (action === 'clean' || action === 'dirty') {
+    const dayStart = startOfToday(tz).toISOString()
+    const alreadyCleanToday = existing?.status === 'clean' && existing.status_at >= dayStart
+    const { error } = await db
+      .from('room_cleaning')
+      .upsert({ ...base, status: action, status_at: new Date().toISOString(), status_by: by, ...(action === 'clean' ? { declined_date: null } : {}) }, { onConflict: 'tenant_id,room_id' })
     if (error) return { ok: false, error: error.message }
     await logEvent(db, tenantId, roomId, room.name, action === 'clean' ? 'marked_clean' : 'marked_dirty', `${action === 'clean' ? 'Limpia / lista' : 'Sucia'} — ${by}`)
+    // Work registry: one unit per room cleaned (full on check-out / full days, half on half days and extra cleans).
+    if (action === 'clean' && !alreadyCleanToday) {
+      const kind = workKindFor(room, existing?.service_date === today, today)
+      await db.from('cleaning_tasks').insert({
+        tenant_id: tenantId,
+        staff_id: args.staff?.id ?? null,
+        staff_name: args.staff?.name ?? by,
+        room_id: roomId,
+        room_name: room.name,
+        kind,
+        status: 'done',
+        source: 'room_marked',
+        done_at: new Date().toISOString(),
+        done_by: args.staff?.name ?? by,
+      })
+    }
     // Marking clean never messages anyone: the panel then offers "Tell guest it's ready" as a choice.
     return { ok: true }
   }

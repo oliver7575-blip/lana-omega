@@ -117,3 +117,26 @@ alter table public.cleaning_staff
 
 -- Phone number on panel staff accounts (applied 2026-12-08).
 alter table public.staff_users add column if not exists phone text;
+
+-- Cleaning work registry (applied 2026-12-08). One done row = one paid unit (room_check / half / full) by a staff member.
+create table if not exists public.cleaning_tasks (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  staff_id uuid references public.cleaning_staff(id) on delete set null,
+  staff_name text,
+  room_id text not null,
+  room_name text,
+  kind text not null check (kind in ('room_check','half','full')),
+  status text not null default 'open' check (status in ('open','done')),
+  created_at timestamptz not null default now(),
+  done_at timestamptz,
+  done_by text,
+  source text not null default 'added' check (source in ('added','room_marked'))
+);
+create index if not exists cleaning_tasks_open on public.cleaning_tasks (tenant_id, status, created_at desc);
+alter table public.cleaning_tasks enable row level security;
+create policy cleaning_tasks_tenant_isolation on public.cleaning_tasks for all
+  using (tenant_id = current_tenant_id()) with check (tenant_id = current_tenant_id());
+alter publication supabase_realtime add table public.cleaning_tasks;
+-- A guest who declined cleaning: room counts as ready, but no unit of work is recorded.
+alter table public.room_cleaning add column if not exists declined_date date;

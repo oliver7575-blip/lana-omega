@@ -5,7 +5,7 @@ import { updateRoom } from '@/lib/cleaning'
 
 export const maxDuration = 60
 
-const ACTIONS = ['clean', 'dirty', 'service_on', 'service_off', 'notify'] as const
+const ACTIONS = ['clean', 'dirty', 'service_on', 'service_off', 'notify', 'declined'] as const
 
 /** Marks a room clean/dirty, switches today's stay-over service, or re-sends "room ready" to the arriving guest. */
 export async function POST(request: Request, { params }: { params: Promise<{ roomId: string }> }) {

@@ -34,6 +34,7 @@ interface Room {
   stay: Stay | null
   need: Need
   doneToday: boolean
+  declinedToday: boolean
   clean: boolean
   statusAt: string | null
   statusBy: string | null
@@ -47,7 +48,10 @@ interface Room {
   requests: Request[]
   cleaners: string[]
 }
-interface Board { today: string; rooms: Room[]; otherRequests: Request[]; staff: { id: string; name: string; clockedIn: boolean; clockedInAt: string | null }[]; events: { id: string; room_name: string; event_type: string; detail: string; created_at: string }[]; timezone: string }
+interface Board {
+  workToday: { name: string; room_check: number; half: number; full: number }[]
+  openTasks: { id: string; room_id: string; room_name: string | null; kind: 'room_check' | 'half' | 'full'; staff_name: string | null; created_at: string }[]
+  today: string; rooms: Room[]; otherRequests: Request[]; staff: { id: string; name: string; clockedIn: boolean; clockedInAt: string | null }[]; events: { id: string; room_name: string; event_type: string; detail: string; created_at: string }[]; timezone: string }
 
 const OCC: Record<Occupancy, { label: string; icon: string; cls: string }> = {
   vacant: { label: 'Vacant', icon: '○', cls: 'border-white/15 bg-white/[0.04] text-[#9fb3dc]' },
@@ -76,7 +80,10 @@ async function api<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   return json as T
 }
 
+const KIND_LABEL = { room_check: 'Room check', half: 'Half clean', full: 'Full clean' } as const
+
 function NeedBadge({ r }: { r: Room }) {
+  if (r.declinedToday) return <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[12px] text-[#cfdcff]">🚫 Guest declined cleaning</span>
   if (r.need === 'none') {
     return <span className="text-[12px] text-[#9fb3dc]/70">{r.skippedToday ? '⏭ Skipped today' : '— No cleaning'}</span>
   }
@@ -205,6 +212,11 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
       ) : (
         <button disabled={busy !== null} onClick={() => act(r, 'dirty')} className="text-red-300/90 hover:text-red-200">Mark dirty</button>
       )}
+      {(!r.clean || (r.need !== 'none' && !r.doneToday)) && (
+        <button disabled={busy !== null} onClick={() => act(r, 'declined')} className="text-[#cfdcff]/80 hover:text-white" title="Room counts as ready, no cleaning is recorded">
+          Guest declined
+        </button>
+      )}
       {r.stay && !r.departure && (
         <button disabled={busy !== null} onClick={() => act(r, r.serviceToday ? 'service_off' : 'service_on')} className="text-sky-300 hover:text-sky-200">
           {r.serviceToday ? 'Skip today' : r.skippedToday ? 'Undo skip' : '+ Half clean today'}
@@ -239,7 +251,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
 
   return (
     <>
-      <LiveRefresh tables={['room_cleaning', 'escalations', 'cleaning_requests', 'cleaning_staff']} onChange={load} pollMs={60000} />
+      <LiveRefresh tables={['room_cleaning', 'escalations', 'cleaning_requests', 'cleaning_staff', 'cleaning_tasks']} onChange={load} pollMs={60000} />
       <div className="mb-4 flex min-h-[56px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-3">
@@ -345,6 +357,11 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
                   {actions(r)}
                 </div>
                 {r.requests.length > 0 && <div className="mt-1 pl-[12%]">{requestChips(r)}</div>}
+                {(board?.openTasks ?? []).filter((t) => t.room_id === r.id).map((t) => (
+                  <div key={t.id} className="ml-[12%] mt-1 inline-flex items-center gap-1.5 rounded-lg border border-[#8fb4ff]/30 bg-[#16285c]/70 px-2.5 py-1 text-[12px] text-[#cfdcff]">
+                    📝 Task: {KIND_LABEL[t.kind]} · {t.staff_name ?? '—'} · open
+                  </div>
+                ))}
               </div>
             ))}
           </div>
@@ -365,6 +382,29 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
       )}
 
       {showStaff && <CleaningStaffModal rooms={rooms.map((r) => ({ id: r.id, name: r.name, typeName: r.typeName }))} onClose={() => setShowStaff(false)} onChanged={load} />}
+
+      <section className="mb-4 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60 px-4 py-3">
+        <h2 className="text-[14px] font-semibold text-white">Work today</h2>
+        <p className="mb-2 text-[11.5px] text-[#9fb3dc]">Units of cleaning recorded per person (cleaners are paid per unit). &quot;Guest declined&quot; is not counted.</p>
+        {(board?.workToday.length ?? 0) === 0 ? (
+          <p className="text-[12.5px] text-[#9fb3dc]">Nothing recorded yet today.</p>
+        ) : (
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="text-left text-[10.5px] uppercase tracking-[.12em] text-[#9fb3dc]">
+                <th className="py-1 font-semibold">Staff</th><th className="py-1 text-right font-semibold">Room check</th><th className="py-1 text-right font-semibold">Half</th><th className="py-1 text-right font-semibold">Full</th>
+              </tr>
+            </thead>
+            <tbody>
+              {board!.workToday.map((w) => (
+                <tr key={w.name} className="border-t border-[#8fb4ff]/15 text-[#eaf0fb]">
+                  <td className="py-1.5">{w.name}</td><td className="py-1.5 text-right">{w.room_check}</td><td className="py-1.5 text-right">{w.half}</td><td className="py-1.5 text-right">{w.full}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
       <section className="rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60 px-4 py-3">
         <h2 className="mb-2 text-[14px] font-semibold text-white">Activity</h2>

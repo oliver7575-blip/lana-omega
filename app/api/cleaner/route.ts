@@ -23,6 +23,14 @@ export async function GET(request: Request) {
     db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
     db.from('cleaning_requests').select('id, code, room_name, summary, status, created_at').eq('assigned_staff_id', staff.id).in('status', ['notified', 'accepted']).order('created_at'),
   ])
+  // Tasks the cleaner added for their own rooms (+ Tareas): open ones, plus today's finished ones.
+  const { data: tasks } = await db
+    .from('cleaning_tasks')
+    .select('id, room_id, room_name, kind, status, created_at, done_at')
+    .eq('tenant_id', staff.tenant_id)
+    .eq('staff_id', staff.id)
+    .or(`status.eq.open,done_at.gte.${new Date(Date.now() - 18 * 3600_000).toISOString()}`)
+    .order('created_at', { ascending: true })
   const tz = (tenant?.timezone as string) || 'America/Mexico_City'
   let rooms: unknown[] = []
   let roomsError: string | null = null
@@ -66,6 +74,7 @@ export async function GET(request: Request) {
     rooms,
     roomsError,
     requests: reqs ?? [],
+    tasks: tasks ?? [],
   })
 }
 
@@ -73,7 +82,7 @@ export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
-  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; requestId?: string; reservationId?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string }
 
   if (body.action === 'clock_in') {
     await clockIn(db, staff)
@@ -83,12 +92,12 @@ export async function POST(request: Request) {
     await clockOut(db, staff)
     return NextResponse.json({ ok: true })
   }
-  if ((body.action === 'clean' || body.action === 'notify') && body.roomId) {
+  if ((body.action === 'clean' || body.action === 'notify' || body.action === 'declined') && body.roomId) {
     if ((staff.room_ids ?? []).includes(body.roomId)) {
       const cb = await cloudbedsForTenant(db, staff.tenant_id)
       if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
       const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
-      const r = await updateRoom({ db, tenantId: staff.tenant_id, cb, tz: (t?.timezone as string) || 'America/Mexico_City', roomId: body.roomId, action: body.action === 'notify' ? 'notify' : 'clean', by: `${staff.name} (página de limpieza)` })
+      const r = await updateRoom({ db, tenantId: staff.tenant_id, cb, tz: (t?.timezone as string) || 'America/Mexico_City', roomId: body.roomId, action: body.action === 'notify' ? 'notify' : body.action === 'declined' ? 'declined' : 'clean', by: staff.name, staff: { id: staff.id, name: staff.name } })
       if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
       const n = r.guestNotice
       if (body.action === 'notify' && n && !n.sent) return NextResponse.json({ error: `No se pudo avisar al huésped. La oficina lo verá en el panel.` }, { status: 400 })
@@ -117,6 +126,28 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+    return NextResponse.json({ ok: true })
+  }
+  // + Tareas: a task the cleaner registers for one of their rooms (e.g. a guest asked for an extra clean).
+  if (body.action === 'add_task' && body.roomId) {
+    const kind = body.kind === 'room_check' || body.kind === 'half' || body.kind === 'full' ? body.kind : null
+    if (!kind) return NextResponse.json({ error: 'Elige un tipo de tarea' }, { status: 400 })
+    if (!(staff.room_ids ?? []).includes(body.roomId)) return NextResponse.json({ error: 'Esta habitación no está asignada a ti' }, { status: 403 })
+    const { error } = await db.from('cleaning_tasks').insert({
+      tenant_id: staff.tenant_id,
+      staff_id: staff.id,
+      staff_name: staff.name,
+      room_id: body.roomId,
+      room_name: body.roomName ?? null,
+      kind,
+    })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: body.roomId, room_name: body.roomName ?? null, event_type: 'task_added', detail: `${TASK_LABEL[kind]} añadida por ${staff.name}` })
+    return NextResponse.json({ ok: true })
+  }
+  if (body.action === 'task_done' && body.taskId) {
+    const { data: task } = await db.from('cleaning_tasks').update({ status: 'done', done_at: new Date().toISOString(), done_by: staff.name }).eq('id', body.taskId).eq('staff_id', staff.id).eq('status', 'open').select('room_id, room_name, kind').maybeSingle()
+    if (task) await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: task.room_id, room_name: task.room_name, event_type: 'task_done', detail: `${TASK_LABEL[task.kind as keyof typeof TASK_LABEL]} hecha — ${staff.name}` })
     return NextResponse.json({ ok: true })
   }
   if ((body.action === 'accept' || body.action === 'done') && body.requestId) {
@@ -239,3 +270,5 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string)
 }
 type SisterArrival = { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 type SisterDeparture = { hotel: string; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean; statusKnown: boolean }
+
+const TASK_LABEL = { room_check: 'Room check', half: 'Media limpieza', full: 'Limpieza completa' } as const
