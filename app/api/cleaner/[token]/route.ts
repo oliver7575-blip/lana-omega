@@ -65,13 +65,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     await clockOut(db, staff)
     return NextResponse.json({ ok: true })
   }
-  if (body.action === 'clean' && body.roomId) {
+  if ((body.action === 'clean' || body.action === 'notify') && body.roomId) {
     if (!(staff.room_ids ?? []).length || staff.room_ids.includes(body.roomId)) {
       const cb = await cloudbedsForTenant(db, staff.tenant_id)
       if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
       const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
-      const r = await updateRoom({ db, tenantId: staff.tenant_id, cb, tz: (t?.timezone as string) || 'America/Mexico_City', roomId: body.roomId, action: 'clean', by: `${staff.name} (página de limpieza)` })
-      return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 400 })
+      const r = await updateRoom({ db, tenantId: staff.tenant_id, cb, tz: (t?.timezone as string) || 'America/Mexico_City', roomId: body.roomId, action: body.action === 'notify' ? 'notify' : 'clean', by: `${staff.name} (página de limpieza)` })
+      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
+      const n = r.guestNotice
+      if (body.action === 'notify' && n && !n.sent) return NextResponse.json({ error: `No se pudo avisar al huésped. La oficina lo verá en el panel.` }, { status: 400 })
+      return NextResponse.json({ ok: true, sent: n?.sent ?? false })
     }
     return NextResponse.json({ error: 'Esta habitación no está asignada a ti' }, { status: 403 })
   }

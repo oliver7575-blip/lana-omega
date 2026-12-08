@@ -14,6 +14,8 @@ interface Room {
   arrival: Stay | null
   stay: Stay | null
   requests: { id: string; summary: string }[]
+  readyGuest: 'arrival' | 'stay' | null
+  notified: boolean
 }
 interface Req { id: string; code: string; room_name: string | null; summary: string; status: 'notified' | 'accepted'; created_at: string }
 interface Data {
@@ -93,7 +95,9 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
 
   const on = data.staff.clockedIn
   const toDo = data.rooms.filter((r) => (r.need !== 'none' && !r.doneToday) || !r.clean)
-  const rest = data.rooms.filter((r) => !toDo.includes(r))
+  // Just cleaned, guest not told yet: stays in view with the "tell the guest" button.
+  const toTell = data.rooms.filter((r) => !toDo.includes(r) && r.readyGuest && !r.notified)
+  const rest = data.rooms.filter((r) => !toDo.includes(r) && !toTell.includes(r))
 
   const roomCard = (r: Room) => {
     const pending = (r.need !== 'none' && !r.doneToday) || !r.clean
@@ -119,6 +123,19 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
           >
             {busy === 'clean' + r.id ? 'Guardando…' : '✓ Limpia y lista'}
           </button>
+        )}
+        {!pending && r.readyGuest && (
+          r.notified ? (
+            <p className="mt-2 text-[14px] text-emerald-200">✓ Huésped avisado</p>
+          ) : (
+            <button
+              disabled={busy !== null || !on}
+              onClick={() => act('notify', { roomId: r.id })}
+              className="mt-3 w-full rounded-xl bg-[#8b6cf0] py-3 text-[17px] font-bold text-white active:scale-[.99] disabled:opacity-40"
+            >
+              {busy === 'notify' + r.id ? 'Enviando…' : `Avisar a ${guest?.split(' ')[0] ?? 'el huésped'} que está lista`}
+            </button>
+          )
         )}
       </div>
     )
@@ -172,8 +189,9 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
           {data.roomsError && <p className="text-[14px] text-red-200">{data.roomsError}</p>}
           {!on && toDo.length > 0 && <p className="mb-2 text-[13px] text-[#9fb3dc]">Registra tu entrada para marcar habitaciones como limpias.</p>}
           <div className="space-y-3">
+            {toTell.map(roomCard)}
             {toDo.map(roomCard)}
-            {toDo.length === 0 && !data.roomsError && <p className="text-[15px] text-emerald-200">✓ Todo limpio por hoy.</p>}
+            {toDo.length === 0 && toTell.length === 0 && !data.roomsError && <p className="text-[15px] text-emerald-200">✓ Todo limpio por hoy.</p>}
           </div>
           {rest.length > 0 && (
             <details className="mt-4">
