@@ -36,7 +36,7 @@ export default function CleanerLoginPage() {
       <form onSubmit={submit} className="w-full max-w-sm">
         <p className="text-center text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">Limpieza</p>
         <h1 className="mb-8 mt-1 text-center text-[28px] font-bold text-white">Iniciar sesión</h1>
-        <label className="mb-1 block text-[14px] text-[#cfdcff]">Usuario</label>
+        <label className="mb-1 block text-[14px] text-[#cfdcff]">Usuario o correo</label>
         <input
           value={username}
           onChange={(e) => setUsername(e.target.value)}

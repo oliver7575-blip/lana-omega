@@ -157,7 +157,7 @@ export default function StaffPage() {
           {isCleaning ? (
             <>
               <div style={{ marginBottom: 8 }}>
-                <label>Username (lowercase, no spaces)</label>
+                <label>Username or email (what they type to sign in)</label>
                 <br />
                 <input value={username} autoCapitalize="none" onChange={(e) => setUsername(e.target.value)} placeholder={fullName.split(' ')[0]?.toLowerCase() || 'ana'} style={{ width: '100%', padding: 6 }} />
               </div>
