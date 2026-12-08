@@ -239,6 +239,7 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
   const departures = departuresToday
   const rooms = board.rooms.map((r) => ({
     id: r.id,
+    name: r.name,
     // Who has the room today (picked / handed over / assigned); empty = in the pot.
     takenBy: r.cleaners,
     mine: myRooms.has(r.id),
