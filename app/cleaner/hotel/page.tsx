@@ -5,14 +5,17 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
 
+interface Arrival { room: string; guest: string; time: string | null; in: boolean; ready: boolean | null }
+interface Departure { room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
+
 interface Data {
   hotel: string
   timezone: string
   staff: { name: string; clockedIn: boolean }
   today: string
   counts: { arrivals: number; departures: number; inHouse: number; toClean: number; clean: number; total: number }
-  arrivals: { room: string; guest: string; time: string | null; in: boolean; ready: boolean | null }[]
-  departures: { room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }[]
+  arrivals: { today: Arrival[]; tomorrow: Arrival[] }
+  departures: { today: Departure[]; tomorrow: Departure[] }
   rooms: { name: string; occupancy: string; clean: boolean; need: string; doneToday: boolean; cleaners: string[]; guest: string | null }[]
   onShift: string[]
 }
@@ -32,6 +35,8 @@ export default function CleanerHotelPage() {
   const router = useRouter()
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [arrDay, setArrDay] = useState<'today' | 'tomorrow'>('today')
+  const [depDay, setDepDay] = useState<'today' | 'tomorrow'>('today')
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +61,16 @@ export default function CleanerHotelPage() {
     router.push('/login')
     router.refresh()
   }
+
+  const dayToggle = (value: 'today' | 'tomorrow', set: (v: 'today' | 'tomorrow') => void) => (
+    <div className="flex rounded-full border border-[#8fb4ff]/25 bg-[#16285c]/70 p-0.5 text-[13px]">
+      {(['today', 'tomorrow'] as const).map((d) => (
+        <button key={d} onClick={() => set(d)} className={`rounded-full px-3 py-1 font-semibold ${value === d ? 'bg-white text-[#0b1633]' : 'text-[#cfdcff]'}`}>
+          {d === 'today' ? 'Hoy' : 'Mañana'}
+        </button>
+      ))}
+    </div>
+  )
 
   const card = (label: string, value: string | number, color: string) => (
     <div className="rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/60 px-3 py-3 text-center">
@@ -90,36 +105,46 @@ export default function CleanerHotelPage() {
             {data.onShift.length > 0 && <p className="mt-2 text-[13px] text-[#9fb3dc]">En turno: {data.onShift.join(', ')}</p>}
 
             <section className="mt-6">
-              <h2 className="mb-2 text-[17px] font-semibold text-white">Llegadas</h2>
-              {data.arrivals.length === 0 && <p className="text-[14px] text-[#9fb3dc]">Nadie llega hoy.</p>}
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-[17px] font-semibold text-white">Llegadas</h2>
+                {dayToggle(arrDay, setArrDay)}
+              </div>
+              {data.arrivals[arrDay].length === 0 && <p className="text-[14px] text-[#9fb3dc]">Nadie llega {arrDay === 'today' ? 'hoy' : 'mañana'}.</p>}
               <div className="divide-y divide-[#8fb4ff]/15 rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
-                {data.arrivals.map((a, i) => (
+                {data.arrivals[arrDay].map((a, i) => (
                   <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{a.guest}</p>
                       <p className="text-[13px] text-[#9fb3dc]">Hab. {a.room}{a.time ? ` · llega ${a.time}` : ''}</p>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.in ? 'bg-emerald-500/20 text-emerald-200' : a.ready ? 'bg-violet-500/20 text-violet-200' : 'bg-red-500/20 text-red-200'}`}>
-                      {a.in ? 'Ya llegó' : a.ready ? 'Lista' : 'Sin limpiar'}
-                    </span>
+                    {arrDay === 'today' && (
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.in ? 'bg-emerald-500/20 text-emerald-200' : a.ready ? 'bg-violet-500/20 text-violet-200' : 'bg-red-500/20 text-red-200'}`}>
+                        {a.in ? 'Ya llegó' : a.ready ? 'Lista' : 'Sin limpiar'}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
             </section>
 
             <section className="mt-6">
-              <h2 className="mb-2 text-[17px] font-semibold text-white">Salidas</h2>
-              {data.departures.length === 0 && <p className="text-[14px] text-[#9fb3dc]">Nadie sale hoy.</p>}
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-[17px] font-semibold text-white">Salidas</h2>
+                {dayToggle(depDay, setDepDay)}
+              </div>
+              {data.departures[depDay].length === 0 && <p className="text-[14px] text-[#9fb3dc]">Nadie sale {depDay === 'today' ? 'hoy' : 'mañana'}.</p>}
               <div className="divide-y divide-[#8fb4ff]/15 rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
-                {data.departures.map((d, i) => (
+                {data.departures[depDay].map((d, i) => (
                   <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{d.guest}</p>
                       <p className="text-[13px] text-[#9fb3dc]">Hab. {d.room}</p>
                     </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.doneToday ? 'bg-emerald-500/20 text-emerald-200' : d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
-                      {d.doneToday ? 'Limpia' : d.out ? 'Ya salió · limpiar' : 'Todavía dentro'}
-                    </span>
+                    {depDay === 'today' && (
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.doneToday ? 'bg-emerald-500/20 text-emerald-200' : d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
+                        {d.doneToday ? 'Limpia' : d.out ? 'Ya salió · limpiar' : 'Todavía dentro'}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>

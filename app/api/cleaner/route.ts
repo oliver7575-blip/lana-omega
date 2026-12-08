@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { createClient } from '@/lib/supabase/server'
+import { cleanerSession as staffFor } from '@/lib/cleaner-session'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { cleaningBoard, updateRoom } from '@/lib/cleaning'
-import { dashList } from '@/lib/cloudbeds-ops'
+import { addDays, dashList } from '@/lib/cloudbeds-ops'
 import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
 
 export const maxDuration = 60
@@ -12,15 +12,6 @@ export const maxDuration = 60
  * The signed-in cleaner's own page: clock in / out, their rooms for today with "clean & ready" and
  * "tell the guest", and the guest requests sent to them (accept / done).
  */
-async function staffFor() {
-  const { data: { user } } = await (await createClient()).auth.getUser()
-  if (!user || (user.app_metadata as { role?: string })?.role !== 'cleaner') return null
-  const db = createServiceClient()
-  const { data } = await db.from('cleaning_staff').select('*').eq('auth_uid', user.id).maybeSingle()
-  if (!data || !data.active) return null
-  return { db, staff: data as CleaningStaffRow }
-}
-
 export async function GET(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
@@ -96,16 +87,26 @@ export async function POST(request: Request) {
 /** "Hotel hoy": the day at a glance for cleaning staff — arrivals (with times), departures, who is in, every room's state. */
 async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string) {
   const today = board.today
-  const arrivalsList = await dashList(cb, 'arrivals', today).catch(() => [])
-  const departures = board.rooms
+  const tomorrow = addDays(today, 1)
+  const [arrToday, arrTomorrow, depTomorrow] = await Promise.all([
+    dashList(cb, 'arrivals', today).catch(() => []),
+    dashList(cb, 'arrivals', tomorrow).catch(() => []),
+    dashList(cb, 'departures', tomorrow).catch(() => []),
+  ])
+  const departuresToday = board.rooms
     .filter((r) => r.departure)
     .map((r) => ({ room: r.name, guest: r.departure!.guestName, out: r.departure!.status === 'checked_out', clean: r.clean, doneToday: r.doneToday }))
+  const departuresTomorrow = depTomorrow.map((d) => ({ room: d.room, guest: d.guestName, out: false, clean: true, doneToday: false }))
   const roomByRes = new Map(board.rooms.filter((r) => r.arrival).map((r) => [r.arrival!.reservationID, r]))
-  const arrivals = arrivalsList.map((a) => {
-    const r = roomByRes.get(a.reservationID)
-    return { room: r?.name ?? a.room, guest: a.guestName, time: a.arrivalTime, in: a.status === 'checked_in', ready: r ? r.clean : null }
-  })
-  arrivals.sort((x, y) => (x.time ?? '99').localeCompare(y.time ?? '99'))
+  const mapArr = (list: typeof arrToday, isToday: boolean) =>
+    list
+      .map((a) => {
+        const r = isToday ? roomByRes.get(a.reservationID) : undefined
+        return { room: r?.name ?? a.room, guest: a.guestName, time: a.arrivalTime, in: a.status === 'checked_in', ready: isToday ? (r ? r.clean : null) : null }
+      })
+      .sort((x, y) => (x.time ?? '99').localeCompare(y.time ?? '99'))
+  const arrivals = mapArr(arrToday, true)
+  const departures = departuresToday
   const rooms = board.rooms.map((r) => ({
     name: r.name,
     occupancy: r.occupancy,
@@ -126,8 +127,8 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
       clean: board.rooms.filter((r) => r.clean).length,
       total: board.rooms.length,
     },
-    arrivals,
-    departures,
+    arrivals: { today: arrivals, tomorrow: mapArr(arrTomorrow, false) },
+    departures: { today: departures, tomorrow: departuresTomorrow },
     rooms,
     onShift: board.staff.filter((m) => m.clockedIn).map((m) => m.name),
   }
