@@ -12,11 +12,12 @@ interface StaffMember {
   created_at: string
 }
 
-const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', cleaning: 'Cleaning', staff: 'Staff' }
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', cleaning: 'Cleaning', maintenance: 'Maintenance', staff: 'Staff' }
 const ROLE_HELP: Record<string, string> = {
   owner: 'Full access to the panel, including deleting the hotel.',
   admin: 'Full access to the panel and settings.',
   cleaning: 'Signs in on the normal login page with their username — sees only their cleaning page (clock in/out, rooms, guest requests). Assign their rooms under Maintenance → Cleaning → Cleaning staff.',
+  maintenance: 'Signs in on the normal login page with their username — sees the hotel day, calendar and their own maintenance tasks (can’t pick or assign rooms). Linked to the Maintenance staff member with the same phone number, or added there.',
 }
 
 export default function StaffPage() {
@@ -29,7 +30,7 @@ export default function StaffPage() {
   const [role, setRole] = useState('admin')
   const [phone, setPhone] = useState('+52')
   const [username, setUsername] = useState('')
-  const isCleaning = role === 'cleaning'
+  const isCleaning = role === 'cleaning' || role === 'maintenance'
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -120,7 +121,7 @@ export default function StaffPage() {
             <strong>{s.full_name || s.email}</strong> — {ROLE_LABEL[s.role] ?? s.role}
             <br />
             <span style={{ color: 'rgba(231,233,240,0.55)', fontSize: 13 }}>
-              {s.role === 'cleaning' ? `Username: ${s.email}` : s.email}
+              {s.role === 'cleaning' || s.role === 'maintenance' ? `Username: ${s.email}` : s.email}
               {s.phone ? ` · +${s.phone}` : ''}
             </span>
           </div>
@@ -141,6 +142,7 @@ export default function StaffPage() {
               <option value="owner">Owner</option>
               <option value="admin">Admin</option>
               <option value="cleaning">Cleaning</option>
+              <option value="maintenance">Maintenance</option>
             </select>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>{ROLE_HELP[role]}</p>
           </div>

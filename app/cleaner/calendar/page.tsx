@@ -159,7 +159,7 @@ export default function CleanerCalendarPage() {
     <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-3xl">
         <div className="flex items-center justify-between">
-          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">Limpieza</p>
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">Calendario</p>
           <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
         </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Calendario</h1>

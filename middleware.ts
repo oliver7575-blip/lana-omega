@@ -37,7 +37,8 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname
   const isCleanerLogin = path.startsWith('/cleaner/login')
   const isCleanerArea = path === '/cleaner' || path.startsWith('/cleaner/')
-  const isCleaner = (user?.app_metadata as { role?: string } | undefined)?.role === 'cleaner'
+  // Maintenance logins use the same staff app (read-only rooms, their maintenance tasks).
+  const isCleaner = ['cleaner', 'maintenance'].includes(String((user?.app_metadata as { role?: string } | undefined)?.role ?? ''))
   const isApiRoute = request.nextUrl.pathname.startsWith('/api')
   const isAuthCallback = request.nextUrl.pathname.startsWith('/auth/callback')
 

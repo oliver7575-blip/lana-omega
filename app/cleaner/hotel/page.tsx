@@ -28,6 +28,7 @@ interface Data {
   hotels: string[]
   timezone: string
   staff: { name: string; clockedIn: boolean }
+  canPick?: boolean
   today: string
   counts: { arrivals: number; departures: number; inHouse: number; toClean: number; clean: number; total: number }
   arrivals: { today: Arrival[]; tomorrow: Arrival[] }
@@ -197,7 +198,7 @@ export default function CleanerHotelPage() {
     <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-md">
         <div className="flex items-center justify-between">
-          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data?.hotel ?? ''} · Limpieza</p>
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data?.hotel ?? ''} · {data?.canPick === false ? 'Mantenimiento' : 'Limpieza'}</p>
           <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
         </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Hotel hoy</h1>
@@ -288,7 +289,7 @@ export default function CleanerHotelPage() {
 
             <section className="mt-6">
               <h2 className="text-[17px] font-semibold text-white">Habitaciones</h2>
-              <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una habitación para añadirla a tus tareas.</p>
+              {data.canPick !== false && <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una habitación para añadirla a tus tareas.</p>}
               <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#cfdcff]">
                 <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-red-400" />Completa</span>
                 <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-300" />Media</span>
@@ -302,8 +303,8 @@ export default function CleanerHotelPage() {
                     <button
                       key={r.id}
                       disabled={busy !== null}
-                      onClick={() => pickRoom(r)}
-                      className={`relative rounded-xl border-2 px-3 py-2.5 text-left active:scale-[.98] ${COLOR[c].box} ${r.mine ? '!border-white ring-2 ring-white/60' : taken ? 'border-dashed opacity-80' : ''}`}
+                      onClick={() => (data.canPick === false ? undefined : pickRoom(r))}
+                      className={`relative rounded-xl border-2 px-3 py-2.5 text-left ${data.canPick === false ? 'cursor-default' : 'active:scale-[.98]'} ${COLOR[c].box} ${r.mine ? '!border-white ring-2 ring-white/60' : taken ? 'border-dashed opacity-80' : ''}`}
                     >
                       <div className="flex items-center justify-between">
                         <p className="text-[20px] font-bold text-white">#{r.name}</p>

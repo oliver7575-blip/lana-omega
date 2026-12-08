@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { normalizePhone } from '@/lib/phone'
-import { deleteCleaner, saveCleanerLogin } from '@/lib/cleaner-account'
+import { createMaintenanceLogin, deleteCleaner, deleteMaintenanceLogin, maintenanceLogins, saveCleanerLogin } from '@/lib/cleaner-account'
 
 /** Roles you can give a new account: Owner and Admin use the panel; Cleaning gets the cleaner page only. */
 const PANEL_ROLES = ['owner', 'admin']
@@ -33,10 +33,26 @@ export async function GET() {
     .not('auth_uid', 'is', null)
     .order('created_at', { ascending: true })
 
+  // Maintenance staff with a login for the staff app (role "maintenance").
+  const { data: me } = await supabase.from('staff_users').select('tenant_id').eq('auth_uid', user.id).maybeSingle()
+  let maint: { id: string; email: string; full_name: string; role: string; phone: string; created_at: string }[] = []
+  if (me?.tenant_id) {
+    const db = createServiceClient()
+    const logins = await maintenanceLogins(db, me.tenant_id as string).catch(() => [])
+    if (logins.length) {
+      const { data: rows } = await db.from('maintenance_staff').select('id, name, phone').in('id', logins.map((l) => l.staffId))
+      maint = logins.map((l) => {
+        const r = (rows ?? []).find((x) => x.id === l.staffId)
+        return { id: l.staffId, email: l.username, full_name: String(r?.name ?? ''), role: 'maintenance', phone: String(r?.phone ?? ''), created_at: l.createdAt }
+      })
+    }
+  }
+
   return NextResponse.json({
     staff: [
       ...(staff ?? []),
       ...(cleaners ?? []).map((c) => ({ id: c.id, email: c.username, full_name: c.name, role: 'cleaning', phone: c.phone, created_at: c.created_at })),
+      ...maint,
     ],
   })
 }
@@ -95,6 +111,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ staff: { id: cleaner.id, full_name: fullName.trim(), email: login.username, role: 'cleaning' } })
   }
 
+  // Maintenance: a maintenance staff member with a username + password for the staff app.
+  if (role === 'maintenance') {
+    if (!fullName?.trim()) return NextResponse.json({ error: 'Full name is required' }, { status: 400 })
+    const phone = normalizePhone(body.phone)
+    if (phone.length < 8) return NextResponse.json({ error: 'Enter the full WhatsApp number including country code, e.g. +52 958 123 4567' }, { status: 400 })
+    if (!password) return NextResponse.json({ error: 'Choose a password' }, { status: 400 })
+    const r = await createMaintenanceLogin(createServiceClient(), callerRow.tenant_id as string, {
+      name: fullName.trim(), phone, username: body.username || fullName.trim().split(' ')[0], password,
+    })
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
+    return NextResponse.json({ staff: { id: r.staffId, full_name: fullName.trim(), email: r.username, role: 'maintenance' } })
+  }
+
   if (!email || !password) {
     return NextResponse.json({ error: 'email and password are required' }, { status: 400 })
   }
@@ -104,7 +133,7 @@ export async function POST(request: Request) {
   }
 
   if (!role || !PANEL_ROLES.includes(role)) {
-    return NextResponse.json({ error: 'Choose a role: Owner, Admin or Cleaning' }, { status: 400 })
+    return NextResponse.json({ error: 'Choose a role: Owner, Admin, Cleaning or Maintenance' }, { status: 400 })
   }
   const finalRole = role
 
@@ -191,6 +220,10 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'staffId is required' }, { status: 400 })
   }
 
+  if (targetKind === 'maintenance') {
+    const r = await deleteMaintenanceLogin(createServiceClient(), callerRow.tenant_id as string, staffId)
+    return r.ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: r.error }, { status: 400 })
+  }
   if (targetKind === 'cleaning') {
     const r = await deleteCleaner(createServiceClient(), staffId, callerRow.tenant_id as string)
     return r.ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: r.error }, { status: 400 })

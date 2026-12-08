@@ -8,6 +8,7 @@ import { dirtyRoomsForCheckIn } from '@/lib/room-readiness'
 import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { ACTIVE_STATUSES, acknowledgeTask, completeTask as completeMaintTask, loadEngineContext, logEvent, requestHelp, type StaffRow as MaintStaffRow, type TaskRow } from '@/lib/maintenance-engine'
 import { acceptRequest, alreadyTakenText, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
 import { addTask, completeTask, dayStartIso, decideTransfer, deleteTask, pickRoom, returnRoom, roomsForCleaner, type TaskKind } from '@/lib/cleaning-tasks'
 
@@ -21,6 +22,10 @@ export async function GET(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
+  // Maintenance login: "Mis tareas" = their maintenance tasks (Hotel hoy falls through below, read-only).
+  if (s.role === 'maintenance' && new URL(request.url).searchParams.get('view') !== 'hotel') {
+    return NextResponse.json(await maintenanceFeed(db, staff))
+  }
   const [{ data: tenant }, { data: reqs }] = await Promise.all([
     db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
     // Open requests (anyone working can take them) + the ones she accepted. Taken by someone else → gone.
@@ -78,6 +83,9 @@ export async function GET(request: Request) {
           hotel: tenant?.name ?? '',
           hotels: [String(tenant?.name ?? ''), ...sisters.names],
           staff: { name: staff.name, clockedIn: staff.clocked_in },
+          role: s.role,
+          // Maintenance staff see the rooms but can't pick or assign them.
+          canPick: s.role === 'cleaner',
           ...own,
           arrivals,
           departures,
@@ -109,6 +117,14 @@ export async function POST(request: Request) {
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
   const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string }
+
+  // Maintenance logins: check-in and their own maintenance tasks only (no rooms, no clocking, no guest requests).
+  if (s.role === 'maintenance') {
+    if (body.action === 'maint' && body.taskId && (body.kind === 'accept' || body.kind === 'help' || body.kind === 'done')) {
+      return maintenanceAction(db, staff, body.taskId, body.kind)
+    }
+    if (body.action !== 'check_in') return NextResponse.json({ error: 'Esta acción no está disponible para mantenimiento.' }, { status: 403 })
+  }
 
   if (body.action === 'clock_in') {
     await clockIn(db, staff)
@@ -376,3 +392,51 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string)
 }
 type SisterArrival = { hotel: string; hotelTenantId?: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 type SisterDeparture = { hotel: string; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean; statusKnown: boolean }
+
+/** "Mis tareas" for a maintenance login: their open maintenance tasks plus what they finished today. */
+async function maintenanceFeed(db: SupabaseClient, staff: CleaningStaffRow) {
+  const { data: tenant } = await db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single()
+  const tz = (tenant?.timezone as string) || 'America/Mexico_City'
+  const start = dayStartIso(tz)
+  const { data } = await db
+    .from('maintenance_tasks')
+    .select('id, task_code, title, description, location, priority, status, due_at, paused, completed_at')
+    .eq('tenant_id', staff.tenant_id)
+    .eq('assigned_to', staff.id)
+    .or(`status.in.(${ACTIVE_STATUSES.join(',')}),completed_at.gte.${start}`)
+    .order('due_at', { ascending: true, nullsFirst: false })
+  // Only what's due by the end of today (future scheduled tasks stay hidden until their day).
+  const endOfDay = Date.parse(start) + 24 * 3600_000
+  const tasks = (data ?? []).filter((t) => t.status !== 'scheduled' || !t.due_at || Date.parse(t.due_at as string) < endOfDay)
+  return {
+    role: 'maintenance',
+    hotel: tenant?.name ?? '',
+    timezone: tz,
+    staff: { name: staff.name, clockedIn: false, clockedInAt: null, hasRooms: false },
+    maintTasks: tasks,
+    rooms: [], allRooms: [], roomsError: null, requests: [], tasks: [], helpRequests: [],
+  }
+}
+
+/** Acepto / Necesito ayuda / Terminado from the app — same effect as the WhatsApp buttons. */
+async function maintenanceAction(db: SupabaseClient, staff: CleaningStaffRow, taskId: string, kind: 'accept' | 'help' | 'done') {
+  const ctx = await loadEngineContext(staff.tenant_id, db)
+  const { data: t } = await db.from('maintenance_tasks').select('*').eq('tenant_id', staff.tenant_id).eq('id', taskId).maybeSingle()
+  const task = t as TaskRow | null
+  if (!task || !ACTIVE_STATUSES.includes(task.status as never)) return NextResponse.json({ error: 'Esta tarea ya no está abierta.' }, { status: 409 })
+  if (task.assigned_to && task.assigned_to !== staff.id) return NextResponse.json({ error: 'Esta tarea está asignada a otra persona.' }, { status: 409 })
+  const label = `${task.task_code} ${kind === 'done' ? 'TERMINADO' : kind === 'accept' ? 'ACEPTO' : 'AYUDA'} (app)`
+  if (kind === 'done') await completeMaintTask(ctx, task, { source: 'dashboard', text: label })
+  else if (task.paused) return NextResponse.json({ error: `La tarea #${task.task_code} está en pausa por ahora.` }, { status: 409 })
+  else if (kind === 'accept') await acknowledgeTask(ctx, task, label)
+  else {
+    const { data: me } = await db
+      .from('maintenance_staff')
+      .select('id, name, phone, active, language, quiet_hours_start, quiet_hours_end, weekly_days_off, unavailable_from, unavailable_until')
+      .eq('id', staff.id)
+      .single()
+    await requestHelp(ctx, task, me as MaintStaffRow, label)
+  }
+  await logEvent(ctx, task.id, 'app_action', `${staff.name}: ${label}`).catch(() => null)
+  return NextResponse.json({ ok: true })
+}

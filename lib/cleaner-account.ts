@@ -50,3 +50,65 @@ export async function deleteCleaner(db: SupabaseClient, id: string, tenantId: st
   }
   return { ok: true }
 }
+
+/**
+ * A maintenance login (username + password) for the staff app. Linked to the maintenance staff member by phone
+ * when they already exist (Maintenance → Staff), otherwise the staff member is added. The link lives on the login
+ * (app_metadata.maintenance_staff_id); the account has no staff_users row, so it can't read hotel data.
+ */
+export async function createMaintenanceLogin(
+  db: SupabaseClient,
+  tenantId: string,
+  input: { name: string; phone: string; username: string; password: string }
+): Promise<{ ok: true; username: string; staffId: string } | { ok: false; error: string }> {
+  const username = cleanUsername(input.username)
+  if (username.length < 3) return { ok: false, error: 'Username must be at least 3 letters or numbers (no spaces)' }
+  if (input.password.length < 6) return { ok: false, error: 'Password must be at least 6 characters' }
+  const { data: all } = await db.from('maintenance_staff').select('id, phone').eq('tenant_id', tenantId)
+  const digits = (p: string) => p.replace(/\D/g, '').slice(-10)
+  let staffId = (all ?? []).find((s) => digits(String(s.phone)) === digits(input.phone))?.id as string | undefined
+  let created = false
+  if (!staffId) {
+    const { data, error } = await db.from('maintenance_staff').insert({ tenant_id: tenantId, name: input.name, phone: input.phone, active: true }).select('id').single()
+    if (error || !data) return { ok: false, error: error?.message ?? 'Could not add the maintenance staff member' }
+    staffId = data.id as string
+    created = true
+  }
+  if ((await maintenanceLogins(db, tenantId)).some((l) => l.staffId === staffId)) return { ok: false, error: 'This maintenance staff member already has a login' }
+  const { data, error } = await db.auth.admin.createUser({
+    email: cleanerEmail(username),
+    password: input.password,
+    email_confirm: true,
+    app_metadata: { role: 'maintenance', tenant_id: tenantId, maintenance_staff_id: staffId, username },
+  })
+  if (error || !data.user) {
+    if (created) await db.from('maintenance_staff').delete().eq('id', staffId)
+    return { ok: false, error: /already|registered|exists/i.test(error?.message ?? '') ? 'That username is taken — choose another' : error?.message ?? 'Could not create the login' }
+  }
+  return { ok: true, username, staffId }
+}
+
+/** The hotel's maintenance logins. */
+export async function maintenanceLogins(db: SupabaseClient, tenantId: string) {
+  const out: { authUid: string; staffId: string; username: string; createdAt: string }[] = []
+  for (let page = 1; page <= 10; page++) {
+    const { data } = await db.auth.admin.listUsers({ page, perPage: 1000 })
+    const users = data?.users ?? []
+    for (const u of users) {
+      const m = (u.app_metadata ?? {}) as { role?: string; tenant_id?: string; maintenance_staff_id?: string; username?: string }
+      if (m.role === 'maintenance' && m.tenant_id === tenantId && m.maintenance_staff_id) {
+        out.push({ authUid: u.id, staffId: m.maintenance_staff_id, username: m.username ?? '', createdAt: u.created_at })
+      }
+    }
+    if (users.length < 1000) break
+  }
+  return out
+}
+
+/** Removes a maintenance login only — the staff member stays in Maintenance (WhatsApp tasks keep working). */
+export async function deleteMaintenanceLogin(db: SupabaseClient, tenantId: string, staffId: string): Promise<{ ok: boolean; error?: string }> {
+  const login = (await maintenanceLogins(db, tenantId)).find((l) => l.staffId === staffId)
+  if (!login) return { ok: false, error: 'Login not found' }
+  const { error } = await db.auth.admin.deleteUser(login.authUid)
+  return error ? { ok: false, error: error.message } : { ok: true }
+}

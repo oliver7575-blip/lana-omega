@@ -46,7 +46,11 @@ interface Data {
   tasks: Task[]
   allRooms: PickRoom[]
   helpRequests: HelpRequest[]
+  role?: 'maintenance'
+  maintTasks?: MaintTask[]
 }
+
+interface MaintTask { id: string; task_code: string; title: string; description: string | null; location: string | null; priority: string; status: string; due_at: string | null; paused: boolean | null; completed_at: string | null }
 
 const NEED: Record<Room['need'], string> = {
   checkout: '🛏 Limpieza completa · salida',
@@ -149,6 +153,75 @@ export default function CleanerPage() {
         <div>
           <p>{error ?? 'Cargando…'}</p>
           {error && <button onClick={signOut} className="mt-4 underline">Cerrar sesión</button>}
+        </div>
+      </main>
+    )
+  }
+
+  // Maintenance login: their maintenance tasks, with the same three answers as the WhatsApp buttons.
+  if (data.role === 'maintenance') {
+    const open = (data.maintTasks ?? []).filter((t) => !t.completed_at && t.status !== 'done')
+    const done = (data.maintTasks ?? []).filter((t) => t.completed_at || t.status === 'done')
+    const STATUS: Record<string, string> = { scheduled: 'Pendiente', waiting: 'Esperando respuesta', in_progress: 'En proceso' }
+    return (
+      <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+        {confirmDialog}
+        <div className="mx-auto max-w-md">
+          <div className="flex items-center justify-between">
+            <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotel} · Mantenimiento</p>
+            <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
+          </div>
+          <h1 className="mt-1 text-[26px] font-bold text-white">Hola, {data.staff.name.split(' ')[0]}</h1>
+          <CleanerTabs active="feed" />
+          {error && <p className="mt-4 rounded-xl bg-red-500/15 px-4 py-2 text-[14px] text-red-200">{error}</p>}
+          <section className="mt-6">
+            <h2 className="mb-2 text-[17px] font-semibold text-white">Tus tareas de mantenimiento</h2>
+            {open.length === 0 && <p className="text-[14px] text-[#9fb3dc]">No tienes tareas abiertas. 🙌</p>}
+            <div className="space-y-3">
+              {open.map((t) => (
+                <div key={t.id} className={`rounded-2xl border p-4 ${t.priority === 'urgent' ? 'border-red-400/50 bg-red-500/[0.08]' : 'border-[#8fb4ff]/35 bg-[#16285c]/70'}`}>
+                  <p className="text-[13px] text-[#9fb3dc]">
+                    #{t.task_code}{t.location ? ` · ${t.location}` : ''} · {t.paused ? 'En pausa' : STATUS[t.status] ?? t.status}{t.priority === 'urgent' ? ' · 🔴 Urgente' : ''}
+                  </p>
+                  <p className="mt-1 text-[17px] font-semibold text-white">{t.title}</p>
+                  {t.description && <p className="mt-1 text-[14px] text-[#cfdcff]">{t.description}</p>}
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {t.status !== 'in_progress' && !t.paused && (
+                      <button disabled={busy !== null} onClick={() => act('maint', { taskId: t.id, kind: 'accept' })} className="col-span-2 rounded-xl bg-[#5b95f5] py-3 text-[16px] font-bold text-white disabled:opacity-50">
+                        {busy === 'maint' + t.id ? 'Guardando…' : 'Acepto'}
+                      </button>
+                    )}
+                    {!t.paused && (
+                      <button
+                        disabled={busy !== null}
+                        onClick={async () => { if (await ask(`¿Necesitas ayuda con la tarea #${t.task_code}? Se la pasamos a otra persona.`)) act('maint', { taskId: t.id, kind: 'help' }) }}
+                        className="rounded-xl border border-amber-300/50 py-3 text-[15px] font-semibold text-amber-200 disabled:opacity-50"
+                      >
+                        Necesito ayuda
+                      </button>
+                    )}
+                    <button
+                      disabled={busy !== null}
+                      onClick={async () => { if (await ask(`¿Terminaste la tarea #${t.task_code}?`)) act('maint', { taskId: t.id, kind: 'done' }) }}
+                      className={`rounded-xl bg-emerald-500 py-3 text-[16px] font-bold text-white disabled:opacity-50 ${t.paused ? 'col-span-2' : ''}`}
+                    >
+                      Terminado
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+          {done.length > 0 && (
+            <section className="mt-6">
+              <h2 className="mb-2 text-[15px] font-semibold text-[#cfdcff]">Terminadas hoy</h2>
+              <div className="space-y-2">
+                {done.map((t) => (
+                  <p key={t.id} className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.05] px-4 py-2 text-[14px] text-emerald-100">✓ #{t.task_code} · {t.title}</p>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </main>
     )
