@@ -1,3 +1,4 @@
+import { pushByPhoneNumberId } from './push'
 import { sendWhatsAppMessage } from './whatsapp-send'
 import type { EncryptedPayload } from './crypto'
 import { getMapping, sendMappedTemplate } from './message-templates'
@@ -34,6 +35,12 @@ export async function notifyStaff(
   messageTemplates?: unknown,
   guestName?: string | null
 ): Promise<EscalationResult> {
+  // Every staff alert also reaches the team's phones as a push notification (best effort, never blocks the WhatsApp alert).
+  void pushByPhoneNumberId(phoneNumberId, {
+    title: `${input.category.toUpperCase()}${input.urgency === 'urgent' ? ' — URGENTE' : ''}${input.roomNumber ? ` · Hab. ${input.roomNumber}` : ''}`,
+    body: input.summary.slice(0, 180),
+    url: '/escalations',
+  })
   const mapping = getMapping(messageTemplates, 'staff_escalation')
   if (mapping) {
     const res = await sendMappedTemplate(phoneNumberId, whatsappCredentials, staffNumber, mapping, {

@@ -2,6 +2,7 @@ import './globals.css'
 import './theme-light.css'
 import './brand-lalo.css'
 import { Inter, Playfair_Display } from 'next/font/google'
+import { headers } from 'next/headers'
 import AppFrame from '@/components/AppFrame'
 
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter' })
@@ -16,10 +17,18 @@ export const metadata = {
   description: "Conversation and reservation admin panel for Lana, the hotel concierge.",
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const host = ((await headers()).get('host') ?? '').toLowerCase()
+  const icon = host.includes('lalozipo') ? 'lalo' : 'soiree'
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="manifest" href="/api/manifest" />
+        <link rel="apple-touch-icon" href={`/icons/${icon}-180.png`} />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content={icon === 'lalo' ? 'Lalo' : 'Soirée'} />
+        <meta name="theme-color" content={icon === 'lalo' ? '#0f2d1e' : '#141418'} />
         {/* Apply the saved theme before the first paint so there is no flash. */}
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.dataset.theme='light';var b=localStorage.getItem('brand');if(b)document.documentElement.dataset.brand=b}catch(e){}" }} />
       </head>

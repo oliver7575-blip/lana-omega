@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import LiveRefresh from './LiveRefresh'
+import EnableNotifications from './EnableNotifications'
 import { setTheme, syncThemeFromAccount, useTheme } from '@/lib/theme'
 import { HOLO_BG } from '@/components/cloudbeds/ui'
 import {
@@ -254,6 +255,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
         {item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
         {item('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
+        <EnableNotifications compact />
         <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
           <div className="inline-flex rounded-full border border-line p-[2px]">
             {([['dark', 'Dark'], ['light', 'Light']] as const).map(([v, label]) => (

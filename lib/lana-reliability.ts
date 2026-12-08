@@ -140,14 +140,13 @@ export async function alertAiOutage(
   const last = t?.ai_outage_alerted_at ? new Date(t.ai_outage_alerted_at as string).getTime() : 0
   if (Date.now() - last < OUTAGE_ALERT_COOLDOWN_MIN * 60_000) return false
 
-  // Claim the slot first so concurrent failures send a single alert.
-  const claim = await db
-    .from('tenants')
-    .update({ ai_outage_alerted_at: new Date().toISOString() })
-    .eq('id', tenantId)
-    .eq('ai_outage_alerted_at', (t?.ai_outage_alerted_at as string | null) ?? null)
-    .select('id')
-  if (!claim.data?.length && last) return false
+  // Claim the slot first so concurrent failures send a single alert. ("eq null" never matches in SQL, so a
+  // first-ever alert must use "is null" — otherwise the time was never saved and every failure re-alerted.)
+  const prev = (t?.ai_outage_alerted_at as string | null) ?? null
+  let q = db.from('tenants').update({ ai_outage_alerted_at: new Date().toISOString() }).eq('id', tenantId)
+  q = prev ? q.eq('ai_outage_alerted_at', prev) : q.is('ai_outage_alerted_at', null)
+  const claim = await q.select('id')
+  if (!claim.data?.length) return false
 
   const since = new Date(Date.now() - 60 * 60_000).toISOString()
   const { data: affected } = await db
@@ -170,6 +169,8 @@ export async function alertAiOutage(
     (names.size ? ` Huéspedes afectados: ${[...names].slice(0, 8).join(', ')}.` : '') +
     ' Cuando se restablezca, Lana contestará los pendientes automáticamente.'
   const res = await notifyStaff(wa.phoneNumberId, wa.credentials, contact.phone, 'Sistema', { category: 'alerta', summary, urgency: 'urgent' }, templates, 'Lana')
+  console.log('[lana-outage] alert', res.success ? 'sent' : 'FAILED', 'to', contact.key, res.success ? '' : res.error ?? '')
+  if (!res.success) await db.from('tenants').update({ ai_outage_alerted_at: prev }).eq('id', tenantId) // let the next failure try again
   return res.success
 }
 
