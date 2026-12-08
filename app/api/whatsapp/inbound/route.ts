@@ -1086,13 +1086,17 @@ async function replyToConversation(args: {
   if (answeringTo) {
     const { data: after } = await supabase
       .from('messages')
-      .select('sender_type, created_at')
+      .select('sender_type, created_at, content')
       .eq('conversation_id', conversationId)
       .in('sender_type', ['guest', 'lana', 'staff'])
       .gt('created_at', answeringTo.created_at as string)
       .limit(20)
     const guestWroteAgain = (after ?? []).some((m) => m.sender_type === 'guest')
-    const alreadyAnswered = (after ?? []).some((m) => m.sender_type === 'lana' || m.sender_type === 'staff')
+    // Lana's outage apology is not an answer: a retry after it must still go out.
+    const outageApologies = new Set(Object.values(FALLBACK_TEXT))
+    const alreadyAnswered = (after ?? []).some(
+      (m) => m.sender_type === 'staff' || (m.sender_type === 'lana' && !outageApologies.has(String(m.content ?? '')))
+    )
     if (guestWroteAgain || alreadyAnswered) {
       console.log('[whatsapp-inbound] dropping a superseded reply', guestWroteAgain ? '(guest wrote again)' : '(already answered)')
       return { answered: false, reason: guestWroteAgain ? 'The guest wrote again — the newer message gets the answer' : 'Already answered' }
