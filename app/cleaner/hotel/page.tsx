@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
 
-interface Arrival { room: string; guest: string; time: string | null; in: boolean; ready: boolean | null }
+interface Arrival { reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 interface Departure { room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
 
 interface Data {
@@ -37,6 +37,23 @@ export default function CleanerHotelPage() {
   const [error, setError] = useState<string | null>(null)
   const [arrDay, setArrDay] = useState<'today' | 'tomorrow'>('today')
   const [depDay, setDepDay] = useState<'today' | 'tomorrow'>('today')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
+
+  async function doCheckIn(a: Arrival) {
+    if (!confirm(`¿Hacer check-in de ${a.guest} en la habitación ${a.room}?`)) return
+    setBusy(a.reservationID)
+    setFlash(null)
+    try {
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'check_in', reservationId: a.reservationID }) })
+      const json = await res.json().catch(() => ({}))
+      setFlash(res.ok ? `✓ ${a.guest} ya tiene check-in en la habitación ${a.room}.` : json.error ?? 'No se pudo hacer el check-in')
+    } catch {
+      setFlash('Sin conexión')
+    }
+    setBusy(null)
+    load()
+  }
 
   const load = useCallback(async () => {
     try {
@@ -90,6 +107,7 @@ export default function CleanerHotelPage() {
         <CleanerTabs active="hotel" />
 
         {error && <p className="mt-4 rounded-xl bg-red-500/15 px-4 py-2 text-[14px] text-red-200">{error}</p>}
+        {flash && <p className="mt-4 rounded-xl bg-white/10 px-4 py-2 text-[14px] text-white" onClick={() => setFlash(null)}>{flash}</p>}
         {!data && !error && <p className="mt-6 text-center text-[#cfdcff]">Cargando…</p>}
 
         {data && (
@@ -112,7 +130,8 @@ export default function CleanerHotelPage() {
               {data.arrivals[arrDay].length === 0 && <p className="text-[14px] text-[#9fb3dc]">Nadie llega {arrDay === 'today' ? 'hoy' : 'mañana'}.</p>}
               <div className="divide-y divide-[#8fb4ff]/15 rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
                 {data.arrivals[arrDay].map((a, i) => (
-                  <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div key={i} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{a.guest}</p>
                       <p className="text-[13px] text-[#9fb3dc]">Hab. {a.room}{a.time ? ` · llega ${a.time}` : ''}</p>
@@ -122,6 +141,16 @@ export default function CleanerHotelPage() {
                         {a.in ? 'Ya llegó' : a.ready ? 'Lista' : 'Sin limpiar'}
                       </span>
                     )}
+                  </div>
+                  {arrDay === 'today' && !a.in && (
+                    a.roomAssigned ? (
+                      <button disabled={busy !== null} onClick={() => doCheckIn(a)} className="mt-2 w-full rounded-xl bg-[#5b95f5] py-2.5 text-[15px] font-bold text-white disabled:opacity-50">
+                        {busy === a.reservationID ? 'Haciendo check-in…' : 'Hacer check-in'}
+                      </button>
+                    ) : (
+                      <p className="mt-1.5 text-[12px] text-amber-200">Sin habitación asignada — la oficina debe asignarla antes del check-in.</p>
+                    )
+                  )}
                   </div>
                 ))}
               </div>

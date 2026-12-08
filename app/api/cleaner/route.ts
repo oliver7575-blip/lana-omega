@@ -3,7 +3,8 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { cleanerSession as staffFor } from '@/lib/cleaner-session'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { cleaningBoard, updateRoom } from '@/lib/cleaning'
-import { addDays, dashList } from '@/lib/cloudbeds-ops'
+import { addDays, checkIn, dashList } from '@/lib/cloudbeds-ops'
+import { localDate } from '@/lib/tz'
 import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
 
 export const maxDuration = 60
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
-  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; requestId?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; requestId?: string; reservationId?: string }
 
   if (body.action === 'clock_in') {
     await clockIn(db, staff)
@@ -73,6 +74,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, sent: n?.sent ?? false })
     }
     return NextResponse.json({ error: 'Esta habitación no está asignada a ti' }, { status: 403 })
+  }
+  // Everyone can check guests in: only today's arrivals, with the same "room still occupied" rule as the panel.
+  if (body.action === 'check_in' && body.reservationId) {
+    const cb = await cloudbedsForTenant(db, staff.tenant_id)
+    if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
+    const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
+    const today = localDate(new Date(), (t?.timezone as string) || 'America/Mexico_City')
+    const arrivals = await dashList(cb, 'arrivals', today).catch(() => [])
+    const a = arrivals.find((x) => x.reservationID === body.reservationId)
+    if (!a) return NextResponse.json({ error: 'Esta reserva no llega hoy.' }, { status: 400 })
+    if (a.status === 'checked_in') return NextResponse.json({ ok: true })
+    if (/unassigned|^—$/.test(a.room)) return NextResponse.json({ error: 'La reserva todavía no tiene habitación asignada. Pide a la oficina que la asigne.' }, { status: 400 })
+    try {
+      await checkIn(cb, a.reservationID)
+    } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      const busy = m.match(/Room (.+) still has (.+) checked in/)
+      return NextResponse.json(
+        { error: busy ? `La habitación ${busy[1]} todavía tiene a ${busy[2]} registrado. Primero hay que hacer su salida (check-out).` : `No se pudo hacer el check-in: ${m || 'error de Cloudbeds'}` },
+        { status: 400 }
+      )
+    }
+    return NextResponse.json({ ok: true })
   }
   if ((body.action === 'accept' || body.action === 'done') && body.requestId) {
     const { data } = await db.from('cleaning_requests').select('*').eq('id', body.requestId).eq('assigned_staff_id', staff.id).maybeSingle()
@@ -102,7 +126,15 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
     list
       .map((a) => {
         const r = isToday ? roomByRes.get(a.reservationID) : undefined
-        return { room: r?.name ?? a.room, guest: a.guestName, time: a.arrivalTime, in: a.status === 'checked_in', ready: isToday ? (r ? r.clean : null) : null }
+        return {
+          reservationID: a.reservationID,
+          room: r?.name ?? a.room,
+          roomAssigned: !/unassigned|^—$/.test(a.room),
+          guest: a.guestName,
+          time: a.arrivalTime,
+          in: a.status === 'checked_in',
+          ready: isToday ? (r ? r.clean : null) : null,
+        }
       })
       .sort((x, y) => (x.time ?? '99').localeCompare(y.time ?? '99'))
   const arrivals = mapArr(arrToday, true)
