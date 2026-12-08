@@ -42,7 +42,7 @@ export default function CleanerHotelPage() {
   const [flash, setFlash] = useState<string | null>(null)
 
   async function doCheckIn(a: Arrival) {
-    if (!confirm(`¿Hacer check-in de ${a.guest} en la habitación ${a.room}?`)) return
+    if (!confirm(`¿Hacer check-in de ${a.guest} en la habitación #${a.room}?`)) return
     setBusy(a.reservationID)
     setFlash(null)
     try {
@@ -94,6 +94,12 @@ export default function CleanerHotelPage() {
   const hotelTag = (h: string) =>
     multi ? <span className={`mr-1.5 rounded px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide ${h === data?.hotel ? 'bg-[#5b95f5]/25 text-[#a9c6ff]' : 'bg-[#439654]/30 text-[#9be0a9]'}`}>{h}</span> : null
 
+  // Soirée rooms as "#4" in red; sister hotels (Lalo) keep the house name written out.
+  const roomLabel = (room: string, own: boolean) => {
+    if (!own || /unassigned|^—$/.test(room)) return <span className="text-[#cfdcff]">{room.replace('(unassigned)', '(sin asignar)')}</span>
+    return <span className="font-bold text-[#ff6b6b]">{room.split(/,\s*/).map((r) => `#${r}`).join(', ')}</span>
+  }
+
   const card = (label: string, value: string | number, color: string) => (
     <div className="rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/60 px-3 py-3 text-center">
       <p className="text-[26px] font-bold leading-none" style={{ color }}>{value}</p>
@@ -140,7 +146,7 @@ export default function CleanerHotelPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{a.guest}</p>
-                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(a.hotel)}{a.canCheckIn ? 'Hab. ' : ''}{a.room}{a.time ? ` · llega ${a.time}` : ''}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(a.hotel)}{roomLabel(a.room, a.canCheckIn)}{a.time ? ` · llega ${a.time}` : ''}</p>
                     </div>
                     {arrDay === 'today' && a.canCheckIn && (
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.in ? 'bg-emerald-500/20 text-emerald-200' : a.ready ? 'bg-violet-500/20 text-violet-200' : 'bg-red-500/20 text-red-200'}`}>
@@ -173,7 +179,7 @@ export default function CleanerHotelPage() {
                   <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{d.guest}</p>
-                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(d.hotel)}{d.statusKnown || d.hotel === data.hotel ? 'Hab. ' : ''}{d.room}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(d.hotel)}{roomLabel(d.room, d.statusKnown || d.hotel === data.hotel)}</p>
                     </div>
                     {depDay === 'today' && d.statusKnown && (
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.doneToday ? 'bg-emerald-500/20 text-emerald-200' : d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
