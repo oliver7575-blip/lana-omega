@@ -152,3 +152,6 @@ alter table public.room_cleaning add column if not exists helper_date date;
 -- Picked rooms (applied 2026-12-08).
 alter table public.cleaning_tasks drop constraint if exists cleaning_tasks_source_check;
 alter table public.cleaning_tasks add constraint cleaning_tasks_source_check check (source in ('added','room_marked','picked'));
+
+-- + Tareas: who asked for the task (applied 2026-12-08).
+alter table public.cleaning_tasks add column if not exists requested_by text check (requested_by in ('guest','office'));

@@ -74,7 +74,8 @@ export async function addTask(
   room: { id: string; name: string },
   kind: TaskKind,
   tz: string,
-  source: 'added' | 'picked' = 'added'
+  source: 'added' | 'picked' = 'added',
+  requestedBy: 'guest' | 'office' | null = null
 ): Promise<{ ok: true; pending: boolean; ownerNames?: string[] } | { ok: false; error: string }> {
   const dupe = await existingToday(db, staff.tenant_id, room.id, kind, tz)
   if (dupe) {
@@ -94,6 +95,7 @@ export async function addTask(
     status: mine ? 'open' : 'pending',
     owner_staff_ids: mine ? [] : owners,
     source,
+    requested_by: requestedBy,
   })
   if (error) return { ok: false, error: 'No se pudo guardar. Intenta de nuevo.' }
   await db.from('room_cleaning_events').insert({

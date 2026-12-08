@@ -101,7 +101,7 @@ export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
-  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string }
 
   if (body.action === 'clock_in') {
     await clockIn(db, staff)
@@ -160,7 +160,10 @@ export async function POST(request: Request) {
   if (body.action === 'add_task' && body.roomId) {
     const kind = body.kind === 'room_check' || body.kind === 'half' || body.kind === 'full' ? (body.kind as TaskKind) : null
     if (!kind) return NextResponse.json({ error: 'Elige un tipo de tarea' }, { status: 400 })
-    const r = await addTask(db, staff, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, await tzOf())
+    // She must confirm the guest or the office asked for it (recorded for the pay records).
+    const requestedBy = body.requestedBy === 'guest' || body.requestedBy === 'office' ? body.requestedBy : null
+    if (!requestedBy) return NextResponse.json({ error: 'Confirma quién pidió la tarea: el huésped o la oficina.' }, { status: 400 })
+    const r = await addTask(db, staff, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, await tzOf(), 'added', requestedBy)
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 })
     return NextResponse.json(r)
   }

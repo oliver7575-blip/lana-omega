@@ -75,6 +75,7 @@ export default function CleanerPage() {
   const [confirmDialog, ask] = useConfirm()
   const [addRoom, setAddRoom] = useState<PickRoom | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [addKind, setAddKind] = useState<TaskKind | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -116,15 +117,16 @@ export default function CleanerPage() {
   const time = (iso: string | null) =>
     iso && data ? new Intl.DateTimeFormat('es-MX', { timeZone: data.timezone, hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(iso)) : ''
 
-  async function addTask(kind: TaskKind) {
+  async function addTask(kind: TaskKind, requestedBy: 'guest' | 'office') {
     if (!addRoom) return
     const room = addRoom
     setAddOpen(false)
     setAddRoom(null)
+    setAddKind(null)
     setBusy('add_task')
     setNotice(null)
     try {
-      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'add_task', roomId: room.id, roomName: room.name, kind }) })
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'add_task', roomId: room.id, roomName: room.name, kind, requestedBy }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) setNotice(json.error ?? 'No se pudo añadir la tarea')
       else if (json.pending) setNotice(`La habitación #${room.name} es de ${(json.ownerNames ?? []).join(' / ') || 'otra compañera'}. Le pedimos permiso — la tarea será tuya cuando acepte.`)
@@ -273,7 +275,7 @@ export default function CleanerPage() {
             {data.allRooms.length > 0 && (
               <button
                 disabled={!on || busy !== null}
-                onClick={() => { setAddRoom(null); setAddOpen(true) }}
+                onClick={() => { setAddRoom(null); setAddKind(null); setAddOpen(true) }}
                 className="rounded-full border border-[#8fb4ff]/40 bg-[#16285c] px-3.5 py-1.5 text-[14px] font-semibold text-white disabled:opacity-40"
               >
                 + Tareas
@@ -360,9 +362,23 @@ export default function CleanerPage() {
           <div className="w-full max-w-sm rounded-2xl border border-[#8fb4ff]/25 bg-[#13234d] p-5" onClick={(e) => e.stopPropagation()}>
             <p className="text-[20px] font-bold text-white">{addRoom ? `Habitación #${addRoom.name}` : 'Nueva tarea'}</p>
             <p className="mb-4 text-[14px] text-[#9fb3dc]">
-              {addRoom ? (addRoom.mine || !addRoom.owners.length ? '¿Qué tipo de tarea?' : `Es de ${addRoom.owners.join(' / ')} — le pediremos permiso. ¿Qué tipo de tarea?`) : '¿En qué habitación?'}
+              {addRoom && addKind ? 'Último paso' : addRoom ? (addRoom.mine || !addRoom.owners.length ? '¿Qué tipo de tarea?' : `Es de ${addRoom.owners.join(' / ')} — le pediremos permiso. ¿Qué tipo de tarea?`) : '¿En qué habitación?'}
             </p>
-            {!addRoom ? (
+            {addRoom && addKind ? (
+              <div className="space-y-2">
+                <p className="rounded-xl bg-white/[0.06] px-4 py-3 text-[15px] text-white">
+                  {TASK_KINDS.find((k) => k.key === addKind)?.icon} {taskLabel(addKind)} en #{addRoom.name}
+                </p>
+                <p className="pt-1 text-[15px] font-semibold text-white">Confirma: ¿quién te pidió esta tarea?</p>
+                <button onClick={() => addTask(addKind, 'guest')} className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-left text-[17px] font-bold text-white">
+                  🙋 Lo pidió el huésped
+                </button>
+                <button onClick={() => addTask(addKind, 'office')} className="w-full rounded-xl bg-[#4a7fe0] px-4 py-3.5 text-left text-[17px] font-bold text-white">
+                  🏨 Lo pidió la oficina
+                </button>
+                <button onClick={() => setAddKind(null)} className="w-full py-2 text-[14px] text-[#9fb3dc]">‹ Otro tipo de tarea</button>
+              </div>
+            ) : !addRoom ? (
               <div className="grid max-h-[55vh] grid-cols-3 gap-2 overflow-y-auto">
                 {data.allRooms.map((r) => (
                   <button key={r.id} onClick={() => setAddRoom(r)} className={`rounded-xl border py-2.5 text-center ${r.mine ? 'border-emerald-400/50 bg-emerald-500/15' : 'border-[#8fb4ff]/30 bg-[#16285c]'}`}>
@@ -374,7 +390,7 @@ export default function CleanerPage() {
             ) : (
               <div className="space-y-2">
                 {TASK_KINDS.map((k) => (
-                  <button key={k.key} onClick={() => addTask(k.key)} className="w-full rounded-xl border border-[#8fb4ff]/30 bg-[#16285c] px-4 py-3.5 text-left text-[17px] font-semibold text-white">
+                  <button key={k.key} onClick={() => setAddKind(k.key)} className="w-full rounded-xl border border-[#8fb4ff]/30 bg-[#16285c] px-4 py-3.5 text-left text-[17px] font-semibold text-white">
                     {k.icon} {k.label}
                   </button>
                 ))}
