@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { cleaningCaller } from '@/lib/cleaning-auth'
 import { cleanCleaningStaff, type CleaningStaffInput } from '@/lib/cleaning-staff'
 import { createServiceClient } from '@/lib/supabase/service'
+import { deleteCleaner } from '@/lib/cleaner-account'
 import { clockIn, clockOut, type CleaningStaffRow } from '@/lib/cleaning-requests'
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -29,14 +30,7 @@ export async function DELETE(_r: Request, { params }: { params: Promise<{ id: st
   const { id } = await params
   const c = await cleaningCaller()
   if ('error' in c) return c.error
-  const { data: row } = await c.supabase.from('cleaning_staff').select('auth_uid').eq('id', id).maybeSingle()
-  const { error } = await c.supabase.from('cleaning_staff').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   // Their login goes too (only ever a cleaner-only account).
-  if (row?.auth_uid) {
-    const db = createServiceClient()
-    const { data: u } = await db.auth.admin.getUserById(row.auth_uid as string)
-    if ((u.user?.app_metadata as { role?: string } | undefined)?.role === 'cleaner') await db.auth.admin.deleteUser(row.auth_uid as string)
-  }
-  return NextResponse.json({ ok: true })
+  const r = await deleteCleaner(createServiceClient(), id, c.tenantId)
+  return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 400 })
 }

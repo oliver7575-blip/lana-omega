@@ -8,7 +8,15 @@ interface StaffMember {
   email: string
   full_name: string | null
   role: string
+  phone?: string
   created_at: string
+}
+
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', cleaning: 'Cleaning', staff: 'Staff' }
+const ROLE_HELP: Record<string, string> = {
+  owner: 'Full access to the panel, including deleting the hotel.',
+  admin: 'Full access to the panel and settings.',
+  cleaning: 'Signs in at /cleaner/login with a username — sees only their cleaning page (clock in/out, rooms, guest requests). Assign their rooms under Maintenance → Cleaning → Cleaning staff.',
 }
 
 export default function StaffPage() {
@@ -18,7 +26,10 @@ export default function StaffPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
-  const [role, setRole] = useState('staff')
+  const [role, setRole] = useState('admin')
+  const [phone, setPhone] = useState('+52')
+  const [username, setUsername] = useState('')
+  const isCleaning = role === 'cleaning'
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -40,7 +51,7 @@ export default function StaffPage() {
     const res = await fetch('/api/staff', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, fullName, role }),
+      body: JSON.stringify(isCleaning ? { fullName, phone, username: username || fullName.split(' ')[0], password, role } : { email, password, fullName, role }),
     })
     const json = await res.json()
     setSaving(false)
@@ -48,22 +59,28 @@ export default function StaffPage() {
       setMessage(`Error: ${json.error}`)
       return
     }
-    setMessage(`Added ${email}.`)
+    setMessage(
+      isCleaning
+        ? `Added ${fullName}. They sign in at ${window.location.origin}/cleaner/login with username "${json.staff?.email}" and the password you chose.`
+        : `Added ${email}.`
+    )
     setShowForm(false)
     setEmail('')
     setPassword('')
     setFullName('')
-    setRole('staff')
+    setPhone('+52')
+    setUsername('')
+    setRole('admin')
     loadStaff()
   }
 
-  async function handleRemove(staffId: string, staffEmail: string) {
+  async function handleRemove(staffId: string, staffEmail: string, staffRole: string) {
     if (!confirm(`Remove ${staffEmail}? This deletes their account entirely.`)) return
     setMessage(null)
     const res = await fetch('/api/staff', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ staffId }),
+      body: JSON.stringify({ staffId, role: staffRole }),
     })
     const json = await res.json()
     if (!res.ok) {
@@ -100,11 +117,13 @@ export default function StaffPage() {
           }}
         >
           <div>
-            <strong>{s.full_name || s.email}</strong> — {s.role}
+            <strong>{s.full_name || s.email}</strong> — {ROLE_LABEL[s.role] ?? s.role}
             <br />
-            <span style={{ color: 'rgba(231,233,240,0.55)', fontSize: 13 }}>{s.email}</span>
+            <span style={{ color: 'rgba(231,233,240,0.55)', fontSize: 13 }}>
+              {s.role === 'cleaning' ? `Username: ${s.email}${s.phone ? ` · +${s.phone}` : ''}` : s.email}
+            </span>
           </div>
-          <button onClick={() => handleRemove(s.id, s.email)}>Remove</button>
+          <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>
         </div>
       ))}
 
@@ -115,42 +134,44 @@ export default function StaffPage() {
       ) : (
         <div style={{ marginTop: 16, border: '1px solid #34508f', borderRadius: 8, padding: 16 }}>
           <div style={{ marginBottom: 8 }}>
-            <label>Full name</label>
-            <br />
-            <input
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              style={{ width: '100%', padding: 6 }}
-            />
-          </div>
-          <div style={{ marginBottom: 8 }}>
-            <label>Email</label>
-            <br />
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={{ width: '100%', padding: 6 }}
-            />
-          </div>
-          <div style={{ marginBottom: 8 }}>
-            <label>Temporary password</label>
-            <br />
-            <input
-              type="text"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={{ width: '100%', padding: 6 }}
-            />
-          </div>
-          <div style={{ marginBottom: 8 }}>
             <label>Role</label>
             <br />
             <select value={role} onChange={(e) => setRole(e.target.value)} style={{ padding: 6 }}>
-              <option value="staff">Staff</option>
-              <option value="admin">Admin</option>
               <option value="owner">Owner</option>
+              <option value="admin">Admin</option>
+              <option value="cleaning">Cleaning</option>
             </select>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>{ROLE_HELP[role]}</p>
+          </div>
+          <div style={{ marginBottom: 8 }}>
+            <label>Full name</label>
+            <br />
+            <input value={fullName} onChange={(e) => setFullName(e.target.value)} style={{ width: '100%', padding: 6 }} />
+          </div>
+          {isCleaning ? (
+            <>
+              <div style={{ marginBottom: 8 }}>
+                <label>WhatsApp number</label>
+                <br />
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} style={{ width: '100%', padding: 6 }} />
+              </div>
+              <div style={{ marginBottom: 8 }}>
+                <label>Username (lowercase, no spaces)</label>
+                <br />
+                <input value={username} autoCapitalize="none" onChange={(e) => setUsername(e.target.value)} placeholder={fullName.split(' ')[0]?.toLowerCase() || 'ana'} style={{ width: '100%', padding: 6 }} />
+              </div>
+            </>
+          ) : (
+            <div style={{ marginBottom: 8 }}>
+              <label>Email</label>
+              <br />
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: 6 }} />
+            </div>
+          )}
+          <div style={{ marginBottom: 8 }}>
+            <label>{isCleaning ? 'Password' : 'Temporary password'}</label>
+            <br />
+            <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%', padding: 6 }} />
           </div>
           <button disabled={saving} onClick={handleInvite}>
             {saving ? 'Adding...' : 'Add staff member'}

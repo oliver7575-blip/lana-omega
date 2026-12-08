@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { normalizePhone } from '@/lib/phone'
+import { deleteCleaner, saveCleanerLogin } from '@/lib/cleaner-account'
+
+/** Roles you can give a new account: Owner and Admin use the panel; Cleaning gets the cleaner page only. */
+const PANEL_ROLES = ['owner', 'admin']
 
 export async function GET() {
   const supabase = await createClient()
@@ -21,7 +26,19 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  return NextResponse.json({ staff })
+  // Cleaning staff with a login show up here too (role "cleaning").
+  const { data: cleaners } = await supabase
+    .from('cleaning_staff')
+    .select('id, name, username, phone, created_at')
+    .not('auth_uid', 'is', null)
+    .order('created_at', { ascending: true })
+
+  return NextResponse.json({
+    staff: [
+      ...(staff ?? []),
+      ...(cleaners ?? []).map((c) => ({ id: c.id, email: c.username, full_name: c.name, role: 'cleaning', phone: c.phone, created_at: c.created_at })),
+    ],
+  })
 }
 
 export async function POST(request: Request) {
@@ -52,14 +69,40 @@ export async function POST(request: Request) {
     password?: string
     fullName?: string
     role?: string
+    phone?: string
+    username?: string
   }
   const { email, password, fullName, role } = body
+
+  // Cleaning: a cleaner (Cleaning panel → Cleaning staff) with a username + password for the cleaner page.
+  if (role === 'cleaning') {
+    if (!fullName?.trim()) return NextResponse.json({ error: 'Full name is required' }, { status: 400 })
+    const phone = normalizePhone(body.phone)
+    if (phone.length < 8) return NextResponse.json({ error: 'Enter the full WhatsApp number including country code, e.g. +52 958 123 4567' }, { status: 400 })
+    if (!password || password.length < 6) return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 })
+    const db = createServiceClient()
+    const { data: cleaner, error: insertError } = await db
+      .from('cleaning_staff')
+      .insert({ tenant_id: callerRow.tenant_id, name: fullName.trim(), phone, active: true })
+      .select('id, tenant_id, auth_uid, username')
+      .single()
+    if (insertError || !cleaner) return NextResponse.json({ error: insertError?.message ?? 'Could not add the cleaner' }, { status: 500 })
+    const login = await saveCleanerLogin(db, cleaner as never, { username: body.username, password })
+    if (!login.ok) {
+      await db.from('cleaning_staff').delete().eq('id', cleaner.id)
+      return NextResponse.json({ error: login.error }, { status: 400 })
+    }
+    return NextResponse.json({ staff: { id: cleaner.id, full_name: fullName.trim(), email: login.username, role: 'cleaning' } })
+  }
 
   if (!email || !password) {
     return NextResponse.json({ error: 'email and password are required' }, { status: 400 })
   }
 
-  const finalRole = role && ['owner', 'admin', 'staff'].includes(role) ? role : 'staff'
+  if (!role || !PANEL_ROLES.includes(role)) {
+    return NextResponse.json({ error: 'Choose a role: Owner, Admin or Cleaning' }, { status: 400 })
+  }
+  const finalRole = role
 
   const serviceClient = createServiceClient()
 
@@ -138,9 +181,14 @@ export async function DELETE(request: Request) {
     )
   }
 
-  const { staffId } = (await request.json()) as { staffId?: string }
+  const { staffId, role: targetKind } = (await request.json()) as { staffId?: string; role?: string }
   if (!staffId) {
     return NextResponse.json({ error: 'staffId is required' }, { status: 400 })
+  }
+
+  if (targetKind === 'cleaning') {
+    const r = await deleteCleaner(createServiceClient(), staffId, callerRow.tenant_id as string)
+    return r.ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: r.error }, { status: 400 })
   }
 
   if (staffId === callerRow.id) {
