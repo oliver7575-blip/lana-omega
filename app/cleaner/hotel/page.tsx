@@ -1,0 +1,148 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
+import CleanerTabs from '@/components/cleaning/CleanerTabs'
+
+interface Data {
+  hotel: string
+  timezone: string
+  staff: { name: string; clockedIn: boolean }
+  today: string
+  counts: { arrivals: number; departures: number; inHouse: number; toClean: number; clean: number; total: number }
+  arrivals: { room: string; guest: string; time: string | null; in: boolean; ready: boolean | null }[]
+  departures: { room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }[]
+  rooms: { name: string; occupancy: string; clean: boolean; need: string; doneToday: boolean; cleaners: string[]; guest: string | null }[]
+  onShift: string[]
+}
+
+const OCC: Record<string, string> = {
+  vacant: 'Libre',
+  occupied: 'Ocupada',
+  departing: 'Sale hoy',
+  checked_out: 'Ya salió',
+  arriving: 'Llega hoy',
+  arrived: 'Ya llegó',
+  turnover: 'Sale y llega',
+}
+
+/** "Hotel hoy" for cleaning staff: arrivals, departures, who is in and every room's state. Read-only. */
+export default function CleanerHotelPage() {
+  const router = useRouter()
+  const [data, setData] = useState<Data | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/cleaner?view=hotel', { cache: 'no-store' })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar')
+      setData(json)
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo cargar')
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 60000)
+    return () => clearInterval(t)
+  }, [load])
+
+  async function signOut() {
+    await createClient().auth.signOut()
+    router.push('/cleaner/login')
+    router.refresh()
+  }
+
+  const card = (label: string, value: string | number, color: string) => (
+    <div className="rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/60 px-3 py-3 text-center">
+      <p className="text-[26px] font-bold leading-none" style={{ color }}>{value}</p>
+      <p className="mt-1 text-[12px] text-[#9fb3dc]">{label}</p>
+    </div>
+  )
+
+  return (
+    <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+      <div className="mx-auto max-w-md">
+        <div className="flex items-center justify-between">
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data?.hotel ?? ''} · Limpieza</p>
+          <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
+        </div>
+        <h1 className="mt-1 text-[26px] font-bold text-white">Hotel hoy</h1>
+        <CleanerTabs active="hotel" />
+
+        {error && <p className="mt-4 rounded-xl bg-red-500/15 px-4 py-2 text-[14px] text-red-200">{error}</p>}
+        {!data && !error && <p className="mt-6 text-center text-[#cfdcff]">Cargando…</p>}
+
+        {data && (
+          <>
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              {card('Llegadas', data.counts.arrivals, '#b9a4ff')}
+              {card('Salidas', data.counts.departures, '#f6a35c')}
+              {card('Huéspedes', data.counts.inHouse, '#8fb4ff')}
+              {card('Por limpiar', data.counts.toClean, '#f0b548')}
+              {card('Limpias', `${data.counts.clean}/${data.counts.total}`, '#3ccf8a')}
+              {card('En turno', data.onShift.length, '#7be8b4')}
+            </div>
+            {data.onShift.length > 0 && <p className="mt-2 text-[13px] text-[#9fb3dc]">En turno: {data.onShift.join(', ')}</p>}
+
+            <section className="mt-6">
+              <h2 className="mb-2 text-[17px] font-semibold text-white">Llegadas</h2>
+              {data.arrivals.length === 0 && <p className="text-[14px] text-[#9fb3dc]">Nadie llega hoy.</p>}
+              <div className="divide-y divide-[#8fb4ff]/15 rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
+                {data.arrivals.map((a, i) => (
+                  <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] text-white">{a.guest}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">Hab. {a.room}{a.time ? ` · llega ${a.time}` : ''}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.in ? 'bg-emerald-500/20 text-emerald-200' : a.ready ? 'bg-violet-500/20 text-violet-200' : 'bg-red-500/20 text-red-200'}`}>
+                      {a.in ? 'Ya llegó' : a.ready ? 'Lista' : 'Sin limpiar'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="mt-6">
+              <h2 className="mb-2 text-[17px] font-semibold text-white">Salidas</h2>
+              {data.departures.length === 0 && <p className="text-[14px] text-[#9fb3dc]">Nadie sale hoy.</p>}
+              <div className="divide-y divide-[#8fb4ff]/15 rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
+                {data.departures.map((d, i) => (
+                  <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] text-white">{d.guest}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">Hab. {d.room}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.doneToday ? 'bg-emerald-500/20 text-emerald-200' : d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
+                      {d.doneToday ? 'Limpia' : d.out ? 'Ya salió · limpiar' : 'Todavía dentro'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="mt-6">
+              <h2 className="mb-2 text-[17px] font-semibold text-white">Todas las habitaciones</h2>
+              <div className="grid grid-cols-2 gap-2">
+                {data.rooms.map((r) => (
+                  <div key={r.name} className={`rounded-xl border px-3 py-2.5 ${r.clean ? 'border-emerald-400/25 bg-emerald-500/[0.06]' : 'border-red-400/30 bg-red-500/[0.08]'}`}>
+                    <div className="flex items-center justify-between">
+                      <p className="text-[18px] font-bold text-white">{r.name}</p>
+                      <span className={`h-2.5 w-2.5 rounded-full ${r.clean ? 'bg-emerald-400' : 'bg-red-400'}`} />
+                    </div>
+                    <p className="text-[12px] text-[#cfdcff]">{OCC[r.occupancy] ?? r.occupancy}</p>
+                    <p className="truncate text-[11.5px] text-[#9fb3dc]">{r.cleaners.length ? r.cleaners.join(', ') : 'Sin asignar'}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+    </main>
+  )
+}

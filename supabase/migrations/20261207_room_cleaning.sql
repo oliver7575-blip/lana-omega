@@ -114,3 +114,6 @@ alter publication supabase_realtime add table public.cleaning_staff;
 alter table public.cleaning_staff
   add column if not exists auth_uid uuid unique,
   add column if not exists username text;
+
+-- Phone number on panel staff accounts (applied 2026-12-08).
+alter table public.staff_users add column if not exists phone text;

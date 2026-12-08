@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { createClient } from '@/lib/supabase/server'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { cleaningBoard, updateRoom } from '@/lib/cleaning'
+import { dashList } from '@/lib/cloudbeds-ops'
 import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
 
 export const maxDuration = 60
@@ -20,7 +21,7 @@ async function staffFor() {
   return { db, staff: data as CleaningStaffRow }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
@@ -35,8 +36,12 @@ export async function GET() {
   if (cb) {
     try {
       const board = await cleaningBoard(db, staff.tenant_id, cb, tz)
+      // Only the rooms assigned to this cleaner (Cleaning panel → Cleaning staff).
       const mine = new Set(staff.room_ids ?? [])
-      rooms = board.rooms.filter((r) => mine.size === 0 || mine.has(r.id))
+      rooms = board.rooms.filter((r) => mine.has(r.id))
+      if (new URL(request.url).searchParams.get('view') === 'hotel') {
+        return NextResponse.json({ hotel: tenant?.name ?? '', staff: { name: staff.name, clockedIn: staff.clocked_in }, ...(await hotelToday(cb, board, tz)) })
+      }
     } catch (e) {
       roomsError = e instanceof Error ? e.message : 'No se pudieron cargar las habitaciones'
     }
@@ -66,7 +71,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
   if ((body.action === 'clean' || body.action === 'notify') && body.roomId) {
-    if (!(staff.room_ids ?? []).length || staff.room_ids.includes(body.roomId)) {
+    if ((staff.room_ids ?? []).includes(body.roomId)) {
       const cb = await cloudbedsForTenant(db, staff.tenant_id)
       if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
       const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
@@ -86,4 +91,44 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
   return NextResponse.json({ error: 'Acción desconocida' }, { status: 400 })
+}
+
+/** "Hotel hoy": the day at a glance for cleaning staff — arrivals (with times), departures, who is in, every room's state. */
+async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string) {
+  const today = board.today
+  const arrivalsList = await dashList(cb, 'arrivals', today).catch(() => [])
+  const departures = board.rooms
+    .filter((r) => r.departure)
+    .map((r) => ({ room: r.name, guest: r.departure!.guestName, out: r.departure!.status === 'checked_out', clean: r.clean, doneToday: r.doneToday }))
+  const roomByRes = new Map(board.rooms.filter((r) => r.arrival).map((r) => [r.arrival!.reservationID, r]))
+  const arrivals = arrivalsList.map((a) => {
+    const r = roomByRes.get(a.reservationID)
+    return { room: r?.name ?? a.room, guest: a.guestName, time: a.arrivalTime, in: a.status === 'checked_in', ready: r ? r.clean : null }
+  })
+  arrivals.sort((x, y) => (x.time ?? '99').localeCompare(y.time ?? '99'))
+  const rooms = board.rooms.map((r) => ({
+    name: r.name,
+    occupancy: r.occupancy,
+    clean: r.clean,
+    need: r.need,
+    doneToday: r.doneToday,
+    cleaners: r.cleaners,
+    guest: r.stay?.guestName ?? r.arrival?.guestName ?? r.departure?.guestName ?? null,
+  }))
+  return {
+    today,
+    timezone: tz,
+    counts: {
+      arrivals: arrivals.length,
+      departures: departures.length,
+      inHouse: board.rooms.filter((r) => r.stay || r.occupancy === 'arrived' || r.occupancy === 'departing').length,
+      toClean: board.rooms.filter((r) => (r.need !== 'none' && !r.doneToday) || !r.clean).length,
+      clean: board.rooms.filter((r) => r.clean).length,
+      total: board.rooms.length,
+    },
+    arrivals,
+    departures,
+    rooms,
+    onShift: board.staff.filter((m) => m.clockedIn).map((m) => m.name),
+  }
 }

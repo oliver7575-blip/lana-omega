@@ -19,7 +19,7 @@ export async function GET() {
 
   const { data: staff, error } = await supabase
     .from('staff_users')
-    .select('id, email, full_name, role, created_at')
+    .select('id, email, full_name, role, phone, created_at')
     .order('created_at', { ascending: true })
 
   if (error) {
@@ -98,6 +98,10 @@ export async function POST(request: Request) {
   if (!email || !password) {
     return NextResponse.json({ error: 'email and password are required' }, { status: 400 })
   }
+  const staffPhone = normalizePhone(body.phone)
+  if (staffPhone.length < 8) {
+    return NextResponse.json({ error: 'Enter the full phone number including country code, e.g. +52 958 123 4567' }, { status: 400 })
+  }
 
   if (!role || !PANEL_ROLES.includes(role)) {
     return NextResponse.json({ error: 'Choose a role: Owner, Admin or Cleaning' }, { status: 400 })
@@ -143,6 +147,7 @@ export async function POST(request: Request) {
       email,
       full_name: fullName ?? null,
       role: finalRole,
+      phone: staffPhone,
     })
     .select()
     .single()

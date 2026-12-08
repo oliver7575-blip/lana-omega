@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import CleanerTabs from '@/components/cleaning/CleanerTabs'
 
 interface Stay { guestName: string; status: string; end: string }
 interface Room {
@@ -160,6 +161,7 @@ export default function CleanerPage() {
           <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
         </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Hola, {data.staff.name.split(' ')[0]}</h1>
+        <CleanerTabs active="feed" />
 
         <button
           disabled={busy !== null}
@@ -199,13 +201,14 @@ export default function CleanerPage() {
         )}
 
         <section className="mt-6">
-          <h2 className="mb-2 text-[17px] font-semibold text-white">{data.staff.hasRooms ? 'Tus habitaciones hoy' : 'Habitaciones hoy'}</h2>
+          <h2 className="mb-2 text-[17px] font-semibold text-white">Tus habitaciones hoy</h2>
+          {!data.staff.hasRooms && <p className="text-[15px] text-[#cfdcff]">Todavía no tienes habitaciones asignadas. Pide a la oficina que te las asigne.</p>}
           {data.roomsError && <p className="text-[14px] text-red-200">{data.roomsError}</p>}
           {!on && toDo.length > 0 && <p className="mb-2 text-[13px] text-[#9fb3dc]">Registra tu entrada para marcar habitaciones como limpias.</p>}
           <div className="space-y-3">
             {toTell.map(roomCard)}
             {toDo.map(roomCard)}
-            {toDo.length === 0 && toTell.length === 0 && !data.roomsError && <p className="text-[15px] text-emerald-200">✓ Todo limpio por hoy.</p>}
+            {data.staff.hasRooms && toDo.length === 0 && toTell.length === 0 && !data.roomsError && <p className="text-[15px] text-emerald-200">✓ Todo limpio por hoy.</p>}
           </div>
           {rest.length > 0 && (
             <details className="mt-4">

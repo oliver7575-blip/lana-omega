@@ -51,7 +51,7 @@ export default function StaffPage() {
     const res = await fetch('/api/staff', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(isCleaning ? { fullName, phone, username: username || fullName.split(' ')[0], password, role } : { email, password, fullName, role }),
+      body: JSON.stringify(isCleaning ? { fullName, phone, username: username || fullName.split(' ')[0], password, role } : { email, password, fullName, role, phone }),
     })
     const json = await res.json()
     setSaving(false)
@@ -120,7 +120,8 @@ export default function StaffPage() {
             <strong>{s.full_name || s.email}</strong> — {ROLE_LABEL[s.role] ?? s.role}
             <br />
             <span style={{ color: 'rgba(231,233,240,0.55)', fontSize: 13 }}>
-              {s.role === 'cleaning' ? `Username: ${s.email}${s.phone ? ` · +${s.phone}` : ''}` : s.email}
+              {s.role === 'cleaning' ? `Username: ${s.email}` : s.email}
+              {s.phone ? ` · +${s.phone}` : ''}
             </span>
           </div>
           <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>
@@ -148,13 +149,13 @@ export default function StaffPage() {
             <br />
             <input value={fullName} onChange={(e) => setFullName(e.target.value)} style={{ width: '100%', padding: 6 }} />
           </div>
+          <div style={{ marginBottom: 8 }}>
+            <label>Phone number (WhatsApp)</label>
+            <br />
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+52 958 123 4567" style={{ width: '100%', padding: 6 }} />
+          </div>
           {isCleaning ? (
             <>
-              <div style={{ marginBottom: 8 }}>
-                <label>WhatsApp number</label>
-                <br />
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} style={{ width: '100%', padding: 6 }} />
-              </div>
               <div style={{ marginBottom: 8 }}>
                 <label>Username (lowercase, no spaces)</label>
                 <br />
