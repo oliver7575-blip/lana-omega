@@ -57,6 +57,11 @@ export default function CleanerHotelPage() {
   const [confirmDialog, ask] = useConfirm()
   const [flash, setFlash] = useState<string | null>(null)
 
+  // Shows the change on screen right away; the server confirms in the background.
+  function patchRoom(id: string, patch: Partial<RoomBtn>) {
+    setData((d) => (d ? { ...d, rooms: d.rooms.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : d))
+  }
+
   // Tap a room button: take it from the pot (or ask whoever has it).
   async function pickRoom(r: RoomBtn) {
     if (r.mine) {
@@ -66,16 +71,20 @@ export default function CleanerHotelPage() {
       }
       // Tapping a room she took again gives it back to the pot.
       if (!(await ask(`¿Quitar la habitación #${r.name} de tus tareas? Vuelve a quedar libre para otra persona.`))) return
-      setBusy('pick' + r.id)
-      setFlash(null)
+      const before = { mine: r.mine, picked: r.picked, takenBy: r.takenBy }
+      patchRoom(r.id, { mine: false, picked: false, takenBy: [] })
+      setFlash(`✓ La habitación #${r.name} ya no está en tus tareas.`)
       try {
         const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'return_room', roomId: r.id }) })
         const json = await res.json().catch(() => ({}))
-        setFlash(res.ok ? `✓ La habitación #${r.name} ya no está en tus tareas.` : json.error ?? 'No se pudo quitar la habitación')
+        if (!res.ok) {
+          patchRoom(r.id, before)
+          setFlash(json.error ?? 'No se pudo quitar la habitación')
+        }
       } catch {
+        patchRoom(r.id, before)
         setFlash('Sin conexión')
       }
-      setBusy(null)
       load()
       return
     }
@@ -89,15 +98,28 @@ export default function CleanerHotelPage() {
       ? `La habitación #${r.name} es de ${owner}. ¿Pedirle que te la pase a tus tareas?`
       : `¿Añadir la habitación #${r.name} (${COLOR[color].label}) a tus tareas?`
     if (!(await ask(q))) return
-    setBusy('pick' + r.id)
-    setFlash(null)
+    const free = !r.takenBy.length
+    const before = { mine: r.mine, picked: r.picked, takenBy: r.takenBy }
+    if (free) {
+      patchRoom(r.id, { mine: true, picked: true })
+      setFlash(`✓ La habitación #${r.name} está en tus tareas.`)
+    } else {
+      setBusy('pick' + r.id)
+      setFlash(null)
+    }
     try {
-      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'pick_room', roomId: r.id }) })
+      const res = await fetch('/api/cleaner', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'pick_room', roomId: r.id, roomName: r.name, need: r.need, clean: r.clean }),
+      })
       const json = await res.json().catch(() => ({}))
-      if (!res.ok) setFlash(json.error ?? 'No se pudo tomar la habitación')
-      else if (json.status === 'requested') setFlash(`Le pedimos permiso a ${(json.ownerNames ?? []).join(' / ') || owner}. La habitación será tuya cuando acepte.`)
-      else setFlash(`✓ La habitación #${r.name} está en tus tareas.`)
+      if (!res.ok) {
+        patchRoom(r.id, before)
+        setFlash(json.error ?? 'No se pudo tomar la habitación')
+      } else if (json.status === 'requested') setFlash(`Le pedimos permiso a ${(json.ownerNames ?? []).join(' / ') || owner}. La habitación será tuya cuando acepte.`)
     } catch {
+      patchRoom(r.id, before)
       setFlash('Sin conexión')
     }
     setBusy(null)

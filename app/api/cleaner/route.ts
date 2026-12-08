@@ -108,7 +108,7 @@ export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
-  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean }
 
   if (body.action === 'clock_in') {
     await clockIn(db, staff)
@@ -181,12 +181,18 @@ export async function POST(request: Request) {
   // Hotel hoy: take a room from the pot (or ask its cleaner), give a picked room back, delete a task.
   if (body.action === 'pick_room' && body.roomId) {
     const tz = await tzOf()
-    const cb = await cloudbedsForTenant(db, staff.tenant_id)
-    if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
-    const board = await cleaningBoard(db, staff.tenant_id, cb, tz)
-    const room = board.rooms.find((r) => r.id === body.roomId)
+    // Fast path: the button already knows the room (no slow Cloudbeds reload just to save a pick).
+    let room: { id: string; name: string; need: 'checkout' | 'full' | 'half' | 'none'; clean: boolean } | undefined
+    const need = body.need as string | undefined
+    if (body.roomName && need && ['checkout', 'full', 'half', 'none'].includes(need)) {
+      room = { id: body.roomId, name: body.roomName, need: need as 'checkout' | 'full' | 'half' | 'none', clean: !!body.clean }
+    } else {
+      const cb = await cloudbedsForTenant(db, staff.tenant_id)
+      if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
+      room = (await cleaningBoard(db, staff.tenant_id, cb, tz)).rooms.find((r) => r.id === body.roomId)
+    }
     if (!room) return NextResponse.json({ error: 'Habitación no encontrada' }, { status: 404 })
-    const r = await pickRoom(db, staff, { id: room.id, name: room.name, need: room.need, clean: room.clean }, tz)
+    const r = await pickRoom(db, staff, room, tz)
     return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: 409 })
   }
   if (body.action === 'return_room' && body.roomId) {
