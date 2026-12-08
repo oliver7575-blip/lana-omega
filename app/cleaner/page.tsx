@@ -21,6 +21,8 @@ interface Room {
   requests: { id: string; summary: string }[]
   readyGuest: 'arrival' | 'stay' | null
   notified: boolean
+  /** Taken from the pot (or handed over) today — can be given back. */
+  picked?: boolean
 }
 interface Req { id: string; code: string; room_name: string | null; summary: string; status: 'notified' | 'accepted'; created_at: string }
 type TaskKind = 'room_check' | 'half' | 'full'
@@ -190,6 +192,15 @@ export default function CleanerPage() {
             No quiso limpieza
           </button>
         )}
+        {r.picked && (
+          <button
+            disabled={busy !== null}
+            onClick={async () => { if (await ask(`¿Devolver la habitación #${r.name}? Volverá a la lista de habitaciones para que otra persona la tome.`)) act('return_room', { roomId: r.id }) }}
+            className="mt-2 w-full py-1.5 text-[13px] text-[#9fb3dc] underline disabled:opacity-40"
+          >
+            Devolver habitación
+          </button>
+        )}
         {!pending && r.readyGuest && (
           r.notified ? (
             <p className="mt-2 text-[14px] text-emerald-200">✓ Huésped avisado</p>
@@ -302,6 +313,16 @@ export default function CleanerPage() {
                             : `Añadida ${time(t.created_at)}`}
                     </p>
                   </div>
+                  {(t.status === 'open' || t.status === 'pending') && (
+                    <button
+                      disabled={busy !== null}
+                      onClick={async () => { if (await ask(`¿Borrar «${taskLabel(t.kind)}» en #${t.room_name}?`)) act('task_delete', { taskId: t.id }) }}
+                      aria-label="Borrar tarea"
+                      className="shrink-0 rounded-xl border border-white/15 px-3 py-2.5 text-[15px] text-[#cfdcff] disabled:opacity-40"
+                    >
+                      🗑
+                    </button>
+                  )}
                   {t.status === 'open' && (
                     <button
                       disabled={busy !== null || !on}
@@ -315,7 +336,7 @@ export default function CleanerPage() {
               ))}
             </div>
           )}
-          {!data.staff.hasRooms && <p className="text-[15px] text-[#cfdcff]">Todavía no tienes habitaciones asignadas. Pide a la oficina que te las asigne.</p>}
+          {!data.staff.hasRooms && <p className="text-[15px] text-[#cfdcff]">Todavía no tienes habitaciones hoy. Ve a «Hotel hoy» y toca las habitaciones que vas a limpiar.</p>}
           {data.roomsError && <p className="text-[14px] text-red-200">{data.roomsError}</p>}
           {!on && toDo.length > 0 && <p className="mb-2 text-[13px] text-[#9fb3dc]">Registra tu entrada para marcar habitaciones como limpias.</p>}
           <div className="space-y-3">

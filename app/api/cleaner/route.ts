@@ -9,7 +9,7 @@ import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
-import { addTask, completeTask, dayStartIso, decideTransfer, roomsForCleaner, type TaskKind } from '@/lib/cleaning-tasks'
+import { addTask, completeTask, dayStartIso, decideTransfer, deleteTask, pickRoom, returnRoom, roomsForCleaner, type TaskKind } from '@/lib/cleaning-tasks'
 
 export const maxDuration = 60
 
@@ -31,10 +31,10 @@ export async function GET(request: Request) {
   // Units recorded by marking a room clean are not listed here (they show on the room).
   const { data: tasks } = await db
     .from('cleaning_tasks')
-    .select('id, room_id, room_name, kind, status, created_at, done_at, decided_by, owner_staff_ids')
+    .select('id, room_id, room_name, kind, status, created_at, done_at, decided_by, owner_staff_ids, source')
     .eq('tenant_id', staff.tenant_id)
     .eq('staff_id', staff.id)
-    .eq('source', 'added')
+    .in('source', ['added', 'picked'])
     .or(`status.in.(open,pending),done_at.gte.${start},and(status.eq.rejected,created_at.gte.${start})`)
     .order('created_at', { ascending: true })
   // Other cleaners asking to take a task in her rooms.
@@ -54,10 +54,10 @@ export async function GET(request: Request) {
     try {
       const board = await cleaningBoard(db, staff.tenant_id, cb, tz)
       // Only the rooms she works today: assigned to her (Cleaning panel → Cleaning staff), plus rooms handed to her today.
-      rooms = board.rooms.filter((r) => myRooms.has(r.id))
+      rooms = board.rooms.filter((r) => myRooms.has(r.id)).map((r) => ({ ...r, picked: !(staff.room_ids ?? []).includes(r.id) }))
       allRooms = board.rooms.map((r) => ({ id: r.id, name: r.name, mine: myRooms.has(r.id), owners: r.cleaners }))
       if (new URL(request.url).searchParams.get('view') === 'hotel') {
-        const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''))
+        const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''), myRooms)
         const sisters = await sisterHotels(db, staff.tenant_id, own.today)
         const byTime = <T extends { time?: string | null }>(a: T, b: T) => (a.time ?? '99').localeCompare(b.time ?? '99')
         const arrivals = {
@@ -90,7 +90,8 @@ export async function GET(request: Request) {
     allRooms,
     roomsError,
     requests: reqs ?? [],
-    tasks: tasks ?? [],
+    // A room request (picked) shows while waiting / declined; once accepted the room itself is on her list.
+    tasks: (tasks ?? []).filter((t) => t.source === 'added' || t.status === 'pending' || t.status === 'rejected'),
     helpRequests: incoming ?? [],
   })
 }
@@ -165,6 +166,25 @@ export async function POST(request: Request) {
     const r = await decideTransfer(db, staff, body.taskId, body.action === 'transfer_accept', await tzOf())
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
   }
+  // Hotel hoy: take a room from the pot (or ask its cleaner), give a picked room back, delete a task.
+  if (body.action === 'pick_room' && body.roomId) {
+    const tz = await tzOf()
+    const cb = await cloudbedsForTenant(db, staff.tenant_id)
+    if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
+    const board = await cleaningBoard(db, staff.tenant_id, cb, tz)
+    const room = board.rooms.find((r) => r.id === body.roomId)
+    if (!room) return NextResponse.json({ error: 'Habitación no encontrada' }, { status: 404 })
+    const r = await pickRoom(db, staff, { id: room.id, name: room.name, need: room.need, clean: room.clean }, tz)
+    return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: 409 })
+  }
+  if (body.action === 'return_room' && body.roomId) {
+    const r = await returnRoom(db, staff, body.roomId, await tzOf())
+    return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
+  }
+  if (body.action === 'task_delete' && body.taskId) {
+    const r = await deleteTask(db, staff, body.taskId, await tzOf())
+    return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
+  }
   if (body.action === 'task_done' && body.taskId) {
     await completeTask(db, staff, body.taskId)
     return NextResponse.json({ ok: true })
@@ -180,7 +200,7 @@ export async function POST(request: Request) {
 }
 
 /** "Hotel hoy": the day at a glance for cleaning staff — arrivals (with times), departures, who is in, every room's state. */
-async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string, hotelName: string) {
+async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string, hotelName: string, myRooms: Set<string>) {
   const today = board.today
   const tomorrow = addDays(today, 1)
   const [arrToday, arrTomorrow, depTomorrow] = await Promise.all([
@@ -213,7 +233,10 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
   const arrivals = mapArr(arrToday, true)
   const departures = departuresToday
   const rooms = board.rooms.map((r) => ({
-    name: r.name,
+    id: r.id,
+    // Who has the room today (picked / handed over / assigned); empty = in the pot.
+    takenBy: r.cleaners,
+    mine: myRooms.has(r.id),
     occupancy: r.occupancy,
     clean: r.clean,
     need: r.need,

@@ -16,8 +16,8 @@ export default function CleanerTabs({ active }: { active: Tab }) {
   )
   return (
     <nav className="mt-4 flex gap-1 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/70 p-1">
-      {tab('/cleaner', 'feed', 'Mis tareas')}
       {tab('/cleaner/hotel', 'hotel', 'Hotel hoy')}
+      {tab('/cleaner', 'feed', 'Mis tareas')}
       {tab('/cleaner/calendar', 'calendar', 'Calendario')}
     </nav>
   )

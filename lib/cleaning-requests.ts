@@ -298,7 +298,15 @@ export async function routeRequest(db: SupabaseClient, req: RequestRow, tellGues
   for (const r of open ?? []) if (r.assigned_staff_id) load.set(r.assigned_staff_id as string, (load.get(r.assigned_staff_id as string) ?? 0) + 1)
 
   const free = cleaners.filter((s) => cleanerAvailable(s) && !tried.has(s.id))
-  const designated = req.room_id ? free.find((s) => (s.room_ids ?? []).includes(req.room_id!)) : undefined
+  // The room's cleaner today: whoever picked it (or was handed it) today, else the cleaner it is assigned to.
+  let todayHelper: string | null = null
+  if (req.room_id) {
+    const { data: rc } = await db.from('room_cleaning').select('helper_staff_id, helper_date').eq('tenant_id', req.tenant_id).eq('room_id', req.room_id).maybeSingle()
+    if (rc?.helper_staff_id && rc.helper_date === localDate(new Date(), tz)) todayHelper = rc.helper_staff_id as string
+  }
+  const designated = req.room_id
+    ? (todayHelper ? free.find((s) => s.id === todayHelper) : free.find((s) => (s.room_ids ?? []).includes(req.room_id!)))
+    : undefined
   const pick = designated ?? [...free].sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.name.localeCompare(b.name))[0]
 
   const notify = async (id: string, name: string, phone: string, kind: 'cleaning' | 'maintenance', why: string) => {

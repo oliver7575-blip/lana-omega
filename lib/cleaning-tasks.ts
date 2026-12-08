@@ -73,7 +73,8 @@ export async function addTask(
   staff: CleaningStaffRow,
   room: { id: string; name: string },
   kind: TaskKind,
-  tz: string
+  tz: string,
+  source: 'added' | 'picked' = 'added'
 ): Promise<{ ok: true; pending: boolean; ownerNames?: string[] } | { ok: false; error: string }> {
   const dupe = await existingToday(db, staff.tenant_id, room.id, kind, tz)
   if (dupe) {
@@ -92,6 +93,7 @@ export async function addTask(
     kind,
     status: mine ? 'open' : 'pending',
     owner_staff_ids: mine ? [] : owners,
+    source,
   })
   if (error) return { ok: false, error: error.message }
   await db.from('room_cleaning_events').insert({
@@ -161,4 +163,55 @@ export async function completeTask(db: SupabaseClient, staff: CleaningStaffRow, 
     )
   }
   await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: task.room_id, room_name: task.room_name, event_type: 'task_done', detail: `${TASK_LABEL[task.kind as TaskKind]} hecha — ${staff.name}` })
+}
+
+/**
+ * Hotel hoy: a cleaner picks a room from the pot (rooms nobody has today). A room another cleaner has — assigned to
+ * her, or already picked today — needs that cleaner's OK (same request as + Tareas, for the room's clean).
+ */
+export async function pickRoom(
+  db: SupabaseClient,
+  staff: CleaningStaffRow,
+  room: { id: string; name: string; need: 'checkout' | 'full' | 'half' | 'none'; clean: boolean },
+  tz: string
+): Promise<{ ok: true; status: 'picked' | 'already' | 'requested'; ownerNames?: string[] } | { ok: false; error: string }> {
+  const ctx = await loadContext(db, staff.tenant_id, tz)
+  const owners = ownersOf(room.id, ctx)
+  if (owners.includes(staff.id)) return { ok: true, status: 'already' }
+  if (owners.length === 0) {
+    const { error } = await db.from('room_cleaning').upsert(
+      { tenant_id: staff.tenant_id, room_id: room.id, room_name: room.name, helper_staff_id: staff.id, helper_date: ctx.today },
+      { onConflict: 'tenant_id,room_id' }
+    )
+    if (error) return { ok: false, error: error.message }
+    await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: room.id, room_name: room.name, event_type: 'room_picked', detail: `${staff.name} tomó la habitación` })
+    return { ok: true, status: 'picked' }
+  }
+  // Someone else has it: ask for the room's clean (full on check-out / full days, otherwise half).
+  const kind: TaskKind = room.need === 'half' ? 'half' : 'full'
+  const r = await addTask(db, staff, { id: room.id, name: room.name }, kind, tz, 'picked')
+  if (!r.ok) return r
+  return { ok: true, status: 'requested', ownerNames: r.ownerNames }
+}
+
+/** Gives a picked room back to the pot (or, for a room handed over by its owner, back to the owner). */
+export async function returnRoom(db: SupabaseClient, staff: CleaningStaffRow, roomId: string, tz: string) {
+  const today = localDate(new Date(), tz)
+  const { data: row } = await db.from('room_cleaning').select('room_name, helper_staff_id, helper_date').eq('tenant_id', staff.tenant_id).eq('room_id', roomId).maybeSingle()
+  if (!row || row.helper_staff_id !== staff.id || row.helper_date !== today) return { ok: false as const, error: 'Esta habitación no la tomaste hoy.' }
+  await db.from('room_cleaning').update({ helper_staff_id: null, helper_date: null }).eq('tenant_id', staff.tenant_id).eq('room_id', roomId)
+  // The request that brought the room to her goes too (it is not her work any more).
+  await db.from('cleaning_tasks').delete().eq('tenant_id', staff.tenant_id).eq('room_id', roomId).eq('staff_id', staff.id).eq('source', 'picked').in('status', ['open', 'pending'])
+  await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: roomId, room_name: row.room_name, event_type: 'room_returned', detail: `${staff.name} devolvió la habitación` })
+  return { ok: true as const }
+}
+
+/** Deletes one of her tasks that isn't done yet. A room request (picked) also gives the room back. */
+export async function deleteTask(db: SupabaseClient, staff: CleaningStaffRow, taskId: string, tz: string) {
+  const { data: task } = await db.from('cleaning_tasks').select('room_id, room_name, kind, source, status').eq('id', taskId).eq('staff_id', staff.id).maybeSingle()
+  if (!task || task.status === 'done') return { ok: false as const, error: 'Una tarea hecha no se puede borrar.' }
+  await db.from('cleaning_tasks').delete().eq('id', taskId)
+  if (task.source === 'picked') await returnRoom(db, staff, task.room_id as string, tz).catch(() => null)
+  await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: task.room_id, room_name: task.room_name, event_type: 'task_deleted', detail: `${staff.name} borró ${TASK_LABEL[task.kind as TaskKind]}` })
+  return { ok: true as const }
 }

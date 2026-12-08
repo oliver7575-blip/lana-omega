@@ -60,7 +60,7 @@ export async function middleware(request: NextRequest) {
   // A cleaner signed in: only their own page (and the API it calls).
   if (user && isCleaner && !isApiRoute && (!isCleanerArea || isCleanerLogin)) {
     const url = request.nextUrl.clone()
-    url.pathname = '/cleaner'
+    url.pathname = '/cleaner/hotel' // the cleaner's day starts on Hotel hoy (picking rooms)
     return NextResponse.redirect(url)
   }
   // Panel staff can't open the cleaner pages.
