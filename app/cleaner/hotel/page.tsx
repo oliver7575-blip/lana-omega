@@ -57,7 +57,13 @@ export default function CleanerHotelPage() {
   const [confirmDialog, ask] = useConfirm()
   const [flash, setFlash] = useState<string | null>(null)
 
-  // Shows the change on screen right away; the server confirms in the background.
+  // The room shows "Guardando…" for a short moment (at least ~0.5 s, so the tap visibly registers),
+  // then changes once the server has saved it.
+  async function saving<T>(p: Promise<T>): Promise<T> {
+    const [r] = await Promise.all([p, new Promise((ok) => setTimeout(ok, 500))])
+    return r
+  }
+
   function patchRoom(id: string, patch: Partial<RoomBtn>) {
     setData((d) => (d ? { ...d, rooms: d.rooms.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : d))
   }
@@ -71,20 +77,19 @@ export default function CleanerHotelPage() {
       }
       // Tapping a room she took again gives it back to the pot.
       if (!(await ask(`¿Quitar la habitación #${r.name} de tus tareas? Vuelve a quedar libre para otra persona.`))) return
-      const before = { mine: r.mine, picked: r.picked, takenBy: r.takenBy }
-      patchRoom(r.id, { mine: false, picked: false, takenBy: [] })
-      setFlash(`✓ La habitación #${r.name} ya no está en tus tareas.`)
+      setBusy('pick' + r.id)
+      setFlash(null)
       try {
-        const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'return_room', roomId: r.id }) })
+        const res = await saving(fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'return_room', roomId: r.id }) }))
         const json = await res.json().catch(() => ({}))
-        if (!res.ok) {
-          patchRoom(r.id, before)
-          setFlash(json.error ?? 'No se pudo quitar la habitación')
-        }
+        if (res.ok) {
+          patchRoom(r.id, { mine: false, picked: false, takenBy: [] })
+          setFlash(`✓ La habitación #${r.name} ya no está en tus tareas.`)
+        } else setFlash(json.error ?? 'No se pudo quitar la habitación')
       } catch {
-        patchRoom(r.id, before)
         setFlash('Sin conexión')
       }
+      setBusy(null)
       load()
       return
     }
@@ -98,28 +103,24 @@ export default function CleanerHotelPage() {
       ? `La habitación #${r.name} es de ${owner}. ¿Pedirle que te la pase a tus tareas?`
       : `¿Añadir la habitación #${r.name} (${COLOR[color].label}) a tus tareas?`
     if (!(await ask(q))) return
-    const free = !r.takenBy.length
-    const before = { mine: r.mine, picked: r.picked, takenBy: r.takenBy }
-    if (free) {
-      patchRoom(r.id, { mine: true, picked: true })
-      setFlash(`✓ La habitación #${r.name} está en tus tareas.`)
-    } else {
-      setBusy('pick' + r.id)
-      setFlash(null)
-    }
+    setBusy('pick' + r.id)
+    setFlash(null)
     try {
-      const res = await fetch('/api/cleaner', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'pick_room', roomId: r.id, roomName: r.name, need: r.need, clean: r.clean }),
-      })
+      const res = await saving(
+        fetch('/api/cleaner', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'pick_room', roomId: r.id, roomName: r.name, need: r.need, clean: r.clean }),
+        })
+      )
       const json = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        patchRoom(r.id, before)
-        setFlash(json.error ?? 'No se pudo tomar la habitación')
-      } else if (json.status === 'requested') setFlash(`Le pedimos permiso a ${(json.ownerNames ?? []).join(' / ') || owner}. La habitación será tuya cuando acepte.`)
+      if (!res.ok) setFlash(json.error ?? 'No se pudo tomar la habitación')
+      else if (json.status === 'requested') setFlash(`Le pedimos permiso a ${(json.ownerNames ?? []).join(' / ') || owner}. La habitación será tuya cuando acepte.`)
+      else {
+        patchRoom(r.id, { mine: true, picked: true })
+        setFlash(`✓ La habitación #${r.name} está en tus tareas.`)
+      }
     } catch {
-      patchRoom(r.id, before)
       setFlash('Sin conexión')
     }
     setBusy(null)
@@ -305,7 +306,11 @@ export default function CleanerHotelPage() {
                       </div>
                       <p className="text-[12px] text-[#eaf0fb]">{COLOR[c].label}</p>
                       <p className="text-[11.5px] text-[#cfdcff]">{OCC[r.occupancy] ?? r.occupancy}</p>
-                      {r.mine ? (
+                      {busy === 'pick' + r.id ? (
+                        <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">
+                          <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Guardando…
+                        </p>
+                      ) : r.mine ? (
                         <p className="mt-1.5 rounded-md bg-white px-2 py-0.5 text-center text-[12px] font-bold text-[#0b1633]">✓ Tuya{r.picked ? <span className="font-normal opacity-60"> · toca para quitar</span> : null}</p>
                       ) : taken ? (
                         <p className="mt-1.5 truncate rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">🙋 {r.takenBy.map((n) => n.replace(' (hoy)', '')).join(', ')}</p>
