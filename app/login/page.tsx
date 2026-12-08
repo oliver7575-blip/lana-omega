@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
+import { cleanerEmail } from '@/lib/cleaner-login'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -32,7 +33,9 @@ function LoginForm() {
     e.preventDefault()
     setError(null)
     setLoading(true)
-    const { error } = await createClient().auth.signInWithPassword({ email, password })
+    // Cleaning staff may sign in with a username instead of an email (see Staff → Cleaning).
+    const login = email.includes('@') ? email.trim() : cleanerEmail(email)
+    const { error } = await createClient().auth.signInWithPassword({ email: login, password })
     setLoading(false)
     if (error) {
       setError(error.message)
@@ -82,12 +85,14 @@ function LoginForm() {
             <span>or use password</span>
             <span className="h-px flex-1 bg-[#cbd5e1]" />
           </div>
-          <label className="mb-1 block text-sm font-semibold text-[#1b2340]" htmlFor="email">Email</label>
+          <label className="mb-1 block text-sm font-semibold text-[#1b2340]" htmlFor="email">Email or username</label>
           <input
             id="email"
-            type="email"
+            type="text"
+            autoCapitalize="none"
+            autoCorrect="off"
             required
-            autoComplete="email"
+            autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@soiree.mx"

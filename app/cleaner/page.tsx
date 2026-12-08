@@ -87,7 +87,7 @@ export default function CleanerPage() {
 
   async function signOut() {
     await createClient().auth.signOut()
-    router.push('/cleaner/login')
+    router.push('/login')
     router.refresh()
   }
 

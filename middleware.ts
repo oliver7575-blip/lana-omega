@@ -53,7 +53,7 @@ export async function middleware(request: NextRequest) {
 
   if (!user && !isPublicPage && !isApiRoute) {
     const url = request.nextUrl.clone()
-    url.pathname = isCleanerArea ? '/cleaner/login' : '/login'
+    url.pathname = '/login'
     return NextResponse.redirect(url)
   }
 
@@ -63,8 +63,8 @@ export async function middleware(request: NextRequest) {
     url.pathname = '/cleaner'
     return NextResponse.redirect(url)
   }
-  // Panel staff opening the cleaner login while signed in go to the panel.
-  if (user && !isCleaner && isCleanerLogin) {
+  // Panel staff can't open the cleaner pages.
+  if (user && !isCleaner && isCleanerArea && !isCleanerLogin) {
     const url = request.nextUrl.clone()
     url.pathname = '/maintenance'
     url.search = '?view=cleaning'

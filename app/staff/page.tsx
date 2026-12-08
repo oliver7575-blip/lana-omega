@@ -16,7 +16,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', cle
 const ROLE_HELP: Record<string, string> = {
   owner: 'Full access to the panel, including deleting the hotel.',
   admin: 'Full access to the panel and settings.',
-  cleaning: 'Signs in at /cleaner/login with a username — sees only their cleaning page (clock in/out, rooms, guest requests). Assign their rooms under Maintenance → Cleaning → Cleaning staff.',
+  cleaning: 'Signs in on the normal login page with their username — sees only their cleaning page (clock in/out, rooms, guest requests). Assign their rooms under Maintenance → Cleaning → Cleaning staff.',
 }
 
 export default function StaffPage() {
@@ -61,7 +61,7 @@ export default function StaffPage() {
     }
     setMessage(
       isCleaning
-        ? `Added ${fullName}. They sign in at ${window.location.origin}/cleaner/login with username "${json.staff?.email}" and the password you chose.`
+        ? `Added ${fullName}. They sign in at ${window.location.origin}/login with username "${json.staff?.email}" and the password you chose.`
         : `Added ${email}.`
     )
     setShowForm(false)

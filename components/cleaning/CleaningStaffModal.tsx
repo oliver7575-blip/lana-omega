@@ -74,7 +74,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
       if (editingId) await api(`/api/cleaning/staff/${editingId}`, 'PATCH', rest)
       else {
         const r = await api<{ staff: { username: string } }>('/api/cleaning/staff', 'POST', { ...rest, username: username || form.name.split(' ')[0], password })
-        setLoginMsg(`${form.name} added. They sign in at ${window.location.origin}/cleaner/login with username "${r.staff.username}" and the password you chose.`)
+        setLoginMsg(`${form.name} added. They sign in at ${window.location.origin}/login with username "${r.staff.username}" and the password you chose.`)
       }
       setEditingId(null)
       setForm(EMPTY)
@@ -111,7 +111,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
     setLoginMsg(null)
     try {
       const r = await api<{ username: string }>(`/api/cleaning/staff/${loginFor.id}/login`, 'POST', login)
-      setLoginMsg(`Saved. ${loginFor.name.split(' ')[0]} signs in at ${window.location.origin}/cleaner/login with username "${r.username}"${login.password ? ' and the password you chose' : ''}.`)
+      setLoginMsg(`Saved. ${loginFor.name.split(' ')[0]} signs in at ${window.location.origin}/login with username "${r.username}"${login.password ? ' and the password you chose' : ''}.`)
       setLogin({ username: r.username, password: '' })
       await load()
     } catch (e) {
@@ -132,7 +132,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
   return (
     <Modal
       title={editingId ? 'Edit cleaning staff' : 'Cleaning staff'}
-      subtitle="Only clocked-in staff get guest requests: the room's own cleaner first, then anyone clocked in, then maintenance. Each person signs in at /cleaner/login with the username and password you create here."
+      subtitle="Only clocked-in staff get guest requests: the room's own cleaner first, then anyone clocked in, then maintenance. Each person signs in at /login with the username and password you create here."
       onClose={onClose}
       footer={
         <>
