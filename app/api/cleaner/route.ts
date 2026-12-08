@@ -5,6 +5,8 @@ import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { cleaningBoard, updateRoom } from '@/lib/cleaning'
 import { addDays, checkIn, dashList } from '@/lib/cloudbeds-ops'
 import { localDate } from '@/lib/tz'
+import { pmsForTenant } from '@/lib/pms'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
 
 export const maxDuration = 60
@@ -32,7 +34,26 @@ export async function GET(request: Request) {
       const mine = new Set(staff.room_ids ?? [])
       rooms = board.rooms.filter((r) => mine.has(r.id))
       if (new URL(request.url).searchParams.get('view') === 'hotel') {
-        return NextResponse.json({ hotel: tenant?.name ?? '', staff: { name: staff.name, clockedIn: staff.clocked_in }, ...(await hotelToday(cb, board, tz)) })
+        const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''))
+        const sisters = await sisterHotels(db, staff.tenant_id, own.today)
+        const byTime = <T extends { time?: string | null }>(a: T, b: T) => (a.time ?? '99').localeCompare(b.time ?? '99')
+        const arrivals = {
+          today: [...own.arrivals.today, ...sisters.arrivals.today].sort(byTime),
+          tomorrow: [...own.arrivals.tomorrow, ...sisters.arrivals.tomorrow].sort(byTime),
+        }
+        const departures = {
+          today: [...own.departures.today, ...sisters.departures.today],
+          tomorrow: [...own.departures.tomorrow, ...sisters.departures.tomorrow],
+        }
+        return NextResponse.json({
+          hotel: tenant?.name ?? '',
+          hotels: [String(tenant?.name ?? ''), ...sisters.names],
+          staff: { name: staff.name, clockedIn: staff.clocked_in },
+          ...own,
+          arrivals,
+          departures,
+          counts: { ...own.counts, arrivals: arrivals.today.length, departures: departures.today.length },
+        })
       }
     } catch (e) {
       roomsError = e instanceof Error ? e.message : 'No se pudieron cargar las habitaciones'
@@ -109,7 +130,7 @@ export async function POST(request: Request) {
 }
 
 /** "Hotel hoy": the day at a glance for cleaning staff — arrivals (with times), departures, who is in, every room's state. */
-async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string) {
+async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string, hotelName: string) {
   const today = board.today
   const tomorrow = addDays(today, 1)
   const [arrToday, arrTomorrow, depTomorrow] = await Promise.all([
@@ -119,14 +140,16 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
   ])
   const departuresToday = board.rooms
     .filter((r) => r.departure)
-    .map((r) => ({ room: r.name, guest: r.departure!.guestName, out: r.departure!.status === 'checked_out', clean: r.clean, doneToday: r.doneToday }))
-  const departuresTomorrow = depTomorrow.map((d) => ({ room: d.room, guest: d.guestName, out: false, clean: true, doneToday: false }))
+    .map((r) => ({ hotel: hotelName, room: r.name, guest: r.departure!.guestName, out: r.departure!.status === 'checked_out', clean: r.clean, doneToday: r.doneToday, statusKnown: true }))
+  const departuresTomorrow = depTomorrow.map((d) => ({ hotel: hotelName, room: d.room, guest: d.guestName, out: false, clean: true, doneToday: false, statusKnown: false }))
   const roomByRes = new Map(board.rooms.filter((r) => r.arrival).map((r) => [r.arrival!.reservationID, r]))
   const mapArr = (list: typeof arrToday, isToday: boolean) =>
     list
       .map((a) => {
         const r = isToday ? roomByRes.get(a.reservationID) : undefined
         return {
+          hotel: hotelName,
+          canCheckIn: true,
           reservationID: a.reservationID,
           room: r?.name ?? a.room,
           roomAssigned: !/unassigned|^—$/.test(a.room),
@@ -165,3 +188,54 @@ async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsFor
     onShift: board.staff.filter((m) => m.clockedIn).map((m) => m.name),
   }
 }
+
+/**
+ * Arrivals and departures of sister hotels that share this hotel's team (e.g. Lalo, on Lodgify, shares Soirée's
+ * maintenance team), so cleaning staff see both in one place. Read-only: no check-in, no cleaning state.
+ */
+async function sisterHotels(db: SupabaseClient, tenantId: string, today: string) {
+  const empty = { names: [] as string[], arrivals: { today: [] as SisterArrival[], tomorrow: [] as SisterArrival[] }, departures: { today: [] as SisterDeparture[], tomorrow: [] as SisterDeparture[] } }
+  const { data: me } = await db.from('tenants').select('maintenance_home_tenant_id').eq('id', tenantId).maybeSingle()
+  const home = (me?.maintenance_home_tenant_id as string | null) || tenantId
+  const { data: group } = await db.from('tenants').select('id, name').or(`id.eq.${home},maintenance_home_tenant_id.eq.${home}`)
+  const sisters = (group ?? []).filter((t) => t.id !== tenantId)
+  if (!sisters.length) return empty
+  const tomorrow = addDays(today, 1)
+  const out = empty
+  for (const t of sisters) {
+    const pms = await pmsForTenant(db, t.id as string).catch(() => null)
+    if (!pms) continue
+    out.names.push(String(t.name))
+    const [aT, aM, dT, dM] = await Promise.all([
+      pms.getArrivalsInWindow(today).catch(() => null),
+      pms.getArrivalsInWindow(tomorrow).catch(() => null),
+      pms.getDeparturesInWindow(today).catch(() => null),
+      pms.getDeparturesInWindow(tomorrow).catch(() => null),
+    ])
+    const ids = [...(aT?.arrivals ?? []), ...(aM?.arrivals ?? [])].map((a) => a.reservationID)
+    const { data: times } = ids.length
+      ? await db.from('pms_arrival_times').select('reservation_id, arrival_time').eq('tenant_id', t.id).in('reservation_id', ids)
+      : { data: [] }
+    const timeOf = new Map((times ?? []).map((x) => [String(x.reservation_id), String(x.arrival_time ?? '').slice(0, 5) || null]))
+    const live = (s?: string) => !/cancel|declin|no.?show/i.test(s ?? '')
+    const roomOf = (r: { roomName?: string; roomTypeName?: string; rooms?: { roomName?: string; roomTypeName?: string }[] }) =>
+      r.roomName || r.rooms?.map((x) => x.roomName || x.roomTypeName).filter(Boolean).join(', ') || r.roomTypeName || '—'
+    const arr = (list: typeof aT) =>
+      (list?.arrivals ?? []).filter((a) => live(a.status)).map((a) => ({
+        hotel: String(t.name), canCheckIn: false, reservationID: a.reservationID, room: roomOf(a), roomAssigned: true,
+        guest: a.guestName ?? '', time: timeOf.get(a.reservationID) ?? null, in: false, ready: null,
+      }))
+    const dep = (list: typeof dT) =>
+      (list?.departures ?? []).filter((d) => live(d.status)).map((d) => ({
+        hotel: String(t.name), room: d.roomTypeName || d.rooms?.map((x) => x.roomName || x.roomTypeName).filter(Boolean).join(', ') || '—',
+        guest: d.guestName ?? '', out: false, clean: true, doneToday: false, statusKnown: false,
+      }))
+    out.arrivals.today.push(...arr(aT))
+    out.arrivals.tomorrow.push(...arr(aM))
+    out.departures.today.push(...dep(dT))
+    out.departures.tomorrow.push(...dep(dM))
+  }
+  return out
+}
+type SisterArrival = { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
+type SisterDeparture = { hotel: string; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean; statusKnown: boolean }

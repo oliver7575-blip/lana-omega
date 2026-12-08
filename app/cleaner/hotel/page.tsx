@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
 
-interface Arrival { reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
-interface Departure { room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
+interface Arrival { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
+interface Departure { hotel: string; statusKnown: boolean; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
 
 interface Data {
   hotel: string
+  hotels: string[]
   timezone: string
   staff: { name: string; clockedIn: boolean }
   today: string
@@ -89,6 +90,10 @@ export default function CleanerHotelPage() {
     </div>
   )
 
+  const multi = (data?.hotels.length ?? 1) > 1
+  const hotelTag = (h: string) =>
+    multi ? <span className={`mr-1.5 rounded px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide ${h === data?.hotel ? 'bg-[#5b95f5]/25 text-[#a9c6ff]' : 'bg-[#439654]/30 text-[#9be0a9]'}`}>{h}</span> : null
+
   const card = (label: string, value: string | number, color: string) => (
     <div className="rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/60 px-3 py-3 text-center">
       <p className="text-[26px] font-bold leading-none" style={{ color }}>{value}</p>
@@ -104,6 +109,7 @@ export default function CleanerHotelPage() {
           <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
         </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Hotel hoy</h1>
+        {data && data.hotels.length > 1 && <p className="text-[13px] text-[#9fb3dc]">Llegadas y salidas de {data.hotels.join(' y ')}</p>}
         <CleanerTabs active="hotel" />
 
         {error && <p className="mt-4 rounded-xl bg-red-500/15 px-4 py-2 text-[14px] text-red-200">{error}</p>}
@@ -134,15 +140,15 @@ export default function CleanerHotelPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{a.guest}</p>
-                      <p className="text-[13px] text-[#9fb3dc]">Hab. {a.room}{a.time ? ` · llega ${a.time}` : ''}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(a.hotel)}{a.canCheckIn ? 'Hab. ' : ''}{a.room}{a.time ? ` · llega ${a.time}` : ''}</p>
                     </div>
-                    {arrDay === 'today' && (
+                    {arrDay === 'today' && a.canCheckIn && (
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.in ? 'bg-emerald-500/20 text-emerald-200' : a.ready ? 'bg-violet-500/20 text-violet-200' : 'bg-red-500/20 text-red-200'}`}>
                         {a.in ? 'Ya llegó' : a.ready ? 'Lista' : 'Sin limpiar'}
                       </span>
                     )}
                   </div>
-                  {arrDay === 'today' && !a.in && (
+                  {arrDay === 'today' && a.canCheckIn && !a.in && (
                     a.roomAssigned ? (
                       <button disabled={busy !== null} onClick={() => doCheckIn(a)} className="mt-2 w-full rounded-xl bg-[#5b95f5] py-2.5 text-[15px] font-bold text-white disabled:opacity-50">
                         {busy === a.reservationID ? 'Haciendo check-in…' : 'Hacer check-in'}
@@ -167,9 +173,9 @@ export default function CleanerHotelPage() {
                   <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{d.guest}</p>
-                      <p className="text-[13px] text-[#9fb3dc]">Hab. {d.room}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(d.hotel)}{d.statusKnown || d.hotel === data.hotel ? 'Hab. ' : ''}{d.room}</p>
                     </div>
-                    {depDay === 'today' && (
+                    {depDay === 'today' && d.statusKnown && (
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.doneToday ? 'bg-emerald-500/20 text-emerald-200' : d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
                         {d.doneToday ? 'Limpia' : d.out ? 'Ya salió · limpiar' : 'Todavía dentro'}
                       </span>
