@@ -242,12 +242,12 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
       <LiveRefresh tables={['room_cleaning', 'escalations', 'cleaning_requests', 'cleaning_staff']} onChange={load} pollMs={60000} />
       <div className="mb-4 flex min-h-[56px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex h-[26px] items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <PanelSwitch view="cleaning" onChange={onSwitch} />
             <span className="rounded-full border border-violet-400/25 bg-violet-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.18em] text-violet-200">Beta</span>
             <PropertyClock tz={board?.timezone} />
           </div>
-          <p className="mt-0.5 h-4 text-[11.5px] leading-4 text-[#9fb3dc]">Today&apos;s rooms. Mark a room clean, then choose whether to tell the guest it&apos;s ready.</p>
+          <p className="mt-1.5 text-[11.5px] leading-4 text-[#9fb3dc]">Today&apos;s rooms. Mark a room clean, then choose whether to tell the guest it&apos;s ready.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
         <button onClick={() => setShowStaff(true)} className="h-8 rounded-full border border-[#8fb4ff]/25 bg-white/[0.06] px-3.5 text-[12.5px] font-semibold text-[#eaf0fb] hover:bg-white/[0.12]">

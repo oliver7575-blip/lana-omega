@@ -244,7 +244,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {info?.brand === 'lalo'
           ? item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
-        {item('/maintenance', 'Maintenance', HammerIcon, pathname.startsWith('/maintenance'))}
+        {item('/maintenance', 'Maintenance/Cleaning', HammerIcon, pathname.startsWith('/maintenance'))}
       </div>
 
       <div className="my-4 border-t border-line" />
