@@ -133,7 +133,7 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
               onClick={() => act('notify', { roomId: r.id })}
               className="mt-3 w-full rounded-xl bg-[#8b6cf0] py-3 text-[17px] font-bold text-white active:scale-[.99] disabled:opacity-40"
             >
-              {busy === 'notify' + r.id ? 'Enviando…' : `Avisar a ${guest?.split(' ')[0] ?? 'el huésped'} que está lista`}
+              {busy === 'notify' + r.id ? 'Enviando…' : `Avisar a ${((r.readyGuest === 'arrival' ? r.arrival : r.stay)?.guestName ?? '').split(' ')[0] || 'el huésped'} que está lista`}
             </button>
           )
         )}
