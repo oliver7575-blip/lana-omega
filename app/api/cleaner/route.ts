@@ -108,7 +108,7 @@ export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
-  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string }
 
   if (body.action === 'clock_in') {
     await clockIn(db, staff)
@@ -136,6 +136,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Esta habitación no está asignada a ti' }, { status: 403 })
   }
   // Everyone can check guests in: only today's arrivals, with the same "room still occupied" rule as the panel.
+  // Lalo (Lodgify): no check-in in the PMS — the app records it itself.
+  if (body.action === 'check_in' && body.reservationId && body.hotelTenantId && body.hotelTenantId !== staff.tenant_id) {
+    const { data: me } = await db.from('tenants').select('maintenance_home_tenant_id').eq('id', staff.tenant_id).maybeSingle()
+    const home = (me?.maintenance_home_tenant_id as string | null) || staff.tenant_id
+    const { data: sis } = await db.from('tenants').select('id, timezone, maintenance_home_tenant_id').eq('id', body.hotelTenantId).maybeSingle()
+    if (!sis || (sis.id !== home && sis.maintenance_home_tenant_id !== home)) return NextResponse.json({ error: 'Hotel no encontrado' }, { status: 404 })
+    const pms = await pmsForTenant(db, sis.id as string).catch(() => null)
+    if (!pms) return NextResponse.json({ error: 'El sistema de reservas no está conectado.' }, { status: 400 })
+    const today = localDate(new Date(), (sis.timezone as string) || 'America/Mexico_City')
+    const list = await pms.getArrivalsInWindow(today).catch(() => null)
+    if (!list?.arrivals?.some((a) => a.reservationID === body.reservationId)) return NextResponse.json({ error: 'Esta reserva no llega hoy.' }, { status: 400 })
+    const { error } = await db
+      .from('local_stay_status')
+      .upsert({ tenant_id: sis.id, reservation_id: body.reservationId, checked_in_at: new Date().toISOString(), checked_in_by: staff.name }, { onConflict: 'tenant_id,reservation_id' })
+    if (error) {
+      console.error('[cleaner] local check-in failed', error.message)
+      return NextResponse.json({ error: 'No se pudo guardar el check-in. Avisa a la oficina.' }, { status: 500 })
+    }
+    return NextResponse.json({ ok: true })
+  }
   if (body.action === 'check_in' && body.reservationId) {
     const cb = await cloudbedsForTenant(db, staff.tenant_id)
     if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
@@ -321,25 +341,38 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string)
       ? await db.from('pms_arrival_times').select('reservation_id, arrival_time').eq('tenant_id', t.id).in('reservation_id', ids)
       : { data: [] }
     const timeOf = new Map((times ?? []).map((x) => [String(x.reservation_id), String(x.arrival_time ?? '').slice(0, 5) || null]))
+    // Lodgify has no check-in / check-out status: the app keeps its own (local_stay_status).
+    const depIds = [...(dT?.departures ?? []), ...(dM?.departures ?? [])].map((d) => d.reservationID)
+    const { data: stays } = await db
+      .from('local_stay_status')
+      .select('reservation_id, checked_in_at, checked_out_at')
+      .eq('tenant_id', t.id)
+      .in('reservation_id', [...ids, ...depIds].length ? [...ids, ...depIds] : ['-'])
+    const stayOf = new Map((stays ?? []).map((x) => [String(x.reservation_id), x]))
+    const { data: tt } = await db.from('tenants').select('timezone').eq('id', t.id).maybeSingle()
+    const ttz = (tt?.timezone as string) || 'America/Mexico_City'
+    const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: ttz, hour: '2-digit', hour12: false }).format(new Date()))
+    const afterCheckout = localDate(new Date(), ttz) === today && hourNow >= 11
     const live = (s?: string) => !/cancel|declin|no.?show/i.test(s ?? '')
     const roomOf = (r: { roomName?: string; roomTypeName?: string; rooms?: { roomName?: string; roomTypeName?: string }[] }) =>
       r.roomName || r.rooms?.map((x) => x.roomName || x.roomTypeName).filter(Boolean).join(', ') || r.roomTypeName || '—'
     const arr = (list: typeof aT) =>
       (list?.arrivals ?? []).filter((a) => live(a.status)).map((a) => ({
-        hotel: String(t.name), canCheckIn: false, reservationID: a.reservationID, room: roomOf(a), roomAssigned: true,
-        guest: a.guestName ?? '', time: timeOf.get(a.reservationID) ?? null, in: false, ready: null,
+        hotel: String(t.name), hotelTenantId: String(t.id), canCheckIn: true, reservationID: a.reservationID, room: roomOf(a), roomAssigned: true,
+        guest: a.guestName ?? '', time: timeOf.get(a.reservationID) ?? null, in: !!stayOf.get(a.reservationID)?.checked_in_at, ready: null,
       }))
     const dep = (list: typeof dT) =>
       (list?.departures ?? []).filter((d) => live(d.status)).map((d) => ({
         hotel: String(t.name), room: d.roomTypeName || d.rooms?.map((x) => x.roomName || x.roomTypeName).filter(Boolean).join(', ') || '—',
-        guest: d.guestName ?? '', out: false, clean: true, doneToday: false, statusKnown: false,
+        guest: d.guestName ?? '', out: !!stayOf.get(d.reservationID)?.checked_out_at, clean: true, doneToday: false, statusKnown: false,
       }))
     out.arrivals.today.push(...arr(aT))
     out.arrivals.tomorrow.push(...arr(aM))
-    out.departures.today.push(...dep(dT))
+    // Same as Soirée: today's departures count as checked out from 11:00 (hotel time).
+    out.departures.today.push(...dep(dT).map((d) => (afterCheckout ? { ...d, out: true } : d)))
     out.departures.tomorrow.push(...dep(dM))
   }
   return out
 }
-type SisterArrival = { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
+type SisterArrival = { hotel: string; hotelTenantId?: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 type SisterDeparture = { hotel: string; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean; statusKnown: boolean }

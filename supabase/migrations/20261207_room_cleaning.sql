@@ -155,3 +155,19 @@ alter table public.cleaning_tasks add constraint cleaning_tasks_source_check che
 
 -- + Tareas: who asked for the task (applied 2026-12-08).
 alter table public.cleaning_tasks add column if not exists requested_by text check (requested_by in ('guest','office'));
+
+-- 2026-12-08: check-in / check-out kept by the app for PMSs without one (Lodgify / Lalo).
+create table if not exists public.local_stay_status (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references public.tenants(id) on delete cascade,
+  reservation_id text not null,
+  checked_in_at timestamptz,
+  checked_in_by text,
+  checked_out_at timestamptz,
+  checked_out_by text,
+  created_at timestamptz not null default now(),
+  unique (tenant_id, reservation_id)
+);
+alter table public.local_stay_status enable row level security;
+create policy local_stay_status_tenant on public.local_stay_status
+  for all using (tenant_id = current_tenant_id()) with check (tenant_id = current_tenant_id());

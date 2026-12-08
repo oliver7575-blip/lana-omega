@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
 import { useConfirm } from '@/components/cleaning/useConfirm'
 
-interface Arrival { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
+interface Arrival { hotel: string; hotelTenantId?: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 interface Departure { hotel: string; statusKnown: boolean; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
 
 interface RoomBtn { id: string; name: string; occupancy: string; clean: boolean; need: string; doneToday: boolean; cleaners: string[]; takenBy: string[]; mine: boolean; picked?: boolean; guest: string | null }
@@ -128,13 +128,13 @@ export default function CleanerHotelPage() {
   }
 
   async function doCheckIn(a: Arrival) {
-    if (!(await ask(`¿Hacer check-in de ${a.guest} en la habitación #${a.room}?`))) return
+    if (!(await ask(a.hotelTenantId ? `¿Hacer check-in de ${a.guest} en ${a.room} (${a.hotel})?` : `¿Hacer check-in de ${a.guest} en la habitación #${a.room}?`))) return
     setBusy(a.reservationID)
     setFlash(null)
     try {
-      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'check_in', reservationId: a.reservationID }) })
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'check_in', reservationId: a.reservationID, hotelTenantId: a.hotelTenantId }) })
       const json = await res.json().catch(() => ({}))
-      setFlash(res.ok ? `✓ ${a.guest} ya tiene check-in en la habitación ${a.room}.` : json.error ?? 'No se pudo hacer el check-in')
+      setFlash(res.ok ? `✓ ${a.guest} ya tiene check-in en ${a.hotelTenantId ? a.room : `la habitación ${a.room}`}.` : json.error ?? 'No se pudo hacer el check-in')
     } catch {
       setFlash('Sin conexión')
     }
@@ -232,20 +232,14 @@ export default function CleanerHotelPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{a.guest}</p>
-                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(a.hotel)}{roomLabel(a.room, a.canCheckIn)}{a.time ? ` · llega ${a.time}` : ''}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(a.hotel)}{roomLabel(a.room, a.hotel === data.hotel)}{a.time ? ` · llega ${a.time}` : ''}</p>
                     </div>
                     {arrDay === 'today' && a.canCheckIn && (
-                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.in ? 'bg-emerald-500/20 text-emerald-200' : a.ready ? 'bg-violet-500/20 text-violet-200' : 'bg-red-500/20 text-red-200'}`}>
-                        {a.in ? 'Ya llegó' : a.ready ? 'Lista' : 'Sin limpiar'}
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${a.in ? 'bg-emerald-500/20 text-emerald-200' : a.ready ? 'bg-violet-500/20 text-violet-200' : a.ready === null ? 'bg-amber-500/20 text-amber-200' : 'bg-red-500/20 text-red-200'}`}>
+                        {a.in ? 'Ya llegó' : a.ready ? 'Lista' : a.ready === null ? 'Por llegar' : 'Sin limpiar'}
                       </span>
                     )}
-                    {arrDay === 'today' && !a.canCheckIn && (
-                      <span className="shrink-0 rounded-full bg-amber-500/20 px-2.5 py-1 text-[12px] font-semibold text-amber-200">Llega hoy</span>
-                    )}
                   </div>
-                  {arrDay === 'today' && !a.canCheckIn && (
-                    <p className="mt-1.5 text-[12px] text-[#9fb3dc]">{a.hotel} no registra check-ins en el sistema - la llegada se recibe en persona.</p>
-                  )}
                   {arrDay === 'today' && a.canCheckIn && !a.in && (
                     a.roomAssigned && a.ready === false ? (
                       <p className="mt-2 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">
@@ -277,6 +271,11 @@ export default function CleanerHotelPage() {
                       <p className="truncate text-[15px] text-white">{d.guest}</p>
                       <p className="text-[13px] text-[#9fb3dc]">{hotelTag(d.hotel)}{roomLabel(d.room, d.statusKnown || d.hotel === data.hotel)}</p>
                     </div>
+                    {depDay === 'today' && !d.statusKnown && d.hotel !== data.hotel && (
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
+                        {d.out ? 'Ya salió' : 'Todavía dentro'}
+                      </span>
+                    )}
                     {depDay === 'today' && d.statusKnown && (
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.doneToday ? 'bg-emerald-500/20 text-emerald-200' : d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
                         {d.doneToday ? 'Limpia' : d.out ? 'Ya salió · limpiar' : 'Todavía dentro'}
