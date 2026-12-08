@@ -169,7 +169,15 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       }`}
     >
       <Icon className="shrink-0 opacity-80" />
-      <span className="flex-1">{label}</span>
+      {/* A long "A/B" label (e.g. Maintenance/Cleaning) goes on two tidy lines instead of being squeezed. */}
+      {label.includes('/') ? (
+        <span className="flex-1 leading-[1.15]">
+          <span className="block">{label.split('/')[0]} /</span>
+          <span className="block">{label.split('/').slice(1).join('/')}</span>
+        </span>
+      ) : (
+        <span className="flex-1">{label}</span>
+      )}
       {badge ? (
         <span className="min-w-[1.25rem] rounded-full bg-[#ef4d3f] px-1.5 text-center text-[11px] font-semibold leading-5 text-white">
           {badge}
