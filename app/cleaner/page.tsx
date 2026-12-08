@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
+import { useConfirm } from '@/components/cleaning/useConfirm'
 
 interface Stay { guestName: string; status: string; end: string }
 interface Room {
@@ -65,6 +66,7 @@ export default function CleanerPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
+  const [confirmDialog, ask] = useConfirm()
   const [addRoom, setAddRoom] = useState<Room | null>(null)
 
   const load = useCallback(async () => {
@@ -114,9 +116,9 @@ export default function CleanerPage() {
     setAddRoom(null)
   }
 
-  function clockClick() {
+  async function clockClick() {
     if (on) {
-      if (confirm('¿Registrar tu salida? Ya no recibirás solicitudes.')) act('clock_out')
+      if (await ask('¿Registrar tu salida? Ya no recibirás solicitudes.')) act('clock_out')
     } else act('clock_in')
   }
 
@@ -165,7 +167,7 @@ export default function CleanerPage() {
         {pending && (
           <button
             disabled={busy !== null || !on}
-            onClick={() => { if (confirm(`¿El huésped de la habitación ${r.name} no quiso limpieza? La habitación queda lista sin registrar limpieza.`)) act('declined', { roomId: r.id }) }}
+            onClick={async () => { if (await ask(`¿El huésped de la habitación ${r.name} no quiso limpieza? La habitación queda lista sin registrar limpieza.`)) act('declined', { roomId: r.id }) }}
             className="mt-2 w-full rounded-xl border border-white/15 py-2 text-[14px] font-semibold text-[#cfdcff] disabled:opacity-40"
           >
             No quiso limpieza
@@ -287,6 +289,8 @@ export default function CleanerPage() {
           )}
         </section>
       </div>
+
+      {confirmDialog}
 
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={() => setAddOpen(false)}>

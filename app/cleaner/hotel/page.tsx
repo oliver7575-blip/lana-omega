@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
+import { useConfirm } from '@/components/cleaning/useConfirm'
 
 interface Arrival { hotel: string; canCheckIn: boolean; reservationID: string; room: string; roomAssigned: boolean; guest: string; time: string | null; in: boolean; ready: boolean | null }
 interface Departure { hotel: string; statusKnown: boolean; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean }
@@ -39,10 +40,11 @@ export default function CleanerHotelPage() {
   const [arrDay, setArrDay] = useState<'today' | 'tomorrow'>('today')
   const [depDay, setDepDay] = useState<'today' | 'tomorrow'>('today')
   const [busy, setBusy] = useState<string | null>(null)
+  const [confirmDialog, ask] = useConfirm()
   const [flash, setFlash] = useState<string | null>(null)
 
   async function doCheckIn(a: Arrival) {
-    if (!confirm(`¿Hacer check-in de ${a.guest} en la habitación #${a.room}?`)) return
+    if (!(await ask(`¿Hacer check-in de ${a.guest} en la habitación #${a.room}?`))) return
     setBusy(a.reservationID)
     setFlash(null)
     try {
@@ -209,6 +211,7 @@ export default function CleanerHotelPage() {
           </>
         )}
       </div>
+      {confirmDialog}
     </main>
   )
 }
