@@ -18,7 +18,8 @@ export interface CleaningStaff {
   room_ids: string[]
   clocked_in: boolean
   clocked_in_at: string | null
-  access_token: string
+  username: string | null
+  auth_uid: string | null
 }
 
 interface Form {
@@ -95,10 +96,21 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
     onChanged()
   }
 
-  const linkFor = (s: CleaningStaff) => `${window.location.origin}/cleaner/${s.access_token}`
-  const [copied, setCopied] = useState<string | null>(null)
-  async function copyLink(s: CleaningStaff) {
-    try { await navigator.clipboard.writeText(linkFor(s)); setCopied(s.id); setTimeout(() => setCopied(null), 2000) } catch { prompt('Copy this link and send it to ' + s.name, linkFor(s)) }
+  // Login (username + password) for the cleaner's own page.
+  const [loginFor, setLoginFor] = useState<CleaningStaff | null>(null)
+  const [login, setLogin] = useState({ username: '', password: '' })
+  const [loginMsg, setLoginMsg] = useState<string | null>(null)
+  async function saveLogin() {
+    if (!loginFor) return
+    setLoginMsg(null)
+    try {
+      const r = await api<{ username: string }>(`/api/cleaning/staff/${loginFor.id}/login`, 'POST', login)
+      setLoginMsg(`Saved. ${loginFor.name.split(' ')[0]} signs in at ${window.location.origin}/cleaner/login with username "${r.username}"${login.password ? ' and the password you chose' : ''}.`)
+      setLogin({ username: r.username, password: '' })
+      await load()
+    } catch (e) {
+      setLoginMsg(e instanceof Error ? e.message : 'Could not save the login')
+    }
   }
 
   async function remove(s: CleaningStaff) {
@@ -114,7 +126,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
   return (
     <Modal
       title={editingId ? 'Edit cleaning staff' : 'Cleaning staff'}
-      subtitle="Only clocked-in staff get guest requests: the room's own cleaner first, then anyone clocked in, then maintenance. Each person clocks in and out on their own page (send them their link)."
+      subtitle="Only clocked-in staff get guest requests: the room's own cleaner first, then anyone clocked in, then maintenance. Each person signs in at /cleaner/login with the username and password you create here."
       onClose={onClose}
       footer={
         <>
@@ -137,8 +149,29 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
               <p className={`text-xs ${s.clocked_in ? 'text-emerald-300' : 'text-[#9fb3dc]'}`}>
                 {s.clocked_in ? `🟢 Clocked in${s.clocked_in_at ? ` since ${new Date(s.clocked_in_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}` : '⚪ Clocked out'}
                 <button onClick={() => clock(s)} className="ml-2 underline hover:text-white">{s.clocked_in ? 'Clock out' : 'Clock in'}</button>
-                <button onClick={() => copyLink(s)} className="ml-2 text-[#8fb4ff] underline hover:text-white">{copied === s.id ? 'Link copied ✓' : 'Copy their link'}</button>
+                <button onClick={() => { setLoginFor(s); setLogin({ username: s.username ?? s.name.split(' ')[0].toLowerCase(), password: '' }); setLoginMsg(null) }} className="ml-2 text-[#8fb4ff] underline hover:text-white">
+                  {s.auth_uid ? `Login: ${s.username} · change` : 'Create login'}
+                </button>
               </p>
+              {loginFor?.id === s.id && (
+                <div className="mt-2 space-y-2 rounded-lg border border-[#8fb4ff]/25 bg-[#0d1938]/60 p-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className={labelCls}>Username</label>
+                      <input className={inputCls} value={login.username} autoCapitalize="none" onChange={(e) => setLogin({ ...login, username: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>{s.auth_uid ? 'New password (optional)' : 'Password'}</label>
+                      <input className={inputCls} type="text" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button onClick={saveLogin} className="rounded-full bg-gradient-to-b from-[#27ad86] to-[#1a8f6c] px-4 py-1.5 text-xs font-semibold text-white">{s.auth_uid ? 'Save' : 'Create login'}</button>
+                    <button onClick={() => setLoginFor(null)} className="text-xs text-navy/70">Close</button>
+                  </div>
+                  {loginMsg && <p className="text-xs text-[#cfdcff] [overflow-wrap:anywhere]">{loginMsg}</p>}
+                </div>
+              )}
             </div>
             <button onClick={() => toggle(s)} aria-label="Available" title={s.active ? 'Active' : 'Inactive'} className={`relative h-6 w-11 shrink-0 rounded-full transition ${s.active ? 'bg-[#35b876]' : 'bg-slate-600'}`}>
               <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${s.active ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />

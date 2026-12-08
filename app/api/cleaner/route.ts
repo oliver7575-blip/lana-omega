@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { createClient } from '@/lib/supabase/server'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { cleaningBoard, updateRoom } from '@/lib/cleaning'
 import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
@@ -7,21 +8,21 @@ import { acceptRequest, clockIn, clockOut, completeRequest, type CleaningStaffRo
 export const maxDuration = 60
 
 /**
- * A cleaner's own page (opened with their private link, no login): clock in / out, their rooms for today
- * with "clean & ready", and the guest requests sent to them (accept / done).
+ * The signed-in cleaner's own page: clock in / out, their rooms for today with "clean & ready" and
+ * "tell the guest", and the guest requests sent to them (accept / done).
  */
-async function staffFor(token: string) {
-  if (!/^[a-f0-9]{32,80}$/.test(token)) return null
+async function staffFor() {
+  const { data: { user } } = await (await createClient()).auth.getUser()
+  if (!user || (user.app_metadata as { role?: string })?.role !== 'cleaner') return null
   const db = createServiceClient()
-  const { data } = await db.from('cleaning_staff').select('*').eq('access_token', token).maybeSingle()
+  const { data } = await db.from('cleaning_staff').select('*').eq('auth_uid', user.id).maybeSingle()
   if (!data || !data.active) return null
   return { db, staff: data as CleaningStaffRow }
 }
 
-export async function GET(_r: Request, { params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params
-  const s = await staffFor(token)
-  if (!s) return NextResponse.json({ error: 'Este enlace no es válido.' }, { status: 404 })
+export async function GET() {
+  const s = await staffFor()
+  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
   const [{ data: tenant }, { data: reqs }] = await Promise.all([
     db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
@@ -50,10 +51,9 @@ export async function GET(_r: Request, { params }: { params: Promise<{ token: st
   })
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params
-  const s = await staffFor(token)
-  if (!s) return NextResponse.json({ error: 'Este enlace no es válido.' }, { status: 404 })
+export async function POST(request: Request) {
+  const s = await staffFor()
+  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
   const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; requestId?: string }
 

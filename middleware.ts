@@ -33,8 +33,11 @@ export async function middleware(request: NextRequest) {
   const isResetPasswordPage = request.nextUrl.pathname.startsWith('/reset-password')
   const isResendConfirmationPage = request.nextUrl.pathname.startsWith('/resend-confirmation')
   const isWidgetTestPage = request.nextUrl.pathname.startsWith('/widget-test')
-  // Cleaning staff's own page (clock in/out, their rooms) — opened with their private link, no login.
-  const isCleanerPage = request.nextUrl.pathname.startsWith('/cleaner/')
+  // Cleaning staff have their own login page and their own area (/cleaner); they never see the admin panel.
+  const path = request.nextUrl.pathname
+  const isCleanerLogin = path.startsWith('/cleaner/login')
+  const isCleanerArea = path === '/cleaner' || path.startsWith('/cleaner/')
+  const isCleaner = (user?.app_metadata as { role?: string } | undefined)?.role === 'cleaner'
   const isApiRoute = request.nextUrl.pathname.startsWith('/api')
   const isAuthCallback = request.nextUrl.pathname.startsWith('/auth/callback')
 
@@ -45,12 +48,26 @@ export async function middleware(request: NextRequest) {
     isResetPasswordPage ||
     isResendConfirmationPage ||
     isWidgetTestPage ||
-    isCleanerPage ||
+    isCleanerLogin ||
     isAuthCallback
 
   if (!user && !isPublicPage && !isApiRoute) {
     const url = request.nextUrl.clone()
-    url.pathname = '/login'
+    url.pathname = isCleanerArea ? '/cleaner/login' : '/login'
+    return NextResponse.redirect(url)
+  }
+
+  // A cleaner signed in: only their own page (and the API it calls).
+  if (user && isCleaner && !isApiRoute && (!isCleanerArea || isCleanerLogin)) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/cleaner'
+    return NextResponse.redirect(url)
+  }
+  // Panel staff opening the cleaner login while signed in go to the panel.
+  if (user && !isCleaner && isCleanerLogin) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/maintenance'
+    url.search = '?view=cleaning'
     return NextResponse.redirect(url)
   }
 

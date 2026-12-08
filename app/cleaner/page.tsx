@@ -1,6 +1,8 @@
 'use client'
 
-import { use, useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
 
 interface Stay { guestName: string; status: string; end: string }
 interface Room {
@@ -45,15 +47,15 @@ const OCC: Record<string, string> = {
 }
 
 /** A cleaner's own page: clock in / out, today's rooms and the guest requests sent to them. Spanish, phone-first. */
-export default function CleanerPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = use(params)
+export default function CleanerPage() {
+  const router = useRouter()
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/cleaner/${token}`, { cache: 'no-store' })
+      const res = await fetch('/api/cleaner', { cache: 'no-store' })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar')
       setData(json)
@@ -61,7 +63,7 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cargar')
     }
-  }, [token])
+  }, [])
 
   useEffect(() => {
     load()
@@ -72,7 +74,7 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
   async function act(action: string, extra: Record<string, string> = {}) {
     setBusy(action + (extra.roomId ?? extra.requestId ?? ''))
     try {
-      const res = await fetch(`/api/cleaner/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) })
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) setError(json.error ?? 'Algo salió mal')
     } catch {
@@ -82,13 +84,22 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
     load()
   }
 
+  async function signOut() {
+    await createClient().auth.signOut()
+    router.push('/cleaner/login')
+    router.refresh()
+  }
+
   const time = (iso: string | null) =>
     iso && data ? new Intl.DateTimeFormat('es-MX', { timeZone: data.timezone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : ''
 
   if (!data) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#0b1633] p-6 text-center text-[#cfdcff]">
-        {error ?? 'Cargando…'}
+        <div>
+          <p>{error ?? 'Cargando…'}</p>
+          {error && <button onClick={signOut} className="mt-4 underline">Cerrar sesión</button>}
+        </div>
       </main>
     )
   }
@@ -144,7 +155,10 @@ export default function CleanerPage({ params }: { params: Promise<{ token: strin
   return (
     <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-md">
-        <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotel} · Limpieza</p>
+        <div className="flex items-center justify-between">
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotel} · Limpieza</p>
+          <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
+        </div>
         <h1 className="mt-1 text-[26px] font-bold text-white">Hola, {data.staff.name.split(' ')[0]}</h1>
 
         <button

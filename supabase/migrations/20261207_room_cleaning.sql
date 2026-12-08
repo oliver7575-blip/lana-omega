@@ -109,3 +109,8 @@ alter table public.cleaning_shifts enable row level security;
 create policy cleaning_shifts_tenant_isolation on public.cleaning_shifts for all
   using (tenant_id = current_tenant_id()) with check (tenant_id = current_tenant_id());
 alter publication supabase_realtime add table public.cleaning_staff;
+
+-- Cleaner logins (username + password created in the panel) (applied 2026-12-08).
+alter table public.cleaning_staff
+  add column if not exists auth_uid uuid unique,
+  add column if not exists username text;
