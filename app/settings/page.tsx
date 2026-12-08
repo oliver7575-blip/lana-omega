@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import IgnoredSendersSettings from '@/components/IgnoredSendersSettings'
+import EnableNotifications from '@/components/EnableNotifications'
 
 const STARTER_TEMPLATE = [
   'You are the AI concierge for [HOTEL NAME], a [TYPE OF PROPERTY] in [CITY, COUNTRY].',
@@ -678,6 +679,7 @@ export default function SettingsPage() {
         </form>
       </div>
 
+      <div className="mb-6"><EnableNotifications /></div>
       <IgnoredSendersSettings />
 
       {canDelete && (
