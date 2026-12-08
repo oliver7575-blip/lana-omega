@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
@@ -60,14 +60,22 @@ export default function CleanerCalendarPage() {
   const [detail, setDetail] = useState<Detail | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
 
+  const scroller = useRef<HTMLDivElement>(null)
+  const loadingMore = useRef(false)
+
+  const fetchRange = async (from: string | null, days: number): Promise<Cal> => {
+    const res = await fetch(`/api/cleaner/calendar?days=${days}${from ? `&start=${from}` : ''}`, { cache: 'no-store' })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar el calendario')
+    return json
+  }
+
   const load = useCallback(async (from: string | null) => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/cleaner/calendar?days=14${from ? `&start=${from}` : ''}`, { cache: 'no-store' })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar el calendario')
-      setCal(json)
+      setCal(await fetchRange(from, 21))
       setError(null)
+      if (scroller.current) scroller.current.scrollLeft = 0
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cargar el calendario')
     }
@@ -75,6 +83,43 @@ export default function CleanerCalendarPage() {
   }, [])
 
   useEffect(() => { load(start) }, [load, start])
+
+  // Scrolling to the right keeps loading the next two weeks, so future stays are always reachable.
+  async function loadMore() {
+    if (!cal || loadingMore.current) return
+    loadingMore.current = true
+    setLoading(true)
+    try {
+      const next = await fetchRange(addDays(cal.days[cal.days.length - 1], 1), 14)
+      setCal((prev) => {
+        if (!prev) return next
+        const key = (b: { reservationID: string; start: string }, room: string) => `${b.reservationID}|${room}|${b.start}`
+        const seen = new Set(prev.bookings.map((b) => key(b, b.roomID)))
+        const seenU = new Set(prev.unassigned.map((u) => key(u, u.roomTypeID)))
+        const seenB = new Set(prev.blocks.map((b) => `${b.roomID}|${b.start}|${b.end}`))
+        return {
+          ...prev,
+          days: [...prev.days, ...next.days.filter((d) => !prev.days.includes(d))],
+          bookings: [...prev.bookings, ...next.bookings.filter((b) => !seen.has(key(b, b.roomID)))],
+          unassigned: [...prev.unassigned, ...next.unassigned.filter((u) => !seenU.has(key(u, u.roomTypeID)))],
+          blocks: [...prev.blocks, ...next.blocks.filter((b) => !seenB.has(`${b.roomID}|${b.start}|${b.end}`))],
+        }
+      })
+    } catch {
+      // Try again on the next scroll.
+    }
+    loadingMore.current = false
+    setLoading(false)
+  }
+
+  function onScroll() {
+    const el = scroller.current
+    if (el && el.scrollLeft + el.clientWidth > el.scrollWidth - CELL * 5) loadMore()
+  }
+
+  function scrollDays(n: number) {
+    scroller.current?.scrollBy({ left: n * CELL, behavior: 'smooth' })
+  }
 
   async function openBooking(id: string) {
     setOpen(id)
@@ -97,7 +142,7 @@ export default function CleanerCalendarPage() {
   }
 
   const mine = useMemo(() => new Set(cal?.myRooms ?? []), [cal])
-  const width = (cal?.days.length ?? 14) * CELL
+  const width = (cal?.days.length ?? 21) * CELL
 
   const bar = (b: { start: string; end: string }) => {
     if (!cal) return null
@@ -122,13 +167,13 @@ export default function CleanerCalendarPage() {
 
         <div className="mt-4 flex items-center justify-between gap-2">
           <button onClick={() => cal && setStart(addDays(cal.start, -7))} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">‹ 7 días</button>
-          <button onClick={() => setStart(null)} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">Hoy</button>
-          <button onClick={() => cal && setStart(addDays(cal.start, 7))} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">7 días ›</button>
+          <button onClick={() => { setStart(null); if (!start) load(null) }} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">Hoy</button>
+          <button onClick={() => scrollDays(7)} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">7 días ›</button>
         </div>
         {cal && (
           <p className="mt-2 text-center text-[13px] text-[#9fb3dc]">
             {fmt(cal.days[0], { day: 'numeric', month: 'short' })} – {fmt(cal.days[cal.days.length - 1], { day: 'numeric', month: 'short' })}
-            {loading ? ' · cargando…' : ''}
+            {loading ? ' · cargando…' : ' · desliza a la derecha para ver más días'}
           </p>
         )}
 
@@ -136,7 +181,7 @@ export default function CleanerCalendarPage() {
         {!cal && !error && <p className="mt-6 text-center text-[#cfdcff]">Cargando…</p>}
 
         {cal && (
-          <div className="mt-3 overflow-x-auto rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
+          <div ref={scroller} onScroll={onScroll} className="mt-3 overflow-x-auto rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
             <div style={{ width: ROOM_COL + width }}>
               {/* Days */}
               <div className="sticky top-0 z-10 flex border-b border-[#8fb4ff]/20 bg-[#13234d]">
