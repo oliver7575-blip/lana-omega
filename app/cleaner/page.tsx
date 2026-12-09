@@ -148,7 +148,21 @@ export default function CleanerPage() {
 
   async function clockClick() {
     if (on) {
-      if (await ask('¿Registrar tu salida? Ya no recibirás solicitudes.')) act('clock_out')
+      // Leaving with a guest request she accepted but didn't mark done: ask about each one first.
+      const open = data?.requests.filter((q) => q.status === 'accepted') ?? []
+      let unfinished = 0
+      for (const q of open) {
+        const done = await ask(
+          `Antes de salir: ¿terminaste la solicitud #${q.code}${q.room_name ? ` (habitación #${q.room_name})` : ''} — «${q.summary}»?`,
+          { yes: 'Sí, terminé', no: 'No terminé' }
+        )
+        if (done) await act('done', { requestId: q.id })
+        else unfinished++
+      }
+      const msg = unfinished
+        ? `${unfinished === 1 ? 'La solicitud sin terminar se enviará' : 'Las solicitudes sin terminar se enviarán'} a tus compañeras. ¿Registrar tu salida?`
+        : '¿Registrar tu salida? Ya no recibirás solicitudes.'
+      if (await ask(msg)) act('clock_out')
     } else act('clock_in')
   }
 
