@@ -6,6 +6,7 @@ import LiveRefresh from '@/components/LiveRefresh'
 import { fmtLocalDateTime } from '@/components/maintenance/shared'
 import PanelSwitch from './PanelSwitch'
 import CleaningStaffModal from './CleaningStaffModal'
+import WorkReport from './WorkReport'
 
 type Occupancy = 'vacant' | 'occupied' | 'departing' | 'checked_out' | 'arriving' | 'arrived' | 'turnover'
 type Need = 'checkout' | 'full' | 'half' | 'none'
@@ -385,7 +386,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
 
       <section className="mb-4 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60 px-4 py-3">
         <h2 className="text-[14px] font-semibold text-white">Work today</h2>
-        <p className="mb-2 text-[11.5px] text-[#9fb3dc]">Units of cleaning recorded per person (cleaners are paid per unit). &quot;Guest declined&quot; is not counted.</p>
+        <p className="mb-2 text-[11.5px] text-[#9fb3dc]">Units of cleaning recorded per person today (cleaners are paid per unit). Past days: see the Work report below. &quot;Guest declined&quot; is not counted.</p>
         {(board?.workToday.length ?? 0) === 0 ? (
           <p className="text-[12.5px] text-[#9fb3dc]">Nothing recorded yet today.</p>
         ) : (
@@ -405,6 +406,8 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
           </table>
         )}
       </section>
+
+      <WorkReport />
 
       <section className="rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60 px-4 py-3">
         <h2 className="mb-2 text-[14px] font-semibold text-white">Activity</h2>
