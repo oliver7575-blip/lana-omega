@@ -17,14 +17,15 @@ export async function GET(request: Request) {
   const db = createServiceClient()
   const url = new URL(request.url)
   const ok = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
-  const group = await hotelGroup(db, c.tenantId)
+  // Each hotel's own panel shows its own tally only (Lalo's is in Lalo's Cleaning panel).
+  const group = (await hotelGroup(db, c.tenantId)).filter((h) => h.id === c.tenantId)
   const out = []
   for (const h of group) {
     const { data: t } = await db.from('tenants').select('timezone').eq('id', h.id).maybeSingle()
     const tz = (t?.timezone as string) || 'America/Mexico_City'
     const today = localDate(new Date(), tz)
     const to = ok(url.searchParams.get('to')) ?? today
-    const from = ok(url.searchParams.get('from')) ?? `${today.slice(0, 8)}01`
+    const from = ok(url.searchParams.get('from')) ?? today
     const [fy, fm, fd] = from.split('-').map(Number)
     const [ty, tm, td] = to.split('-').map(Number)
     const start = fromZoned(fy, fm, fd, 0, 0, tz)

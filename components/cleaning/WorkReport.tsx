@@ -11,7 +11,7 @@ const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00Z`)
 /** Units of cleaning per person over a date range, one table per hotel (+ a combined total per person). */
 export default function WorkReport() {
   const today = iso(new Date(Date.now() - 6 * 3600_000)) // close enough to the hotel's local date for presets
-  const [from, setFrom] = useState(`${today.slice(0, 8)}01`)
+  const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
   const [data, setData] = useState<HotelReport[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -72,7 +72,7 @@ export default function WorkReport() {
   return (
     <section className="mb-4 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60 px-4 py-3">
       <h2 className="text-[14px] font-semibold text-white">Work report</h2>
-      <p className="mb-2 text-[11.5px] text-[#9fb3dc]">Units per person over a period, separate for each hotel.</p>
+      <p className="mb-2 text-[11.5px] text-[#9fb3dc]">Units per person over a period, for this hotel only.</p>
       <div className="mb-2 flex flex-wrap gap-1.5">
         {preset('Today', today, today)}
         {preset('This week', mon, today)}
