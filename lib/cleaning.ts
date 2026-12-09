@@ -3,6 +3,7 @@ import { roomsToday, getReservationGuestContact, type CB, type RoomStay, type Ro
 import { guestContactLodgify, roomsTodayLodgify } from './lodgify-ops'
 import type { LodgifyAuth } from './lodgify'
 import { staffHomeTenant } from './hotel-group'
+import { compareRooms } from './room-order'
 
 /** Where a hotel's rooms come from: Cloudbeds (Soirée) or Lodgify houses (Lalo). */
 export type CleaningSource = CB | { lodgify: LodgifyAuth }
@@ -290,7 +291,7 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: Cl
     }
   })
 
-  board.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+  board.sort((a, b) => compareRooms(a.name, b.name))
   // Work registry for today: units per staff member and type (cleaners are paid per unit).
   const { data: work } = await db
     .from('cleaning_tasks')
