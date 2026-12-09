@@ -124,7 +124,7 @@ export async function GET(request: Request) {
       const board = await cleaningBoard(db, h.id, c.src, c.tz)
       const mineS = await roomsForCleaner(db, c.as, c.tz)
       sisterMine += mineS.size
-      rooms = [...rooms, ...board.rooms.filter((r) => mineS.has(r.id)).map((r) => ({ ...r, picked: true, hotelTenantId: h.id, hotel: h.name }))]
+      rooms = [...rooms, ...board.rooms.filter((r) => mineS.has(r.id)).map((r) => ({ ...r, picked: !(staff.room_ids ?? []).includes(r.id), hotelTenantId: h.id, hotel: h.name }))]
       allRooms = [...allRooms, ...board.rooms.map((r) => ({ id: r.id, name: r.name, mine: mineS.has(r.id), owners: r.cleaners, hotelTenantId: h.id, hotel: h.name }))]
     } catch (e) {
       console.error('[cleaner] sister rooms failed', h.name, e)
@@ -409,13 +409,18 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string,
     out.names.push(String(t.name))
     // Its houses as room buttons with cleaning state (Lalo's houses are cleaned by this team too).
     let readyOf = new Map<string, boolean>()
+    // Lalo's own cleaning board: today's departures with the same clean / pending state as Soirée.
+    let boardDeps: SisterDeparture[] | null = null
     if (pms.lodgify && staff) {
       try {
         const c = await hotelCtx(db, staff, String(t.id))
         const board = await cleaningBoard(db, String(t.id), { lodgify: pms.lodgify }, c.tz)
         const mine = await roomsForCleaner(db, c.as, c.tz)
-        out.houses.push({ hotel: String(t.name), hotelTenantId: String(t.id), rooms: roomButtons(board, mine, new Set(), String(t.id)) })
+        out.houses.push({ hotel: String(t.name), hotelTenantId: String(t.id), rooms: roomButtons(board, mine, new Set(staff?.room_ids ?? []), String(t.id)) })
         readyOf = new Map(board.rooms.filter((r) => r.arrival).map((r) => [r.arrival!.reservationID, r.clean]))
+        boardDeps = board.rooms
+          .filter((r) => r.departure)
+          .map((r) => ({ hotel: String(t.name), room: r.name, guest: r.departure!.guestName, out: r.departure!.status === 'checked_out', clean: r.clean, doneToday: r.doneToday, statusKnown: true }))
       } catch (e) {
         console.error('[cleaner] sister board failed', t.name, e)
       }
@@ -459,7 +464,7 @@ async function sisterHotels(db: SupabaseClient, tenantId: string, today: string,
     out.arrivals.today.push(...arr(aT))
     out.arrivals.tomorrow.push(...arr(aM))
     // Same as Soirée: today's departures count as checked out from 11:00 (hotel time).
-    out.departures.today.push(...dep(dT).map((d) => (afterCheckout ? { ...d, out: true } : d)))
+    out.departures.today.push(...(boardDeps ?? dep(dT).map((d) => (afterCheckout ? { ...d, out: true } : d))))
     out.departures.tomorrow.push(...dep(dM))
   }
   return out
@@ -537,7 +542,8 @@ async function hotelCtx(db: SupabaseClient, staff: CleaningStaffRow, hotelTenant
     const pms = await pmsForTenant(db, tenantId).catch(() => null)
     src = pms?.lodgify ? { lodgify: pms.lodgify } : await cloudbedsForTenant(db, tenantId)
   }
-  const as: CleaningStaffRow = own ? staff : { ...staff, tenant_id: tenantId, room_ids: [] }
+  // Room ids are unique per hotel, so her permanent assignments (Soirée rooms + Lalo houses) carry over as they are.
+  const as: CleaningStaffRow = own ? staff : { ...staff, tenant_id: tenantId }
   return { tenantId, name: String(t?.name ?? ''), tz, src, as }
 }
 

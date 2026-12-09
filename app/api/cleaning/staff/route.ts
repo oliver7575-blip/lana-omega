@@ -4,6 +4,8 @@ import { cleanCleaningStaff, type CleaningStaffInput } from '@/lib/cleaning-staf
 import { createServiceClient } from '@/lib/supabase/service'
 import { saveCleanerLogin } from '@/lib/cleaner-account'
 import { hotelGroup, loginHotels } from '@/lib/hotel-group'
+import { pmsForTenant } from '@/lib/pms'
+import { cleaningBoard } from '@/lib/cleaning'
 
 export async function GET() {
   const c = await cleaningCaller()
@@ -14,7 +16,20 @@ export async function GET() {
   const db = createServiceClient()
   const ids = (data ?? []).map((s) => s.auth_uid).filter(Boolean) as string[]
   const [hotels, group] = await Promise.all([loginHotels(db, ids), hotelGroup(db, c.tenantId)])
-  return NextResponse.json({ staff: (data ?? []).map((s) => ({ ...s, hotels: s.auth_uid ? hotels[s.auth_uid as string] ?? null : null })), hotels: group })
+  // The sister hotels' houses (Lalo) so they can be assigned to a cleaner just like Soirée's rooms.
+  const sisterRooms: { hotelId: string; hotel: string; id: string; name: string; typeName: string }[] = []
+  for (const h of group.filter((g) => g.id !== c.tenantId)) {
+    try {
+      const pms = await pmsForTenant(db, h.id).catch(() => null)
+      if (!pms?.lodgify) continue
+      const { data: t } = await db.from('tenants').select('timezone').eq('id', h.id).maybeSingle()
+      const board = await cleaningBoard(db, h.id, { lodgify: pms.lodgify }, (t?.timezone as string) || 'America/Mexico_City')
+      sisterRooms.push(...board.rooms.map((r) => ({ hotelId: h.id, hotel: h.name, id: r.id, name: r.name, typeName: r.typeName })))
+    } catch (e) {
+      console.error('[cleaning/staff] sister rooms failed', h.name, e)
+    }
+  }
+  return NextResponse.json({ staff: (data ?? []).map((s) => ({ ...s, hotels: s.auth_uid ? hotels[s.auth_uid as string] ?? null : null })), hotels: group, sisterRooms })
 }
 
 export async function POST(request: Request) {

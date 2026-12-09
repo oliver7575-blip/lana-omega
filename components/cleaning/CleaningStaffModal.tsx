@@ -57,6 +57,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
 }) {
   const [staff, setStaff] = useState<CleaningStaff[]>([])
   const [group, setGroup] = useState<{ id: string; name: string }[]>([])
+  const [sister, setSister] = useState<{ hotelId: string; hotel: string; id: string; name: string; typeName: string }[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<Form>(EMPTY)
   const [saving, setSaving] = useState(false)
@@ -65,8 +66,9 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
 
   const load = async () => {
     try {
-      const r = await api<{ staff: CleaningStaff[]; hotels?: { id: string; name: string }[] }>('/api/cleaning/staff')
+      const r = await api<{ staff: CleaningStaff[]; hotels?: { id: string; name: string }[]; sisterRooms?: { hotelId: string; hotel: string; id: string; name: string; typeName: string }[] }>('/api/cleaning/staff')
       setStaff(r.staff)
+      setSister(r.sisterRooms ?? [])
       setGroup(r.hotels ?? [])
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load staff') }
   }
@@ -138,7 +140,7 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
     onChanged()
   }
 
-  const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? '?'
+  const roomName = (id: string) => rooms.find((r) => r.id === id)?.name ?? sister.find((r) => r.id === id)?.name ?? '?'
   const allOn = rooms.length > 0 && rooms.every((r) => form.room_ids.includes(r.id))
 
   return (
@@ -276,6 +278,27 @@ export default function CleaningStaffModal({ rooms, onClose, onChanged }: {
               )
             })}
           </div>
+          {[...new Set(sister.map((r) => r.hotel))].map((hn) => (
+            <div key={hn} className="mt-3">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#9fb3dc]">{hn}</p>
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+                {sister.filter((r) => r.hotel === hn).map((r) => {
+                  const on = form.room_ids.includes(r.id)
+                  const others = owners(r.id)
+                  return (
+                    <button
+                      key={r.id}
+                      onClick={() => set('room_ids', on ? form.room_ids.filter((x) => x !== r.id) : [...form.room_ids, r.id])}
+                      className={`rounded-lg border px-2 py-1.5 text-left text-[12.5px] ${on ? 'border-[#3ccf8a] bg-[#3ccf8a]/20 text-white' : 'border-[#8fb4ff]/25 text-navy/75 hover:border-[#8fb4ff]/50'}`}
+                    >
+                      <span className="block font-semibold">{r.name}</span>
+                      <span className="block truncate text-[10.5px] text-[#9fb3dc]">{others.length ? `also: ${others.join(', ')}` : r.typeName}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         <label className="flex items-center gap-2.5 text-sm text-navy/85">

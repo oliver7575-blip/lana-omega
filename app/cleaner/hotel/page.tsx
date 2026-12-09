@@ -309,7 +309,7 @@ export default function CleanerHotelPage() {
                   <div key={i} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] text-white">{d.guest}</p>
-                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(d.hotel)}{roomLabel(d.room, d.statusKnown || d.hotel === data.hotel)}</p>
+                      <p className="text-[13px] text-[#9fb3dc]">{hotelTag(d.hotel)}{roomLabel(d.room, d.hotel === data.hotel)}</p>
                     </div>
                     {depDay === 'today' && !d.statusKnown && d.hotel !== data.hotel && (
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${d.out ? 'bg-amber-500/20 text-amber-200' : 'bg-white/10 text-[#cfdcff]'}`}>
