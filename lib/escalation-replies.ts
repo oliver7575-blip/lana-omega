@@ -307,7 +307,12 @@ async function applyOutcome(
   // The guest wrote by email (Airbnb / Booking.com): answer by email in the same thread.
   if (!conv && o.emailReply && o.tellGuest) {
     informed = await sendEmailFollowUp(db, tenantId, o.emailReply, o.tellGuest)
-    if (o.escalationId && informed) await db.from('escalations').update({ guest_informed: true, handled_at: new Date().toISOString(), handled_by: 'auto: team replied, guest informed', status: 'read' }).eq('id', o.escalationId).is('handled_at', null)
+    if (o.escalationId && informed) {
+      await db.from('escalations').update({ guest_informed: true, handled_at: new Date().toISOString(), handled_by: 'auto: team replied, guest informed', status: 'read' }).eq('id', o.escalationId).is('handled_at', null)
+      // The email itself is resolved too: it leaves the open list in Email Inquiries.
+      const mid = (o.emailReply as { messageId?: string }).messageId
+      if (mid) await db.from('inbound_emails').update({ status: 'done' }).eq('tenant_id', tenantId).eq('message_id', mid)
+    }
   }
   return { knowledge, informed }
 }
