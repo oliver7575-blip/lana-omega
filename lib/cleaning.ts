@@ -299,8 +299,9 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: Cl
     .eq('status', 'done')
     .gte('done_at', dayStart)
   const perStaff = new Map<string, { room_check: number; half: number; full: number }>()
+  const asStaff = await adminCleanerNames(db, tenantId)
   for (const w of work ?? []) {
-    const k = String(w.staff_name ?? '—')
+    const k = asStaff.get(String(w.staff_name ?? '').toLowerCase())?.name ?? String(w.staff_name ?? '—')
     const row = perStaff.get(k) ?? { room_check: 0, half: 0, full: 0 }
     row[w.kind as 'room_check' | 'half' | 'full']++
     perStaff.set(k, row)
@@ -334,6 +335,25 @@ export interface MarkResult {
 }
 
 /**
+ * Panel users who are also cleaning staff (same first name as the cleaner, set in staff_users.full_name): marks and units
+ * recorded under their login e-mail count for them as a cleaner, not as a second person.
+ */
+export async function adminCleanerNames(db: SupabaseClient, tenantId: string): Promise<Map<string, { id: string; name: string }>> {
+  const home = await staffHomeTenant(db, tenantId)
+  const [{ data: users }, { data: staff }] = await Promise.all([
+    db.from('staff_users').select('email, full_name').in('tenant_id', [tenantId, home]),
+    db.from('cleaning_staff').select('id, name').eq('tenant_id', home).eq('active', true),
+  ])
+  const out = new Map<string, { id: string; name: string }>()
+  for (const u of users ?? []) {
+    const n = String(u.full_name ?? '').trim().toLowerCase()
+    const m = n && (staff ?? []).find((x) => String(x.name).trim().toLowerCase() === n)
+    if (m && u.email) out.set(String(u.email).toLowerCase(), { id: String(m.id), name: String(m.name) })
+  }
+  return out
+}
+
+/**
  * Sets a room clean or dirty, switches today's stay-over service on/off, or ("notify") tells the guest the room is ready.
  */
 export async function updateRoom(args: {
@@ -349,6 +369,8 @@ export async function updateRoom(args: {
   staff?: { id: string; name: string } | null
 }): Promise<MarkResult> {
   const { db, tenantId, cb, tz, roomId, action, by } = args
+  // A panel user who is also a cleaner (same name) is that cleaner, not a second person.
+  const asCleaner = args.staff ?? (action === 'clean' ? (await adminCleanerNames(db, tenantId)).get(by.toLowerCase()) ?? null : null)
   const today = localDate(new Date(), tz)
   const rooms = await sourceRoomsToday(db, tenantId, cb, today, tz)
   const room = rooms.find((r) => r.id === roomId)
@@ -413,19 +435,19 @@ export async function updateRoom(args: {
         .limit(1)
         .maybeSingle()
       if (same?.status === 'open') {
-        await db.from('cleaning_tasks').update({ status: 'done', done_at: new Date().toISOString(), done_by: args.staff?.name ?? by, staff_id: args.staff?.id ?? null, staff_name: args.staff?.name ?? by }).eq('id', same.id)
+        await db.from('cleaning_tasks').update({ status: 'done', done_at: new Date().toISOString(), done_by: asCleaner?.name ?? by, staff_id: asCleaner?.id ?? null, staff_name: asCleaner?.name ?? by }).eq('id', same.id)
       }
       if (!same) await db.from('cleaning_tasks').insert({
         tenant_id: tenantId,
-        staff_id: args.staff?.id ?? null,
-        staff_name: args.staff?.name ?? by,
+        staff_id: asCleaner?.id ?? null,
+        staff_name: asCleaner?.name ?? by,
         room_id: roomId,
         room_name: room.name,
         kind,
         status: 'done',
         source: 'room_marked',
         done_at: new Date().toISOString(),
-        done_by: args.staff?.name ?? by,
+        done_by: asCleaner?.name ?? by,
       })
     }
     // Marking clean never messages anyone: the panel then offers "Tell guest it's ready" as a choice.

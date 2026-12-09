@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { cleaningCaller } from '@/lib/cleaning-auth'
 import { createServiceClient } from '@/lib/supabase/service'
 import { hotelGroup } from '@/lib/hotel-group'
+import { adminCleanerNames } from '@/lib/cleaning'
 import { fromZoned, localDate } from '@/lib/tz'
 
 export const maxDuration = 30
@@ -36,9 +37,10 @@ export async function GET(request: Request) {
       .gte('done_at', start.toISOString())
       .lt('done_at', end.toISOString())
       .limit(20000)
+    const asStaff = await adminCleanerNames(db, h.id)
     const per = new Map<string, { name: string; room_check: number; half: number; full: number }>()
     for (const w of data ?? []) {
-      const name = String(w.staff_name ?? '—')
+      const name = asStaff.get(String(w.staff_name ?? '').toLowerCase())?.name ?? String(w.staff_name ?? '—')
       const row = per.get(name) ?? { name, room_check: 0, half: 0, full: 0 }
       const k = w.kind as 'room_check' | 'half' | 'full'
       if (k in row) row[k]++
