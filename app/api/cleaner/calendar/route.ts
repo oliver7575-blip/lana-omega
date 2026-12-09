@@ -41,7 +41,7 @@ export async function GET(request: Request) {
       today,
       hotel,
       hotels,
-      header: `${hotels.map((h) => h.name).join(' + ')} · ${s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza'} · ${s.staff.name.split(' ')[0]}`,
+      header: `${hotels.map((h) => h.name).join('/')} · ${s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza'} · ${s.staff.name.split(' ')[0]}`,
       start: c.start,
       days: c.days,
       roomTypes: c.roomTypes.map((rt) => ({ id: rt.id, name: rt.name, rooms: rt.rooms })),

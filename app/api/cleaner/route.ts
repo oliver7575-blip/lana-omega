@@ -27,7 +27,8 @@ export async function GET(request: Request) {
   // The hotels this login works at (Soirée / Lalo / both).
   const allowed = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels)
   const ownOk = allowed.some((h) => h.id === staff.tenant_id)
-  const header = { hotelLabel: allowed.map((h) => h.name).join(' + '), roleLabel: s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza' }
+  const allowedNames = new Set(allowed.map((h) => h.name))
+  const header = { hotelLabel: allowed.map((h) => h.name).join('/'), roleLabel: s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza' }
   // Maintenance login: "Mis tareas" = their maintenance tasks (Hotel hoy falls through below, read-only).
   if (s.role === 'maintenance' && new URL(request.url).searchParams.get('view') !== 'hotel') {
     return NextResponse.json({ ...(await maintenanceFeed(db, staff, allowed.map((h) => h.id))), ...header })
@@ -87,13 +88,15 @@ export async function GET(request: Request) {
         const own = await hotelToday(cb, board, tz, String(tenant?.name ?? ''), myRooms, new Set(staff.room_ids ?? []))
         const sisters = await sisterHotels(db, staff.tenant_id, own.today, allowed.map((h) => h.id), staff)
         const byTime = <T extends { time?: string | null }>(a: T, b: T) => (a.time ?? '99').localeCompare(b.time ?? '99')
+        // Only the hotels this login is switched on for.
+        const hotelOk = (x: { hotel?: string }) => !x.hotel || allowedNames.has(x.hotel)
         const arrivals = {
-          today: [...own.arrivals.today, ...sisters.arrivals.today].sort(byTime),
-          tomorrow: [...own.arrivals.tomorrow, ...sisters.arrivals.tomorrow].sort(byTime),
+          today: [...own.arrivals.today, ...sisters.arrivals.today].filter(hotelOk).sort(byTime),
+          tomorrow: [...own.arrivals.tomorrow, ...sisters.arrivals.tomorrow].filter(hotelOk).sort(byTime),
         }
         const departures = {
-          today: [...own.departures.today, ...sisters.departures.today],
-          tomorrow: [...own.departures.tomorrow, ...sisters.departures.tomorrow],
+          today: [...own.departures.today, ...sisters.departures.today].filter(hotelOk),
+          tomorrow: [...own.departures.tomorrow, ...sisters.departures.tomorrow].filter(hotelOk),
         }
         return NextResponse.json({
           hotel: tenant?.name ?? '',
