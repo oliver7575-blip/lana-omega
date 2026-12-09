@@ -28,7 +28,7 @@ interface Room {
   hotelTenantId?: string
   hotel?: string
 }
-interface Req { id: string; code: string; room_name: string | null; summary: string; status: 'notified' | 'accepted'; created_at: string }
+interface Req { id: string; code: string; room_name: string | null; summary: string; status: 'notified' | 'accepted'; created_at: string; info_only?: boolean }
 type TaskKind = 'room_check' | 'half' | 'full'
 interface Task { id: string; room_id: string; room_name: string | null; kind: TaskKind; status: 'open' | 'done' | 'pending' | 'rejected'; created_at: string; done_at: string | null; decided_by: string | null }
 interface PickRoom { id: string; name: string; mine: boolean; owners: string[]; hotelTenantId?: string; hotel?: string }
@@ -379,12 +379,12 @@ export default function CleanerPage() {
               {data.requests.map((q) => (
                 <div key={q.id} className={`rounded-2xl border p-4 ${q.status === 'accepted' ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-amber-400/40 bg-amber-500/10'}`}>
                   <p className={`text-[13px] ${q.status === 'accepted' ? 'text-emerald-200/90' : 'text-amber-200/80'}`}>
-                    {q.status === 'accepted' ? '✓ Tuya' : 'Nueva - la primera en aceptar se la lleva'} · #{q.code}{q.room_name ? <> · <span className="font-bold text-red-400">#{q.room_name}</span></> : ''}
+                    {q.info_only ? 'ℹ️ Aviso' : q.status === 'accepted' ? '✓ Tuya' : 'Nueva - la primera en aceptar se la lleva'} · #{q.code}{q.room_name ? <> · <span className="font-bold text-red-400">#{q.room_name}</span></> : ''}
                   </p>
                   <p className="mt-1 text-[16px] text-white">{q.summary}</p>
                   {q.status === 'notified' ? (
                     <button disabled={busy !== null} onClick={() => act('accept', { requestId: q.id })} className="mt-3 w-full rounded-xl bg-[#5b95f5] py-3 text-[16px] font-bold text-white disabled:opacity-50">
-                      Acepto
+                      {q.info_only ? 'OK' : 'Acepto'}
                     </button>
                   ) : (
                     <button disabled={busy !== null} onClick={() => act('done', { requestId: q.id })} className="mt-3 w-full rounded-xl bg-emerald-500 py-3 text-[16px] font-bold text-white disabled:opacity-50">

@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     // Open requests (anyone working can take them) + the ones she accepted. Taken by someone else → gone.
     db
       .from('cleaning_requests')
-      .select('id, code, room_name, summary, status, created_at, assigned_staff_id')
+      .select('id, code, room_name, summary, status, created_at, assigned_staff_id, info_only')
       .eq('tenant_id', staff.tenant_id)
       .or(`and(status.eq.notified,assigned_staff_id.is.null),and(status.eq.accepted,assigned_staff_id.eq.${staff.id})`)
       .order('created_at'),
@@ -139,7 +139,7 @@ export async function GET(request: Request) {
     allRooms,
     roomsError,
     // Open ones only while she's clocked in (available to receive requests).
-    requests: (reqs ?? []).filter((q) => q.status === 'accepted' || staff.clocked_in).map(({ assigned_staff_id: _a, ...q }) => q),
+    requests: (reqs ?? []).filter((q) => q.status === 'accepted' || staff.clocked_in || q.info_only).map(({ assigned_staff_id: _a, ...q }) => q),
     // A room request (picked) shows while waiting / declined; once accepted the room itself is on her list.
     tasks: (tasks ?? []).filter((t) => t.source === 'added' || t.status === 'pending' || t.status === 'rejected'),
     helpRequests: incoming ?? [],
@@ -309,7 +309,7 @@ export async function POST(request: Request) {
     if (!data) return NextResponse.json({ error: 'Solicitud no encontrada' }, { status: 404 })
     const req = data as RequestRow
     if (body.action === 'accept') {
-      if (!staff.clocked_in) return NextResponse.json({ error: 'Registra tu entrada («Bienvenida a Soiree») para aceptar solicitudes.' }, { status: 409 })
+      if (!staff.clocked_in && !req.info_only) return NextResponse.json({ error: 'Registra tu entrada («Bienvenida a Soiree») para aceptar solicitudes.' }, { status: 409 })
       const r = await acceptRequest(db, req, { id: staff.id, name: staff.name })
       if (!r.ok) return NextResponse.json({ error: alreadyTakenText(r, req.code), taken: true }, { status: 409 })
       return NextResponse.json({ ok: true })

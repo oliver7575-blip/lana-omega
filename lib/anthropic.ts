@@ -20,6 +20,8 @@ interface EscalationToolInput {
   category: string
   roomNumber?: string
   commonArea?: boolean
+  /** Cleaning only: a heads-up that needs no action from the team (e.g. the guest is leaving the key in the door). */
+  infoOnly?: boolean
   summary: string
   urgency?: 'low' | 'normal' | 'urgent'
 }
@@ -243,6 +245,10 @@ export async function generateReply(
           commonArea: {
             type: 'boolean',
             description: 'true only when the problem is in a shared area (pool, reception, rooftop, corridor) and not in a guest room, so no room number applies.',
+          },
+          infoOnly: {
+            type: 'boolean',
+            description: 'cleaning category only: true when the message is just a heads-up that needs NO action from the team (for example the guest is checking out and leaves the key in the door, or says they have left). The cleaner just taps OK. Never true when the guest asks for something to be done.',
           },
           summary: {
             type: 'string',

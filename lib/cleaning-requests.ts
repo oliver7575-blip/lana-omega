@@ -70,6 +70,8 @@ export interface RequestRow {
   guest_id: string | null
   escalation_id: string | null
   status: 'pending' | 'notified' | 'accepted' | 'held' | 'done' | 'cancelled'
+  /** A heads-up for the team (no action): the cleaner just taps OK. */
+  info_only?: boolean
   assigned_kind: 'cleaning' | 'maintenance' | null
   assigned_staff_id: string | null
   assigned_name: string | null
@@ -158,7 +160,7 @@ async function alertStaff(db: SupabaseClient, req: RequestRow, phone: string, ki
   const ctx = await loadMessagingContext(req.tenant_id)
   if (!ctx?.whatsapp) return false
   const name = await guestName(db, req.guest_id)
-  const ask = 'Responde ACEPTO, NO PUEDO o LISTO'
+  const ask = req.info_only ? 'Solo es un aviso: responde OK para confirmar que lo viste' : 'Responde ACEPTO, NO PUEDO o LISTO'
   const issue =
     kind === 'maintenance'
       ? `¿Puedes ayudar a limpieza? No hay nadie de limpieza disponible. ${req.summary} · ${ask} (#${req.code})`
@@ -176,7 +178,7 @@ async function alertStaff(db: SupabaseClient, req: RequestRow, phone: string, ki
     if (r.success) return true
   }
   const text = [
-    `🧹 LIMPIEZA${kind === 'maintenance' ? ' — ¿PUEDES AYUDAR?' : ''} #${req.code}`,
+    `${req.info_only ? 'ℹ️ AVISO · LIMPIEZA' : `🧹 LIMPIEZA${kind === 'maintenance' ? ' — ¿PUEDES AYUDAR?' : ''}`} #${req.code}`,
     req.room_name ? `Habitación: ${req.room_name}` : null,
     name ? `Huésped: ${name}` : null,
     `Solicitud: ${req.summary}`,
@@ -366,6 +368,8 @@ export async function createCleaningRequest(a: {
   summary: string
   room?: string
   urgency?: string
+  /** Heads-up only: staff confirm with OK, nothing else to do. */
+  info?: boolean
   /** Escalation category (the cleaning contact's key), so replies from that contact still match it. */
   category?: string
   emailReply?: unknown
@@ -407,6 +411,7 @@ export async function createCleaningRequest(a: {
       room: a.room ?? null,
       delivered: true,
       held: false,
+      ...(a.info ? { status: 'read', handled_at: new Date().toISOString(), handled_by: 'auto: aviso informativo enviado a limpieza' } : {}),
       ...(a.emailReply ? { email_reply: a.emailReply } : {}),
     })
     .select('id')
@@ -423,6 +428,7 @@ export async function createCleaningRequest(a: {
         room_name: room?.name ?? a.room ?? null,
         summary: a.summary,
         urgency: a.urgency ?? 'normal',
+        info_only: Boolean(a.info),
         conversation_id: a.conversationId,
         guest_id: a.guestId,
         escalation_id: esc?.id ?? null,
@@ -435,6 +441,9 @@ export async function createCleaningRequest(a: {
   if (!req) return null
 
   const r = await routeRequest(db, req, false)
+  if (a.info) {
+    return { success: true, note: 'The housekeeping team has been informed (heads-up only, nothing for them to do). Thank the guest briefly and do not promise anything else. Do not name staff.' }
+  }
   if (esc?.id) {
     await db
       .from('escalations')
@@ -465,6 +474,7 @@ export async function runCleaningTick(tenantId: string, db: SupabaseClient = cre
   let moved = 0
   for (const req of (data ?? []) as RequestRow[]) {
     const waited = req.notified_at ? Date.now() - Date.parse(req.notified_at) : 0
+    if (req.info_only && req.status === 'notified') continue
     if (req.status === 'notified' && waited >= ACCEPT_MINUTES * 60000) {
       const r = req.assigned_kind === 'cleaning' ? await routeRequest(db, req, true, 'maintenance') : null
       if (r?.kind === 'maintenance' && r.count) {
@@ -510,6 +520,11 @@ export async function acceptRequest(
     return { ok: false, takenBy: (cur?.assigned_name as string | null) ?? null, status: String(cur?.status ?? '') }
   }
   Object.assign(req, { status: 'accepted', assigned_staff_id: staff.id, assigned_name: staff.name })
+  if (req.info_only) {
+    // A heads-up: OK is all that's needed. Closed straight away, the guest isn't messaged.
+    await addLog(db, req, `Enterada: OK de ${staff.name}`, { status: 'done', done_at: now })
+    return { ok: true }
+  }
   await addLog(db, req, `Aceptada por ${staff.name}`)
   if (req.escalation_id) {
     await db.from('escalations').update({ handled_at: now, handled_by: `auto: limpieza aceptada por ${staff.name}`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
@@ -627,6 +642,7 @@ export async function processCleaningStaffReply(
     }
     const r = await acceptRequest(db, req, { id: people.find((p) => cleaners.includes(p as CleaningStaffRow))?.id ?? people[0].id, name: meName })
     if (!r.ok) await reply(alreadyTakenText(r, req.code))
+    else if (req.info_only) await reply(`Gracias ${first}, enterado. 🙏`)
     else await reply(`Gracias ${first}, es tuya${req.room_name ? ` (hab. ${req.room_name})` : ''}. Le aviso al huésped. Cuando termines responde LISTO${mineAccepted.length ? ` #${req.code}` : ''} o márcala en «Mis tareas».`)
     return { handled: true }
   }

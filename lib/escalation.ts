@@ -13,6 +13,7 @@ export interface EscalationInput {
   roomNumber?: string
   summary: string
   urgency?: string
+  infoOnly?: boolean
 }
 
 export interface EscalationResult {
@@ -117,6 +118,7 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
       summary: a.input.summary,
       room: a.input.roomNumber,
       urgency: a.input.urgency,
+      info: Boolean(a.input.infoOnly),
       category: a.contact.key,
       emailReply: a.emailReply ?? null,
     })
