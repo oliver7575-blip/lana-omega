@@ -55,9 +55,36 @@ const fmt = (date: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTim
 /** Calendar for cleaning staff: who is in which room on which day. Read-only; tapping a booking shows basic details. */
 export default function CleanerCalendarPage() {
   const router = useRouter()
+  const [meta, setMeta] = useState<{ header?: string; hotels: { id: string; name: string }[] } | null>(null)
+
+  async function signOut() {
+    await createClient().auth.signOut()
+    router.push('/login')
+    router.refresh()
+  }
+
+  const hotels = meta?.hotels ?? []
+  return (
+    <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+      <div className="mx-auto max-w-3xl">
+        <div className="flex items-center justify-between">
+          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{meta?.header ?? 'Calendario'}</p>
+          <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
+        </div>
+        <h1 className="mt-1 text-[26px] font-bold text-white">Calendario</h1>
+        <div className="mx-auto max-w-md"><CleanerTabs active="calendar" /></div>
+        {/* Every hotel she works at gets its own calendar, one under the other. */}
+        <HotelCalendar hotelId={null} multi={hotels.length > 1} onMeta={(m) => setMeta((prev) => (prev && prev.header === m.header && prev.hotels.length === m.hotels.length ? prev : m))} />
+        {hotels.slice(1).map((h) => (
+          <HotelCalendar key={h.id} hotelId={h.id} multi />
+        ))}
+      </div>
+    </main>
+  )
+}
+
+function HotelCalendar({ hotelId, multi, onMeta }: { hotelId: string | null; multi: boolean; onMeta?: (m: { header?: string; hotels: { id: string; name: string }[] }) => void }) {
   const [start, setStart] = useState<string | null>(null)
-  // Which hotel's calendar (when she works at more than one).
-  const [hotelId, setHotelId] = useState<string | null>(null)
   const hotelRef = useRef<string | null>(null)
   hotelRef.current = hotelId
   const [cal, setCal] = useState<Cal | null>(null)
@@ -77,10 +104,14 @@ export default function CleanerCalendarPage() {
     return json
   }
 
+  const onMetaRef = useRef(onMeta)
+  onMetaRef.current = onMeta
   const load = useCallback(async (from: string | null) => {
     setLoading(true)
     try {
-      setCal(await fetchRange(from, 21))
+      const c = await fetchRange(from, 21)
+      setCal(c)
+      onMetaRef.current?.({ header: c.header, hotels: c.hotels ?? [] })
       setError(null)
       if (scroller.current) scroller.current.scrollLeft = 0
     } catch (e) {
@@ -142,12 +173,6 @@ export default function CleanerCalendarPage() {
     }
   }
 
-  async function signOut() {
-    await createClient().auth.signOut()
-    router.push('/login')
-    router.refresh()
-  }
-
   const mine = useMemo(() => new Set(cal?.myRooms ?? []), [cal])
   const width = (cal?.days.length ?? 21) * CELL
 
@@ -163,29 +188,10 @@ export default function CleanerCalendarPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
-      <div className="mx-auto max-w-3xl">
-        <div className="flex items-center justify-between">
-          <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{cal?.header ?? 'Calendario'}</p>
-          <button onClick={signOut} className="text-[13px] text-[#9fb3dc] underline">Cerrar sesión</button>
-        </div>
-        <h1 className="mt-1 text-[26px] font-bold text-white">Calendario</h1>
-        <div className="mx-auto max-w-md"><CleanerTabs active="calendar" /></div>
-        {(cal?.hotels?.length ?? 0) > 1 && (
-          <div className="mx-auto mt-3 flex max-w-md gap-1 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/70 p-1">
-            {cal!.hotels!.map((h) => (
-              <button
-                key={h.id}
-                onClick={() => { if (h.id !== cal!.hotel?.id) { setCal(null); setHotelId(h.id) } }}
-                className={`flex-1 rounded-xl py-2 text-[14px] font-semibold ${h.id === cal!.hotel?.id ? 'bg-[#439654] text-white' : 'text-[#cfdcff]'}`}
-              >
-                {h.name}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-4 flex items-center justify-between gap-2">
+    <section className="mt-6">
+      {multi && <h2 className="mb-1 text-[19px] font-bold text-white">{cal?.hotel?.name ?? 'Cargando…'}</h2>}
+      <div>
+        <div className="mt-3 flex items-center justify-between gap-2">
           <button onClick={() => cal && setStart(addDays(cal.start, -7))} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">‹ 7 días</button>
           <button onClick={() => { setStart(null); if (!start) load(null) }} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">Hoy</button>
           <button onClick={() => scrollDays(7)} className="rounded-xl border border-[#8fb4ff]/25 bg-[#16285c]/70 px-4 py-2 text-[15px] font-semibold">7 días ›</button>
@@ -307,6 +313,6 @@ export default function CleanerCalendarPage() {
           </div>
         </div>
       )}
-    </main>
+    </section>
   )
 }
