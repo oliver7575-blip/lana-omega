@@ -135,7 +135,7 @@ export async function loadEngineContext(tenantId: string, db: DB = createService
   }
 }
 
-async function templateReady(ctx: EngineContext): Promise<boolean> {
+export async function templateReady(ctx: EngineContext): Promise<boolean> {
   if (ctx.templateApproved !== undefined) return ctx.templateApproved
   if (!ctx.whatsapp?.wabaId) return (ctx.templateApproved = false)
   try {
@@ -316,7 +316,7 @@ export async function spawnNext(ctx: EngineContext, task: TaskRow): Promise<stri
 // Staff availability & assignment
 // ---------------------------------------------------------------------------
 
-function offToday(staff: StaffRow, tz: string, at = new Date()): 'weekly' | 'range' | null {
+export function offToday(staff: StaffRow, tz: string, at = new Date()): 'weekly' | 'range' | null {
   const p = zonedParts(at, tz)
   if ((staff.weekly_days_off ?? []).includes(p.weekday)) return 'weekly'
   const today = localDate(at, tz)
@@ -326,7 +326,7 @@ function offToday(staff: StaffRow, tz: string, at = new Date()): 'weekly' | 'ran
   return null
 }
 
-function inQuietHours(staff: StaffRow, tz: string, at = new Date()): boolean {
+export function inQuietHours(staff: StaffRow, tz: string, at = new Date()): boolean {
   const s = hhmmToMinutes(staff.quiet_hours_start)
   const e = hhmmToMinutes(staff.quiet_hours_end)
   if (s === null || e === null || s === e) return false
@@ -510,7 +510,7 @@ export async function resumeTask(ctx: EngineContext, task: TaskRow): Promise<voi
 // Messages
 // ---------------------------------------------------------------------------
 
-function formatDue(dueAt: string | null, tz: string): string {
+export function formatDue(dueAt: string | null, tz: string): string {
   if (!dueAt) return 'Hoy'
   const due = new Date(dueAt)
   const p = zonedParts(due, tz)
@@ -1032,6 +1032,27 @@ export async function completeTask(ctx: EngineContext, task: TaskRow, how: { sou
   }
 }
 
+/**
+ * Help requests from cleaning go to every available maintenance person; the first to accept owns the task.
+ * Atomic: only a task nobody has taken yet can be claimed. Returns false when someone else was faster.
+ */
+export async function claimTask(ctx: EngineContext, task: TaskRow, staff: StaffRow): Promise<boolean> {
+  if (task.assigned_to === staff.id) return true
+  if (task.assigned_to) return false
+  const { data } = await ctx.db
+    .from('maintenance_tasks')
+    .update({ assigned_to: staff.id, updated_at: new Date().toISOString() })
+    .eq('id', task.id)
+    .is('assigned_to', null)
+    .in('status', ACTIVE_STATUSES as unknown as string[])
+    .select('id')
+    .maybeSingle()
+  if (!data) return false
+  task.assigned_to = staff.id
+  await logEvent(ctx, task.id, 'assigned', `${staff.name} aceptó la solicitud de ayuda (primera en aceptar)`)
+  return true
+}
+
 export async function acknowledgeTask(ctx: EngineContext, task: TaskRow, text: string) {
   await ctx.db.from('maintenance_tasks').update({ status: 'in_progress', updated_at: new Date().toISOString() }).eq('id', task.id)
   await cancelPendingReminders(ctx, task.id)
@@ -1159,7 +1180,9 @@ async function alertUnacceptedGuestTasks(ctx: EngineContext) {
       .select('id')
       .maybeSingle()
     if (!claimed) continue
-    await alertMaintenanceContact(ctx, t, 'Tarea urgente creada por solicitud de un huésped; nadie la ha aceptado en 10 minutos.')
+    await alertMaintenanceContact(ctx, t, String(t.created_by ?? '').startsWith('ayuda-limpieza')
+      ? 'Limpieza pidió ayuda y nadie de mantenimiento la ha aceptado.'
+      : 'Tarea urgente creada por solicitud de un huésped; nadie la ha aceptado en 10 minutos.')
   }
 }
 
@@ -1316,8 +1339,19 @@ export async function handleStaffReply(ctx: EngineContext, staff: StaffRow, text
     return true
   }
   if (task.assigned_to && task.assigned_to !== staff.id) {
-    await sendStaffText(ctx, staff, task.id, 'Esa tarea está asignada a otra persona. Gracias.')
+    await sendStaffText(ctx, staff, task.id, 'Esa tarea ya fue aceptada por otra persona. Gracias.')
     return true
+  }
+  // A help request from cleaning that nobody has taken yet: the first "Acepto" gets it.
+  if (!task.assigned_to) {
+    if (parsed.action !== 'accept') {
+      await sendStaffText(ctx, staff, task.id, `La solicitud #${task.task_code} todavía no tiene responsable. Toca *Acepto* para tomarla.`)
+      return true
+    }
+    if (!(await claimTask(ctx, task, staff))) {
+      await sendStaffText(ctx, staff, task.id, `La solicitud #${task.task_code} ya fue aceptada por otra persona. Gracias.`)
+      return true
+    }
   }
 
   await ctx.db.from('maintenance_messages').update({ task_id: task.id })

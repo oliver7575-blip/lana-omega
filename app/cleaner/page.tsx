@@ -85,6 +85,9 @@ export default function CleanerPage() {
   const [addRoom, setAddRoom] = useState<PickRoom | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [addKind, setAddKind] = useState<TaskKind | null>(null)
+  const [maintRoom, setMaintRoom] = useState<Room | null>(null)
+  const [maintOther, setMaintOther] = useState('')
+  const [maintBusy, setMaintBusy] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -115,6 +118,24 @@ export default function CleanerPage() {
     }
     setBusy(null)
     load()
+  }
+
+
+  async function sendMaint(issue: string) {
+    const room = maintRoom
+    if (!room || !issue.trim() || maintBusy) return
+    setMaintBusy(true)
+    try {
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'maint_help', roomName: room.name, hotelTenantId: room.hotelTenantId, need: issue.trim() }) })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) setNotice(json.error ?? 'No se pudo enviar. Intenta de nuevo.')
+      else setNotice(json.duplicate ? 'Esa solicitud ya estaba enviada a mantenimiento.' : `🔧 Listo: avisamos a mantenimiento (${issue.trim()} · habitación ${room.name}). Quien acepte la tarea te lo hará saber.`)
+    } catch {
+      setNotice('Sin conexión')
+    }
+    setMaintBusy(false)
+    setMaintRoom(null)
+    setMaintOther('')
   }
 
   async function signOut() {
@@ -262,6 +283,13 @@ export default function CleanerPage() {
             <p className="text-[22px] font-bold leading-tight text-white">{r.name}</p>
             {r.hotel && <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9be0a9]">{r.hotel}</p>}
             <p className="text-[13px] text-[#9fb3dc]">{OCC[r.occupancy] ?? r.occupancy}{guest ? ` · ${guest}` : ''}</p>
+            <button
+              disabled={busy !== null || !on}
+              onClick={() => { setMaintOther(''); setMaintRoom(r) }}
+              className="mt-2 rounded-lg border border-white/20 bg-white/5 px-2.5 py-1 text-[12px] font-semibold text-[#cfdcff] disabled:opacity-40"
+            >
+              🔧 Mantenimiento
+            </button>
           </div>
           <span className={`rounded-full px-3 py-1 text-[13px] font-semibold ${r.clean ? 'bg-emerald-500/20 text-emerald-200' : 'bg-red-500/20 text-red-200'}`}>
             {r.clean ? '● Limpia' : '● Sucia'}
@@ -455,6 +483,30 @@ export default function CleanerPage() {
       </div>
 
       {confirmDialog}
+
+      {maintRoom && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={() => !maintBusy && setMaintRoom(null)}>
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0f1f47] p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-[13px] uppercase tracking-wide text-[#9fb3dc]">🔧 Pedir ayuda a mantenimiento</p>
+            <p className="mt-1 text-[20px] font-bold text-white">Habitación {maintRoom.name}</p>
+            <p className="mt-1 text-[14px] text-[#9fb3dc]">¿Qué necesitas? Se avisa a todo el personal de mantenimiento disponible.</p>
+            <div className="mt-4 grid gap-2">
+              {['Fuga de agua', 'Focos nuevos', 'Limpiar ventilador', 'Mantenimiento al AC', 'Garrafón de agua'].map((o) => (
+                <button key={o} disabled={maintBusy} onClick={() => sendMaint(o)} className="rounded-xl bg-white/10 py-3 text-[16px] font-semibold text-white active:scale-[.99] disabled:opacity-50">
+                  {o}
+                </button>
+              ))}
+              <div className="mt-1 rounded-xl border border-white/15 p-2">
+                <input value={maintOther} onChange={(e) => setMaintOther(e.target.value)} placeholder="Otros: escribe qué necesitas" maxLength={160} className="w-full rounded-lg bg-white/10 px-3 py-2 text-[15px] text-white placeholder:text-[#9fb3dc]" />
+                <button disabled={maintBusy || !maintOther.trim()} onClick={() => sendMaint(maintOther)} className="mt-2 w-full rounded-lg bg-[#5b95f5] py-2.5 text-[15px] font-bold text-white disabled:opacity-40">
+                  {maintBusy ? 'Enviando…' : 'Enviar'}
+                </button>
+              </div>
+            </div>
+            <button disabled={maintBusy} onClick={() => setMaintRoom(null)} className="mt-3 w-full py-2 text-[14px] text-[#9fb3dc] underline">Cancelar</button>
+          </div>
+        </div>
+      )}
 
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={() => setAddOpen(false)}>

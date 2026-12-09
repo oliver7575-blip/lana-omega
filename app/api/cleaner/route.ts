@@ -9,7 +9,8 @@ import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
 import { allowedHotels, hotelGroup } from '@/lib/hotel-group'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ACTIVE_STATUSES, acknowledgeTask, completeTask as completeMaintTask, loadEngineContext, logEvent, requestHelp, type StaffRow as MaintStaffRow, type TaskRow } from '@/lib/maintenance-engine'
+import { ACTIVE_STATUSES, acknowledgeTask, claimTask, completeTask as completeMaintTask, loadEngineContext, logEvent, requestHelp, type StaffRow as MaintStaffRow, type TaskRow } from '@/lib/maintenance-engine'
+import { COMMON_ISSUES, createCleanerHelpRequest } from '@/lib/maintenance-help'
 import { acceptRequest, alreadyTakenText, clockIn, clockOut, completeRequest, type CleaningStaffRow, type RequestRow } from '@/lib/cleaning-requests'
 import { addTask, completeTask, dayStartIso, decideTransfer, deleteTask, pickRoom, returnRoom, roomsForCleaner, type TaskKind } from '@/lib/cleaning-tasks'
 
@@ -242,6 +243,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
   // + Tareas: a task in ANY room. In another cleaner's room it waits for that cleaner's OK.
+  if (body.action === 'maint_help' && body.roomName) {
+    const issue = String(body.need ?? '').trim()
+    if (!issue) return NextResponse.json({ error: 'Elige o escribe el problema.' }, { status: 400 })
+    const known = (COMMON_ISSUES as readonly string[]).includes(issue)
+    const r = await createCleanerHelpRequest({ db, hotelTenantId: body.hotelTenantId || staff.tenant_id, roomName: body.roomName, issue: known ? issue : issue.slice(0, 160), requestedBy: staff.name })
+    if (!r.ok) return NextResponse.json({ error: r.error ?? 'No se pudo enviar.' }, { status: 400 })
+    return NextResponse.json({ ok: true, duplicate: Boolean(r.duplicate), notified: r.notified ?? 0 })
+  }
   if (body.action === 'add_task' && body.roomId) {
     const kind = body.kind === 'room_check' || body.kind === 'half' || body.kind === 'full' ? (body.kind as TaskKind) : null
     if (!kind) return NextResponse.json({ error: 'Elige un tipo de tarea' }, { status: 400 })
@@ -467,7 +476,8 @@ async function maintenanceFeed(db: SupabaseClient, staff: CleaningStaffRow) {
     .from('maintenance_tasks')
     .select('id, task_code, title, description, location, priority, status, due_at, paused, completed_at')
     .eq('tenant_id', staff.tenant_id)
-    .eq('assigned_to', staff.id)
+    // Hers, plus help requests from cleaning that nobody has accepted yet (the first to accept gets them).
+    .or(`assigned_to.eq.${staff.id},and(assigned_to.is.null,created_by.like.ayuda-limpieza%)`)
     .or(`status.in.(${ACTIVE_STATUSES.join(',')}),completed_at.gte.${start}`)
     .order('due_at', { ascending: true, nullsFirst: false })
   // Only what's due by the end of today (future scheduled tasks stay hidden until their day).
@@ -489,7 +499,13 @@ async function maintenanceAction(db: SupabaseClient, staff: CleaningStaffRow, ta
   const { data: t } = await db.from('maintenance_tasks').select('*').eq('tenant_id', staff.tenant_id).eq('id', taskId).maybeSingle()
   const task = t as TaskRow | null
   if (!task || !ACTIVE_STATUSES.includes(task.status as never)) return NextResponse.json({ error: 'Esta tarea ya no está abierta.' }, { status: 409 })
-  if (task.assigned_to && task.assigned_to !== staff.id) return NextResponse.json({ error: 'Esta tarea está asignada a otra persona.' }, { status: 409 })
+  if (task.assigned_to && task.assigned_to !== staff.id) return NextResponse.json({ error: 'Esta tarea ya fue aceptada por otra persona.' }, { status: 409 })
+  if (!task.assigned_to) {
+    // Help request from cleaning that nobody has taken yet: the first to accept gets it.
+    if (kind !== 'accept') return NextResponse.json({ error: 'Primero acepta la solicitud para tomarla.' }, { status: 409 })
+    const { data: me0 } = await db.from('maintenance_staff').select('id, name, phone, active, language, quiet_hours_start, quiet_hours_end, weekly_days_off, unavailable_from, unavailable_until').eq('id', staff.id).single()
+    if (!me0 || !(await claimTask(ctx, task, me0 as MaintStaffRow))) return NextResponse.json({ error: 'Esta solicitud ya fue aceptada por otra persona.' }, { status: 409 })
+  }
   const label = `${task.task_code} ${kind === 'done' ? 'TERMINADO' : kind === 'accept' ? 'ACEPTO' : 'AYUDA'} (app)`
   if (kind === 'done') await completeMaintTask(ctx, task, { source: 'dashboard', text: label })
   else if (task.paused) return NextResponse.json({ error: `La tarea #${task.task_code} está en pausa por ahora.` }, { status: 409 })
