@@ -386,6 +386,18 @@ export async function updateRoom(args: {
       .upsert({ ...base, status: action, status_at: new Date().toISOString(), status_by: by, ...(action === 'clean' ? { declined_date: null } : {}) }, { onConflict: 'tenant_id,room_id' })
     if (error) return { ok: false, error: error.message }
     await logEvent(db, tenantId, roomId, room.name, action === 'clean' ? 'marked_clean' : 'marked_dirty', `${action === 'clean' ? 'Limpia / lista' : 'Sucia'} — ${by}`)
+    // Marked dirty again the same day: the clean didn't count, so today's recorded unit(s) for this room are taken back.
+    if (action === 'dirty') {
+      const { data: removed } = await db
+        .from('cleaning_tasks')
+        .delete()
+        .eq('tenant_id', tenantId)
+        .eq('room_id', roomId)
+        .eq('status', 'done')
+        .gte('done_at', dayStart)
+        .select('id')
+      if (removed?.length) await logEvent(db, tenantId, roomId, room.name, 'unit_removed', `Marcada sucia: se quitó la limpieza registrada hoy (${removed.length}) — ${by}`)
+    }
     // Work registry: one unit per room cleaned (full on check-out / full days, half on half days and extra cleans).
     if (action === 'clean' && !alreadyCleanToday) {
       const kind = workKindFor(room, existing?.service_date === today, today)
