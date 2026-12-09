@@ -56,7 +56,7 @@ interface Data {
   roleLabel?: string
 }
 
-interface MaintTask { id: string; task_code: string; title: string; description: string | null; location: string | null; priority: string; status: string; due_at: string | null; paused: boolean | null; completed_at: string | null }
+interface MaintTask { id: string; task_code: string; title: string; description: string | null; location: string | null; priority: string; status: string; due_at: string | null; paused: boolean | null; completed_at: string | null; unassigned?: boolean }
 
 const NEED: Record<Room['need'], string> = {
   checkout: '🛏 Limpieza completa · salida',
@@ -227,12 +227,12 @@ export default function CleanerPage() {
                   <p className="mt-1 text-[17px] font-semibold text-white">{t.title}</p>
                   {t.description && <p className="mt-1 text-[14px] text-[#cfdcff]">{t.description}</p>}
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    {t.status !== 'in_progress' && !t.paused && (
+                    {(t.unassigned || (t.status !== 'in_progress' && !t.paused)) && (
                       <button disabled={busy !== null} onClick={() => act('maint', { taskId: t.id, kind: 'accept' })} className="col-span-2 rounded-xl bg-[#5b95f5] py-3 text-[16px] font-bold text-white disabled:opacity-50">
                         {busy === 'maint' + t.id ? 'Guardando…' : 'Acepto'}
                       </button>
                     )}
-                    {!t.paused && (
+                    {!t.paused && !t.unassigned && (
                       <button
                         disabled={busy !== null}
                         onClick={async () => { if (await ask(`¿Necesitas ayuda con la tarea #${t.task_code}? Se la pasamos a otra persona.`)) act('maint', { taskId: t.id, kind: 'help' }) }}
@@ -241,13 +241,13 @@ export default function CleanerPage() {
                         Necesito ayuda
                       </button>
                     )}
-                    <button
+                    {!t.unassigned && <button
                       disabled={busy !== null}
                       onClick={async () => { if (await ask(`¿Terminaste la tarea #${t.task_code}?`)) act('maint', { taskId: t.id, kind: 'done' }) }}
                       className={`rounded-xl bg-emerald-500 py-3 text-[16px] font-bold text-white disabled:opacity-50 ${t.paused ? 'col-span-2' : ''}`}
                     >
                       Terminado
-                    </button>
+                    </button>}
                   </div>
                 </div>
               ))}

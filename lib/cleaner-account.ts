@@ -114,3 +114,44 @@ export async function deleteMaintenanceLogin(db: SupabaseClient, tenantId: strin
   const { error } = await db.auth.admin.deleteUser(login.authUid)
   return error ? { ok: false, error: error.message } : { ok: true }
 }
+
+/**
+ * Creates or updates the login of an EXISTING maintenance staff member (username + password + which hotels they see).
+ * The login is maintenance-only (app_metadata.role = 'maintenance'), linked by maintenance_staff_id, no staff_users row.
+ */
+export async function saveMaintenanceLogin(
+  db: SupabaseClient,
+  tenantId: string,
+  staffId: string,
+  input: { username?: string; password?: string; hotels?: string[] }
+): Promise<{ ok: true; username: string } | { ok: false; error: string }> {
+  const { data: staff } = await db.from('maintenance_staff').select('id, name').eq('id', staffId).eq('tenant_id', tenantId).maybeSingle()
+  if (!staff) return { ok: false, error: 'Staff member not found' }
+  const existing = (await maintenanceLogins(db, tenantId)).find((l) => l.staffId === staffId)
+  const username = cleanUsername(input.username ?? existing?.username ?? '')
+  const password = input.password ?? ''
+  if (username.length < 3) return { ok: false, error: 'Username must be at least 3 letters or numbers (no spaces)' }
+  if (password && password.length < 6) return { ok: false, error: 'Password must be at least 6 characters' }
+  const taken = (m: string) => (/already|registered|exists/i.test(m) ? 'That username is taken — choose another' : m)
+  const appMeta = { role: 'maintenance', tenant_id: tenantId, maintenance_staff_id: staffId, username }
+
+  if (existing) {
+    const { data: cur } = await db.auth.admin.getUserById(existing.authUid)
+    const patch: Record<string, unknown> = { app_metadata: { ...(cur.user?.app_metadata ?? {}), ...appMeta, ...(input.hotels ? { hotels: input.hotels } : {}) } }
+    if (password) patch.password = password
+    if (username !== existing.username) {
+      patch.email = cleanerEmail(username)
+      patch.email_confirm = true
+    }
+    const { error } = await db.auth.admin.updateUserById(existing.authUid, patch)
+    return error ? { ok: false, error: taken(error.message) } : { ok: true, username }
+  }
+  if (!password) return { ok: false, error: 'Choose a password' }
+  const { error } = await db.auth.admin.createUser({
+    email: cleanerEmail(username),
+    password,
+    email_confirm: true,
+    app_metadata: { ...appMeta, ...(input.hotels?.length ? { hotels: input.hotels } : {}) },
+  })
+  return error ? { ok: false, error: taken(error.message) } : { ok: true, username }
+}

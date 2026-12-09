@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   const header = { hotelLabel: allowed.map((h) => h.name).join(' + '), roleLabel: s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza' }
   // Maintenance login: "Mis tareas" = their maintenance tasks (Hotel hoy falls through below, read-only).
   if (s.role === 'maintenance' && new URL(request.url).searchParams.get('view') !== 'hotel') {
-    return NextResponse.json({ ...(await maintenanceFeed(db, staff)), ...header })
+    return NextResponse.json({ ...(await maintenanceFeed(db, staff, allowed.map((h) => h.id))), ...header })
   }
   const [{ data: tenant }, { data: reqs }] = await Promise.all([
     db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
@@ -473,13 +473,13 @@ type SisterArrival = { hotel: string; hotelTenantId?: string; canCheckIn: boolea
 type SisterDeparture = { hotel: string; room: string; guest: string; out: boolean; clean: boolean; doneToday: boolean; statusKnown: boolean }
 
 /** "Mis tareas" for a maintenance login: their open maintenance tasks plus what they finished today. */
-async function maintenanceFeed(db: SupabaseClient, staff: CleaningStaffRow) {
+async function maintenanceFeed(db: SupabaseClient, staff: CleaningStaffRow, hotelIds: string[]) {
   const { data: tenant } = await db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single()
   const tz = (tenant?.timezone as string) || 'America/Mexico_City'
   const start = dayStartIso(tz)
   const { data } = await db
     .from('maintenance_tasks')
-    .select('id, task_code, title, description, location, priority, status, due_at, paused, completed_at')
+    .select('id, task_code, title, description, location, priority, status, due_at, paused, completed_at, assigned_to, source_tenant_id')
     .eq('tenant_id', staff.tenant_id)
     // Hers, plus help requests from cleaning that nobody has accepted yet (the first to accept gets them).
     .or(`assigned_to.eq.${staff.id},and(assigned_to.is.null,created_by.like.ayuda-limpieza%)`)
@@ -487,7 +487,11 @@ async function maintenanceFeed(db: SupabaseClient, staff: CleaningStaffRow) {
     .order('due_at', { ascending: true, nullsFirst: false })
   // Only what's due by the end of today (future scheduled tasks stay hidden until their day).
   const endOfDay = Date.parse(start) + 24 * 3600_000
-  const tasks = (data ?? []).filter((t) => t.status !== 'scheduled' || !t.due_at || Date.parse(t.due_at as string) < endOfDay)
+  // Only the hotels this login is switched on for (tasks with no hotel always show).
+  const tasks = (data ?? [])
+    .filter((t) => t.status !== 'scheduled' || !t.due_at || Date.parse(t.due_at as string) < endOfDay)
+    .filter((t) => !t.source_tenant_id || hotelIds.includes(String(t.source_tenant_id)) || t.assigned_to === staff.id)
+    .map(({ assigned_to, source_tenant_id: _s, ...t }) => ({ ...t, unassigned: !assigned_to }))
   return {
     role: 'maintenance',
     hotel: tenant?.name ?? '',

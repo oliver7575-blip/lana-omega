@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Modal from './Modal'
 import { api, inputCls, labelCls, type Staff } from './shared'
 
@@ -43,6 +43,36 @@ export default function StaffModal({ staff, timezone, onClose, onChanged }: {
   onChanged: () => void
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
+  // App logins (username + password + which hotels they see) for the staff app.
+  const [logins, setLogins] = useState<Record<string, { username: string | null; has_login: boolean; hotels: string[] | null }>>({})
+  const [group, setGroup] = useState<{ id: string; name: string }[]>([])
+  const [loginFor, setLoginFor] = useState<Staff | null>(null)
+  const [login, setLogin] = useState<{ username: string; password: string; hotels: string[] }>({ username: '', password: '', hotels: [] })
+  const [loginMsg, setLoginMsg] = useState<string | null>(null)
+  const [loginBusy, setLoginBusy] = useState(false)
+  const loadLogins = async () => {
+    try {
+      const r = await api<{ staff: (Staff & { username: string | null; has_login: boolean; hotels: string[] | null })[]; hotels: { id: string; name: string }[] }>('/api/maintenance/staff')
+      setLogins(Object.fromEntries(r.staff.map((x) => [x.id, { username: x.username, has_login: x.has_login, hotels: x.hotels }])))
+      setGroup(r.hotels ?? [])
+    } catch {}
+  }
+  useEffect(() => { loadLogins() }, [])
+  async function saveLogin() {
+    if (!loginFor) return
+    setLoginBusy(true)
+    setLoginMsg(null)
+    try {
+      const hotels = login.hotels.length ? login.hotels : group.map((h) => h.id)
+      const r = await api<{ username: string }>(`/api/maintenance/staff/${loginFor.id}/login`, 'POST', { username: login.username, password: login.password, hotels: group.length > 1 ? hotels : undefined })
+      setLoginMsg(`Saved. ${loginFor.name.split(' ')[0]} signs in at ${window.location.origin}/login with username "${r.username}"${login.password ? ' and the password you chose' : ''}.`)
+      setLogin({ ...login, username: r.username, password: '' })
+      await loadLogins()
+    } catch (e) {
+      setLoginMsg(e instanceof Error ? e.message : 'Could not save')
+    }
+    setLoginBusy(false)
+  }
   const [form, setForm] = useState<Form>(EMPTY)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -94,7 +124,8 @@ export default function StaffModal({ staff, timezone, onClose, onChanged }: {
     >
       <div className="mb-5 space-y-2">
         {staff.map((s) => (
-          <div key={s.id} className="flex items-center gap-3 rounded-xl border border-[#8fb4ff]/25 bg-[#0d1938]/40 px-4 py-3">
+          <div key={s.id}>
+          <div className="flex items-center gap-3 rounded-xl border border-[#8fb4ff]/25 bg-[#0d1938]/40 px-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-white">{s.name}</p>
               <p className="text-xs text-navy/55">+{s.phone}</p>
@@ -104,6 +135,52 @@ export default function StaffModal({ staff, timezone, onClose, onChanged }: {
             </button>
             <button onClick={() => { setEditingId(s.id); setForm(toForm(s)) }} className="text-sm text-navy/70 hover:text-navy">Edit</button>
             <button onClick={() => remove(s)} className="text-sm text-red-300 hover:text-red-200">Remove</button>
+          </div>
+          <div className="-mt-1 px-4 pb-1 text-xs">
+            <button
+              onClick={() => { setLoginFor(loginFor?.id === s.id ? null : s); setLogin({ username: logins[s.id]?.username ?? s.name.split(' ')[0].toLowerCase(), password: '', hotels: logins[s.id]?.hotels ?? [] }); setLoginMsg(null) }}
+              className="text-[#8fb4ff] underline hover:text-white"
+            >
+              {logins[s.id]?.has_login ? `App login: ${logins[s.id]?.username} · change` : '⚠ No app login yet — create one'}
+            </button>
+            {loginFor?.id === s.id && (
+              <div className="mt-2 space-y-2 rounded-xl border border-[#8fb4ff]/25 bg-[#0d1938]/60 p-3">
+                <div>
+                  <label className={labelCls}>Screen name (username)</label>
+                  <input className={inputCls} value={login.username} autoCapitalize="none" onChange={(e) => setLogin({ ...login, username: e.target.value })} />
+                </div>
+                <div>
+                  <label className={labelCls}>{logins[s.id]?.has_login ? 'New password (optional)' : 'Password'}</label>
+                  <input className={inputCls} type="text" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} />
+                </div>
+                {group.length > 1 && (
+                  <div>
+                    <label className={labelCls}>Hotels they see</label>
+                    <div className="flex gap-2">
+                      {group.map((h) => {
+                        const on = login.hotels.length ? login.hotels.includes(h.id) : true
+                        return (
+                          <button
+                            key={h.id}
+                            onClick={() => {
+                              const cur = login.hotels.length ? login.hotels : group.map((x) => x.id)
+                              const next = on ? cur.filter((x) => x !== h.id) : [...cur, h.id]
+                              if (next.length) setLogin({ ...login, hotels: next })
+                            }}
+                            className={`rounded-lg border px-3 py-1.5 text-sm ${on ? 'border-[#3ccf8a] bg-[#3ccf8a]/20 text-white' : 'border-[#8fb4ff]/25 text-navy/60'}`}
+                          >
+                            {on ? '✓ ' : ''}{h.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+                <button onClick={saveLogin} disabled={loginBusy} className="rounded-full bg-[#27ad86] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">{loginBusy ? 'Saving…' : 'Save login'}</button>
+                {loginMsg && <p className="text-[#cfdcff]">{loginMsg}</p>}
+              </div>
+            )}
+          </div>
           </div>
         ))}
       </div>
