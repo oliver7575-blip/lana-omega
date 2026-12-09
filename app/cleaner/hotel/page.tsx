@@ -328,7 +328,7 @@ export default function CleanerHotelPage() {
 
             {data.rooms.length > 0 && (
             <section className="mt-6">
-              <h2 className="text-[17px] font-semibold text-white">Habitaciones</h2>
+              <h2 className="text-[17px] font-semibold text-white">Habitaciones · {data.hotel}</h2>
               {data.canPick !== false && <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una habitación para añadirla a tus tareas.</p>}
               <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#cfdcff]">
                 <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-red-400" />Completa</span>
@@ -344,7 +344,7 @@ export default function CleanerHotelPage() {
             {/* Sister hotels (Lalo): their houses work the same way (pick, clean, give back). */}
             {(data.houses ?? []).map((g) => (
               <section key={g.hotelTenantId} className="mt-6">
-                <h2 className="text-[17px] font-semibold text-white">Casas · {g.hotel}</h2>
+                <h2 className="text-[17px] font-semibold text-white">Habitaciones · {g.hotel}</h2>
                 {data.canPick !== false && <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una casa para añadirla a tus tareas.</p>}
                 <div className="grid grid-cols-2 gap-2">{g.rooms.map(roomButton)}</div>
               </section>
