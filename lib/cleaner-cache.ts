@@ -32,12 +32,28 @@ export function swrAge(url: string): number {
 }
 
 /** Fetches a staff API url and stores the result. Rejects with the server's Spanish error message. */
-export async function swrFetch<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store' })
-  const json = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error((json as { error?: string }).error ?? 'No se pudo cargar')
-  swrSet(url, json)
-  return json as T
+const inflight = new Map<string, Promise<unknown>>()
+export function swrFetch<T>(url: string): Promise<T> {
+  // The same request already on its way is shared, so a page opened right after a change doesn't fetch twice.
+  const running = inflight.get(url)
+  if (running) return running as Promise<T>
+  const p = (async () => {
+    const res = await fetch(url, { cache: 'no-store' })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error((json as { error?: string }).error ?? 'No se pudo cargar')
+    swrSet(url, json)
+    return json as T
+  })().finally(() => inflight.delete(url))
+  inflight.set(url, p)
+  return p
+}
+
+/** After a change (room taken / given back): drop the old copy and start fetching the new one straight away. */
+export function swrRefresh(url: string) {
+  mem.delete(url)
+  try { sessionStorage.removeItem(KEY + url) } catch {}
+  inflight.delete(url)
+  swrFetch(url).catch(() => {})
 }
 
 /** Warms the other tabs' data so switching to them is instant. */

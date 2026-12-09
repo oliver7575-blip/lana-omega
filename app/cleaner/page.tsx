@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { swrClear, swrFetch, swrGet } from '@/lib/cleaner-cache'
+import { swrClear, swrFetch, swrGet, swrRefresh } from '@/lib/cleaner-cache'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
 import { useConfirm } from '@/components/cleaning/useConfirm'
 
@@ -113,6 +113,7 @@ export default function CleanerPage() {
       const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) setError(json.error ?? 'Algo salió mal')
+      else swrRefresh('/api/cleaner?view=hotel')
     } catch {
       setError('Sin conexión')
     }

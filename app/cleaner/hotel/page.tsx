@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { swrClear, swrFetch, swrGet } from '@/lib/cleaner-cache'
+import { swrClear, swrFetch, swrGet, swrRefresh } from '@/lib/cleaner-cache'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
@@ -94,6 +94,7 @@ export default function CleanerHotelPage() {
         const json = await res.json().catch(() => ({}))
         if (res.ok) {
           patchRoom(r.id, { mine: false, picked: false, takenBy: [] })
+          swrRefresh('/api/cleaner')
           setFlash(`✓ ${cap(place(r))} ya no está en tus tareas.`)
         } else setFlash(json.error ?? 'No se pudo quitar la habitación')
       } catch {
@@ -128,6 +129,7 @@ export default function CleanerHotelPage() {
       else if (json.status === 'requested') setFlash(`Le pedimos permiso a ${(json.ownerNames ?? []).join(' / ') || owner}. La habitación será tuya cuando acepte.`)
       else {
         patchRoom(r.id, { mine: true, picked: true })
+        swrRefresh('/api/cleaner')
         setFlash(`✓ ${cap(place(r))} está en tus tareas.`)
       }
     } catch {
