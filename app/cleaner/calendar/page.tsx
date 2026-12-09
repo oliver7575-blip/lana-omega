@@ -36,7 +36,7 @@ interface Detail {
 }
 
 const CELL = 46
-const ROOM_COL = 70
+const ROOM_COL = 118
 const STATUS: Record<string, { label: string; cls: string }> = {
   checked_in: { label: 'Dentro', cls: 'bg-emerald-500/80 border-emerald-300/60' },
   checked_out: { label: 'Ya salió', cls: 'bg-slate-500/70 border-slate-300/40' },
@@ -236,7 +236,7 @@ function HotelCalendar({ hotelId, multi, onMeta }: { hotelId: string | null; mul
                   </div>
                   {rt.rooms.map((room) => (
                     <div key={room.id} className="relative flex h-11 border-b border-[#8fb4ff]/10">
-                      <div className={`sticky left-0 z-10 flex shrink-0 items-center px-2 text-[15px] font-bold ${mine.has(room.id) ? 'bg-[#1c3a2e] text-[#7be8b4]' : 'bg-[#13234d] text-white'}`} style={{ width: ROOM_COL }}>
+                      <div className={`sticky left-0 z-10 flex shrink-0 items-center overflow-hidden px-2 text-[14px] font-bold leading-tight break-words ${mine.has(room.id) ? 'bg-[#1c3a2e] text-[#7be8b4]' : 'bg-[#13234d] text-white'}`} style={{ width: ROOM_COL }}>
                         {room.name}
                       </div>
                       <div className="relative" style={{ width }}>
