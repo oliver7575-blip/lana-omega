@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { swrClear, swrFetch, swrGet } from '@/lib/cleaner-cache'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
 import { useConfirm } from '@/components/cleaning/useConfirm'
 
@@ -91,10 +92,7 @@ export default function CleanerPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/cleaner', { cache: 'no-store' })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar')
-      setData(json)
+      setData(await swrFetch('/api/cleaner'))
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cargar')
@@ -102,6 +100,8 @@ export default function CleanerPage() {
   }, [])
 
   useEffect(() => {
+    const c = swrGet<Data>('/api/cleaner')
+    if (c) setData(c)
     load()
     const t = setInterval(load, 15000)
     return () => clearInterval(t)
@@ -139,7 +139,7 @@ export default function CleanerPage() {
   }
 
   async function signOut() {
-    await createClient().auth.signOut()
+    swrClear(); await createClient().auth.signOut()
     router.push('/login')
     router.refresh()
   }

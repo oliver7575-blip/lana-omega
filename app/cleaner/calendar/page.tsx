@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { swrClear, swrFetch, swrGet } from '@/lib/cleaner-cache'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
 
 interface Booking { reservationID: string; guestName: string; status: string; roomID: string; start: string; end: string }
@@ -58,7 +59,7 @@ export default function CleanerCalendarPage() {
   const [meta, setMeta] = useState<{ header?: string; hotels: { id: string; name: string }[] } | null>(null)
 
   async function signOut() {
-    await createClient().auth.signOut()
+    swrClear(); await createClient().auth.signOut()
     router.push('/login')
     router.refresh()
   }
@@ -97,19 +98,20 @@ function HotelCalendar({ hotelId, multi, onMeta }: { hotelId: string | null; mul
   const scroller = useRef<HTMLDivElement>(null)
   const loadingMore = useRef(false)
 
+  const onMetaRef = useRef(onMeta)
+  onMetaRef.current = onMeta
+  const urlFor = (from: string | null, days: number) => `/api/cleaner/calendar?days=${days}${from ? `&start=${from}` : ''}${hotelRef.current ? `&hotel=${hotelRef.current}` : ''}`
   const fetchRange = async (from: string | null, days: number): Promise<Cal> => {
-    const res = await fetch(`/api/cleaner/calendar?days=${days}${from ? `&start=${from}` : ''}${hotelRef.current ? `&hotel=${hotelRef.current}` : ''}`, { cache: 'no-store' })
+    const res = await fetch(urlFor(from, days), { cache: 'no-store' })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar el calendario')
     return json
   }
 
-  const onMetaRef = useRef(onMeta)
-  onMetaRef.current = onMeta
   const load = useCallback(async (from: string | null) => {
     setLoading(true)
     try {
-      const c = await fetchRange(from, 21)
+      const c = from ? await fetchRange(from, 21) : await swrFetch<Cal>(urlFor(null, 21))
       setCal(c)
       onMetaRef.current?.({ header: c.header, hotels: c.hotels ?? [] })
       setError(null)
@@ -120,7 +122,14 @@ function HotelCalendar({ hotelId, multi, onMeta }: { hotelId: string | null; mul
     setLoading(false)
   }, [])
 
-  useEffect(() => { load(start) }, [load, start, hotelId])
+  useEffect(() => {
+    // Opening the tab shows the last calendar straight away while the fresh one loads.
+    if (!start) {
+      const c = swrGet<Cal>(urlFor(null, 21))
+      if (c) { setCal(c); onMetaRef.current?.({ header: c.header, hotels: c.hotels ?? [] }) }
+    }
+    load(start)
+  }, [load, start, hotelId])
 
   // Scrolling to the right keeps loading the next two weeks, so future stays are always reachable.
   async function loadMore() {

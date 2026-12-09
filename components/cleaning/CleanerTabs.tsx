@@ -1,11 +1,18 @@
 'use client'
 
 import Link from 'next/link'
+import { useEffect } from 'react'
+import { warmTabs } from '@/lib/cleaner-cache'
 
 type Tab = 'feed' | 'hotel' | 'calendar'
 
 /** The cleaner's menu: their own tasks, the hotel's day at a glance, and the calendar. */
 export default function CleanerTabs({ active }: { active: Tab }) {
+  // Fetch the other tabs' data in the background so tapping them is instant.
+  useEffect(() => {
+    const t = setTimeout(() => warmTabs(['/api/cleaner?view=hotel', '/api/cleaner', '/api/cleaner/calendar?days=21']), 400)
+    return () => clearTimeout(t)
+  }, [])
   const tab = (href: string, key: Tab, label: string) => (
     <Link
       href={href}

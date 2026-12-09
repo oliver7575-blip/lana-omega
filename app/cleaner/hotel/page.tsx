@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { swrClear, swrFetch, swrGet } from '@/lib/cleaner-cache'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
@@ -153,10 +154,7 @@ export default function CleanerHotelPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/cleaner?view=hotel', { cache: 'no-store' })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(json.error ?? 'No se pudo cargar')
-      setData(json)
+      setData(await swrFetch('/api/cleaner?view=hotel'))
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cargar')
@@ -164,13 +162,15 @@ export default function CleanerHotelPage() {
   }, [])
 
   useEffect(() => {
+    const c = swrGet<Data>('/api/cleaner?view=hotel')
+    if (c) setData(c)
     load()
     const t = setInterval(load, 60000)
     return () => clearInterval(t)
   }, [load])
 
   async function signOut() {
-    await createClient().auth.signOut()
+    swrClear(); await createClient().auth.signOut()
     router.push('/login')
     router.refresh()
   }
