@@ -13,7 +13,7 @@ interface ClaudeMessage {
 
 interface ReservationTool {
   /** No confirmation number = find the guest's reservation from their phone (WhatsApp only). */
-  lookupReservation: (confirmationNumber?: string, lastName?: string) => Promise<unknown>
+  lookupReservation: (confirmationNumber?: string, lastName?: string, guestName?: string) => Promise<unknown>
 }
 
 interface EscalationToolInput {
@@ -205,6 +205,10 @@ export async function generateReply(
           confirmationNumber: {
             type: 'string',
             description: "The guest's reservation confirmation number",
+          },
+          guestName: {
+            type: 'string',
+            description: "The guest's full name (first + surname) as they wrote it, when they say they have a booking but gave no confirmation number. Used only when the phone number isn't recognised: the system looks for today's arrivals and current guests with that name. Pass it right away — do not ask for the confirmation number first.",
           },
           lastName: {
             type: 'string',
@@ -460,7 +464,7 @@ export async function generateReply(
 
         if (block.name === 'lookup_reservation' && reservationTool) {
           const num = String(block.input.confirmationNumber ?? '').trim()
-          result = await reservationTool.lookupReservation(num || undefined, String(block.input.lastName ?? '').trim() || undefined)
+          result = await reservationTool.lookupReservation(num || undefined, String(block.input.lastName ?? '').trim() || undefined, String(block.input.guestName ?? '').trim() || undefined)
         } else if (block.name === 'escalate_to_staff' && escalationTool) {
           const esc = block.input as unknown as EscalationToolInput
           if (!String(esc.roomNumber ?? '').trim() && !esc.commonArea) {

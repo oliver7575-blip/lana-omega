@@ -6,7 +6,9 @@ import { NextResponse, after } from 'next/server'
 import { isIgnoredSender } from '@/lib/ignored-senders'
 import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
-import { linkToSender, isLiveReservation } from '@/lib/reservation-link'
+import { linkToSender, isLiveReservation, surnameMatches } from '@/lib/reservation-link'
+import { dashList } from '@/lib/cloudbeds-ops'
+import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { sendWhatsAppMessage, sendWhatsAppInteractiveButton, sendWhatsAppImage, sendWhatsAppTyping } from '@/lib/whatsapp-send'
 import { downloadWhatsAppMedia, describeImage, transcribeAudio } from '@/lib/whatsapp-media'
 import { verifyMetaSignature } from '@/lib/verify-webhook'
@@ -695,9 +697,32 @@ async function replyToConversation(args: {
   const linkedReservations = new Set<string>()
   const reservationTool = pms
     ? {
-        lookupReservation: async (confirmationNumber?: string, lastName?: string) => {
+        lookupReservation: async (confirmationNumber?: string, lastName?: string, guestName?: string) => {
           if (!confirmationNumber) {
             const byPhone = await pms.findReservationByPhone(from)
+            // Not recognised by phone (e.g. a Booking.com guest writing from another number) but they gave their full name:
+            // today's arrivals and the current guests with that exact name. Only a single match counts.
+            if (!byPhone.found && !byPhone.error && guestName && guestName.trim().split(/\s+/).length >= 2) {
+              try {
+                const cb = await cloudbedsForTenant(supabase, tenantId)
+                if (cb) {
+                  const day = hotelToday()
+                  const [arr, inh] = await Promise.all([dashList(cb, 'arrivals', day), dashList(cb, 'inhouse', day)])
+                  const seen = new Set<string>()
+                  const hits = [...arr, ...inh].filter((r) => surnameMatches(r.guestName, guestName) && !seen.has(r.reservationID) && seen.add(r.reservationID))
+                  if (hits.length === 1) {
+                    const found = (await pms.lookupReservation(hits[0].reservationID)) as { found?: boolean; reservationID?: string; [k: string]: unknown }
+                    if (found?.found) {
+                      const linked = await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)
+                      if (linked && found.reservationID) linkedReservations.add(String(found.reservationID))
+                      return { ...found, linkedToGuest: linked, note: 'Found by the guest\'s name among today\'s arrivals and current guests; this WhatsApp number is now saved on the reservation. Use this reservationID for update_arrival_time. Do not ask for a confirmation number.' }
+                    }
+                  }
+                }
+              } catch (e) {
+                console.warn('[inbound] name lookup failed', e instanceof Error ? e.message : e)
+              }
+            }
             if (!byPhone.found && !byPhone.error) {
               return {
                 found: false,
