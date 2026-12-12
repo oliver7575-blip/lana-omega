@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizePhone } from './phone'
 import { hotelToday } from './tz'
 import { mergeBookingGuest } from './email-thread'
+import { isWhatsAppUserId } from './phone'
 
 const words = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 2)
@@ -83,7 +84,8 @@ export async function linkToSender(
     { onConflict: 'tenant_id,guest_id' }
   )
   await mergeBookingGuest(db, tenantId, guestId, confirmation)
-  if (pms?.setContactPhone && !phoneMatches(result.guestPhone, senderPhone)) {
+  // A WhatsApp user ID (username guest who hid their number) is not a phone: don't write it on the booking.
+  if (pms?.setContactPhone && !isWhatsAppUserId(senderPhone) && !phoneMatches(result.guestPhone, senderPhone)) {
     try {
       const saved = await pms.setContactPhone(confirmation, senderPhone)
       if (!saved.success) console.warn('[reservation-link] could not save contact phone on booking', confirmation, saved.error)

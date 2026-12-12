@@ -28,6 +28,7 @@ import { processCleaningStaffReply } from '@/lib/cleaning-requests'
 import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent } from '@/lib/lana-reliability'
 import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
 import { hotelToday } from '@/lib/tz'
+import { isWhatsAppUserId } from '@/lib/phone'
 import { classifySender, NON_GUEST_INSTRUCTION, NO_STAFF_ATTRIBUTION, NEW_MESSAGES_ONLY } from '@/lib/non-guest'
 
 // Meta must get a fast 200. All real work runs in after(), which keeps the
@@ -82,20 +83,38 @@ function extractMessage(body: Record<string, unknown>): ExtractedMessage | null 
       | undefined
     const metadata = value?.metadata as Record<string, unknown> | undefined
     const messages = value?.messages as Record<string, unknown>[] | undefined
-    const contacts = value?.contacts as { profile?: { name?: string } }[] | undefined
+    const contacts = value?.contacts as
+      | { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[]
+      | undefined
     const message = messages?.[0]
     const phoneNumberId = metadata?.phone_number_id as string | undefined
 
     // Status updates (sent/delivered/read) have no `messages` — ignore them.
     if (!message || !phoneNumberId) return null
 
+    // Guests with a WhatsApp username may hide their number: Meta then omits
+    // `from`/`wa_id` and only sends the business-scoped user ID (BSUID).
+    const from =
+      (message.from as string | undefined) ??
+      contacts?.[0]?.wa_id ??
+      (message.from_user_id as string | undefined) ??
+      contacts?.[0]?.user_id
+    if (!from) {
+      console.error('[whatsapp-inbound] message has no sender id', {
+        messageKeys: Object.keys(message),
+        contactKeys: contacts?.[0] ? Object.keys(contacts[0]) : [],
+      })
+      return null
+    }
+
     const type = message.type as string
+    const username = contacts?.[0]?.profile?.username
     const base = {
       phoneNumberId,
-      from: message.from as string,
+      from,
       messageId: (message.id as string) ?? null,
       type,
-      profileName: contacts?.[0]?.profile?.name,
+      profileName: contacts?.[0]?.profile?.name ?? (username ? `@${username.replace(/^@/, '')}` : undefined),
     }
 
     if (type === 'text') {
@@ -289,8 +308,9 @@ function extractEchoes(body: Record<string, unknown>): Echo[] {
         const body = (m.text as { body?: string } | undefined)?.body
         const caption = ((m[type] as { caption?: string } | undefined)?.caption) ?? ''
         const text = type === 'text' ? body ?? '' : `[${type === 'image' ? 'Photo' : type === 'audio' ? 'Voice message' : type === 'document' ? 'Document' : type === 'video' ? 'Video' : type === 'sticker' ? 'Sticker' : 'Message'} sent from the WhatsApp Business app]${caption ? ` ${caption}` : ''}`
-        if (!m.to || !m.id || !text) continue
-        out.push({ phoneNumberId, to: String(m.to), id: String(m.id), text, mediaType: type === 'text' ? null : type })
+        const to = m.to ?? m.to_user_id
+        if (!to || !m.id || !text) continue
+        out.push({ phoneNumberId, to: String(to), id: String(m.id), text, mediaType: type === 'text' ? null : type })
       }
     }
   }
@@ -310,7 +330,9 @@ async function recordEchoes(echoes: Echo[]) {
     const tenantId = integration.tenant_id as string
     const { data: dup } = await db.from('messages').select('id').eq('tenant_id', tenantId).eq('external_id', e.id).maybeSingle()
     if (dup) continue
-    const guest = await findGuestByPhone(db, tenantId, e.to)
+    const guest = isWhatsAppUserId(e.to)
+      ? (await db.from('guests').select('*').eq('tenant_id', tenantId).eq('phone', e.to).maybeSingle()).data
+      : await findGuestByPhone(db, tenantId, e.to)
     if (!guest) continue // a chat with someone who has never written to Lana: nothing to attach it to
     const conversationId = await ensureConversation(db, tenantId, guest.id as string)
     if (!conversationId) continue
@@ -446,7 +468,10 @@ async function processInbound(msg: ExtractedMessage) {
   // ---- Guest + conversation -------------------------------------------------
 
   // Same person as a guest created from a Cloudbeds booking (phones can be formatted differently).
-  const knownGuest = await findGuestByPhone(supabase, tenantId, from)
+  // A WhatsApp user ID (username guest, no phone shared) is matched exactly — never by trailing digits.
+  const knownGuest = isWhatsAppUserId(from)
+    ? (await supabase.from('guests').select('*').eq('tenant_id', tenantId).eq('phone', from).maybeSingle()).data
+    : await findGuestByPhone(supabase, tenantId, from)
   const { data: guest, error: guestError } = knownGuest
     ? { data: knownGuest, error: null }
     : await supabase
@@ -699,7 +724,10 @@ async function replyToConversation(args: {
     ? {
         lookupReservation: async (confirmationNumber?: string, lastName?: string, guestName?: string) => {
           if (!confirmationNumber) {
-            const byPhone = await pms.findReservationByPhone(from)
+            // A username guest's WhatsApp user ID is not a phone number: never look bookings up with it.
+            const byPhone = isWhatsAppUserId(from)
+              ? ({ found: false } as Awaited<ReturnType<typeof pms.findReservationByPhone>>)
+              : await pms.findReservationByPhone(from)
             // Not recognised by phone (e.g. a Booking.com guest writing from another number) but they gave their full name:
             // today's arrivals and the current guests with that exact name. Only a single match counts.
             if (!byPhone.found && !byPhone.error && guestName && guestName.trim().split(/\s+/).length >= 2) {
@@ -913,7 +941,7 @@ async function replyToConversation(args: {
         // check the PMS by phone before Lana asks for a confirmation number.
         // Only an unambiguous single match counts.
         if (!live) {
-          const byPhone = (await pms.findReservationByPhone(from)) as {
+          const byPhone = (isWhatsAppUserId(from) ? { found: false } : await pms.findReservationByPhone(from)) as {
             found?: boolean
             [key: string]: unknown
           }

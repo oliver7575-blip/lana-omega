@@ -1,4 +1,5 @@
 import { decryptCredentials, type EncryptedPayload } from './crypto'
+import { waAddress } from './phone'
 
 /**
  * WhatsApp templates used for maintenance reminders.
@@ -299,7 +300,7 @@ export async function sendMaintenanceTemplate(
       },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to,
+        ...waAddress(to),
         type: 'template',
         template: {
           name: choice.name,

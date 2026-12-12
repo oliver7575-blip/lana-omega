@@ -29,3 +29,17 @@ export function isPlaceholderPhone(raw: string | null | undefined): boolean {
   if ('1234567890123'.includes(digits) || '9876543210'.includes(digits)) return true
   return false
 }
+
+/**
+ * WhatsApp business-scoped user ID (BSUID), e.g. "MX.13491208655302741918".
+ * Meta sends this instead of a phone number when a guest uses a WhatsApp
+ * username and hasn't shared their number with the hotel.
+ */
+export function isWhatsAppUserId(raw: string | null | undefined): boolean {
+  return /^[A-Za-z]{2}\.[A-Za-z0-9.]+$/.test((raw ?? '').trim())
+}
+
+/** Addressing for a WhatsApp send: `recipient` for a BSUID, `to` for a phone number. */
+export function waAddress(to: string): { to: string } | { recipient: string } {
+  return isWhatsAppUserId(to) ? { recipient: to.trim() } : { to }
+}

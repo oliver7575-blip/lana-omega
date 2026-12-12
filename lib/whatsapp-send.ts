@@ -1,4 +1,5 @@
 import { decryptCredentials, type EncryptedPayload } from './crypto'
+import { waAddress } from './phone'
 
 interface WhatsAppCredentials {
   access_token: string
@@ -71,7 +72,7 @@ export async function sendWhatsAppMessage(
       },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to,
+        ...waAddress(to),
         type: 'text',
         text: { body: toWhatsAppFormat(text) },
       }),
@@ -111,7 +112,7 @@ export async function sendWhatsAppInteractiveButton(
       },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to,
+        ...waAddress(to),
         type: 'interactive',
         interactive: {
           type: 'cta_url',
@@ -188,7 +189,7 @@ export async function sendWhatsAppImage(
       headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to,
+        ...waAddress(to),
         type: 'image',
         image: { id: mediaId, ...(caption ? { caption } : {}) },
       }),
@@ -222,7 +223,7 @@ export async function sendWhatsAppButtons(
       headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to,
+        ...waAddress(to),
         type: 'interactive',
         interactive: {
           type: 'button',
@@ -296,7 +297,7 @@ export async function sendWhatsAppFile(
     const response = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to, ...payload }),
+      body: JSON.stringify({ messaging_product: 'whatsapp', ...waAddress(to), ...payload }),
       signal: AbortSignal.timeout(15000),
     })
     if (!response.ok) return { success: false, error: `WhatsApp file send failed: ${response.status} ${await response.text()}` }

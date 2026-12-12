@@ -1,6 +1,7 @@
 import type { EncryptedPayload } from './crypto'
 import { decryptCredentials } from './crypto'
 import { fetchTemplates, type RawTemplate } from './maintenance-template'
+import { isWhatsAppUserId } from './phone'
 
 const GRAPH = 'https://graph.facebook.com/v21.0'
 
@@ -188,7 +189,7 @@ export async function sendMappedTemplate(
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
-        to: to.replace(/[^\d]/g, ''),
+        ...(isWhatsAppUserId(to) ? { recipient: to.trim() } : { to: to.replace(/[^\d]/g, '') }),
         type: 'template',
         template: {
           name: mapping.name,
