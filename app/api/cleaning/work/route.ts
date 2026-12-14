@@ -39,11 +39,11 @@ export async function GET(request: Request) {
       .lt('done_at', end.toISOString())
       .limit(20000)
     const asStaff = await adminCleanerNames(db, h.id)
-    const per = new Map<string, { name: string; room_check: number; half: number; full: number }>()
+    const per = new Map<string, { name: string; room_check: number; half: number; full: number; request: number }>()
     for (const w of data ?? []) {
       const name = asStaff.get(String(w.staff_name ?? '').toLowerCase())?.name ?? String(w.staff_name ?? '—')
-      const row = per.get(name) ?? { name, room_check: 0, half: 0, full: 0 }
-      const k = w.kind as 'room_check' | 'half' | 'full'
+      const row = per.get(name) ?? { name, room_check: 0, half: 0, full: 0, request: 0 }
+      const k = w.kind as 'room_check' | 'half' | 'full' | 'request'
       if (k in row) row[k]++
       per.set(name, row)
     }

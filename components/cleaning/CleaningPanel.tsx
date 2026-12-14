@@ -50,7 +50,7 @@ interface Room {
   cleaners: string[]
 }
 interface Board {
-  workToday: { name: string; room_check: number; half: number; full: number }[]
+  workToday: { name: string; room_check: number; half: number; full: number; request: number }[]
   openTasks: { id: string; room_id: string; room_name: string | null; kind: 'room_check' | 'half' | 'full'; staff_name: string | null; created_at: string }[]
   today: string; rooms: Room[]; otherRequests: Request[]; staff: { id: string; name: string; clockedIn: boolean; clockedInAt: string | null }[]; events: { id: string; room_name: string; event_type: string; detail: string; created_at: string }[]; timezone: string }
 
@@ -393,13 +393,13 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
           <table className="w-full text-[13px]">
             <thead>
               <tr className="text-left text-[10.5px] uppercase tracking-[.12em] text-[#9fb3dc]">
-                <th className="py-1 font-semibold">Staff</th><th className="py-1 text-right font-semibold">Room check</th><th className="py-1 text-right font-semibold">Half</th><th className="py-1 text-right font-semibold">Full</th>
+                <th className="py-1 font-semibold">Staff</th><th className="py-1 text-right font-semibold">Room check</th><th className="py-1 text-right font-semibold">Half</th><th className="py-1 text-right font-semibold">Full</th><th className="py-1 text-right font-semibold">Guest tasks</th>
               </tr>
             </thead>
             <tbody>
               {board!.workToday.map((w) => (
                 <tr key={w.name} className="border-t border-[#8fb4ff]/15 text-[#eaf0fb]">
-                  <td className="py-1.5">{w.name}</td><td className="py-1.5 text-right">{w.room_check}</td><td className="py-1.5 text-right">{w.half}</td><td className="py-1.5 text-right">{w.full}</td>
+                  <td className="py-1.5">{w.name}</td><td className="py-1.5 text-right">{w.room_check}</td><td className="py-1.5 text-right">{w.half}</td><td className="py-1.5 text-right">{w.full}</td><td className="py-1.5 text-right">{w.request}</td>
                 </tr>
               ))}
             </tbody>

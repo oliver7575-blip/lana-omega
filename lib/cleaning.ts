@@ -299,12 +299,12 @@ export async function cleaningBoard(db: SupabaseClient, tenantId: string, cb: Cl
     .eq('tenant_id', tenantId)
     .eq('status', 'done')
     .gte('done_at', dayStart)
-  const perStaff = new Map<string, { room_check: number; half: number; full: number }>()
+  const perStaff = new Map<string, { room_check: number; half: number; full: number; request: number }>()
   const asStaff = await adminCleanerNames(db, tenantId)
   for (const w of work ?? []) {
     const k = asStaff.get(String(w.staff_name ?? '').toLowerCase())?.name ?? String(w.staff_name ?? '—')
-    const row = perStaff.get(k) ?? { room_check: 0, half: 0, full: 0 }
-    row[w.kind as 'room_check' | 'half' | 'full']++
+    const row = perStaff.get(k) ?? { room_check: 0, half: 0, full: 0, request: 0 }
+    row[w.kind as 'room_check' | 'half' | 'full' | 'request']++
     perStaff.set(k, row)
   }
   const { data: openTasks } = await db
@@ -417,6 +417,7 @@ export async function updateRoom(args: {
         .eq('tenant_id', tenantId)
         .eq('room_id', roomId)
         .eq('status', 'done')
+        .neq('kind', 'request')
         .gte('done_at', dayStart)
         .select('id')
       if (removed?.length) await logEvent(db, tenantId, roomId, room.name, 'unit_removed', `Marcada sucia: se quitó la limpieza registrada hoy (${removed.length}) — ${by}`)

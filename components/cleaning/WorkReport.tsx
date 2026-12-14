@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
-interface Row { name: string; room_check: number; half: number; full: number }
+interface Row { name: string; room_check: number; half: number; full: number; request: number }
 interface HotelReport { hotelId: string; hotel: string; from: string; to: string; rows: Row[] }
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
@@ -42,21 +42,21 @@ export default function WorkReport() {
 
   const totals = new Map<string, Row>()
   for (const h of data ?? []) for (const r of h.rows) {
-    const t = totals.get(r.name) ?? { name: r.name, room_check: 0, half: 0, full: 0 }
-    t.room_check += r.room_check; t.half += r.half; t.full += r.full
+    const t = totals.get(r.name) ?? { name: r.name, room_check: 0, half: 0, full: 0, request: 0 }
+    t.room_check += r.room_check; t.half += r.half; t.full += r.full; t.request += r.request
     totals.set(r.name, t)
   }
   const table = (rows: Row[]) => (
     <table className="w-full text-[13px]">
       <thead>
         <tr className="text-left text-[10.5px] uppercase tracking-[.12em] text-[#9fb3dc]">
-          <th className="py-1 font-semibold">Staff</th><th className="py-1 text-right font-semibold">Room check</th><th className="py-1 text-right font-semibold">Half</th><th className="py-1 text-right font-semibold">Full</th>
+          <th className="py-1 font-semibold">Staff</th><th className="py-1 text-right font-semibold">Room check</th><th className="py-1 text-right font-semibold">Half</th><th className="py-1 text-right font-semibold">Full</th><th className="py-1 text-right font-semibold">Guest tasks</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((w) => (
           <tr key={w.name} className="border-t border-[#8fb4ff]/15 text-[#eaf0fb]">
-            <td className="py-1.5">{w.name}</td><td className="py-1.5 text-right">{w.room_check}</td><td className="py-1.5 text-right">{w.half}</td><td className="py-1.5 text-right">{w.full}</td>
+            <td className="py-1.5">{w.name}</td><td className="py-1.5 text-right">{w.room_check}</td><td className="py-1.5 text-right">{w.half}</td><td className="py-1.5 text-right">{w.full}</td><td className="py-1.5 text-right">{w.request}</td>
           </tr>
         ))}
         <tr className="border-t border-[#8fb4ff]/30 font-semibold text-white">
@@ -64,6 +64,7 @@ export default function WorkReport() {
           <td className="py-1.5 text-right">{rows.reduce((a, r) => a + r.room_check, 0)}</td>
           <td className="py-1.5 text-right">{rows.reduce((a, r) => a + r.half, 0)}</td>
           <td className="py-1.5 text-right">{rows.reduce((a, r) => a + r.full, 0)}</td>
+          <td className="py-1.5 text-right">{rows.reduce((a, r) => a + r.request, 0)}</td>
         </tr>
       </tbody>
     </table>

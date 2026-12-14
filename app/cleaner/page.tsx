@@ -541,7 +541,7 @@ export default function CleanerPage() {
               </div>
             ) : (
               <div className="space-y-2">
-                {TASK_KINDS.map((k) => (
+                {TASK_KINDS.filter((k) => k.key !== 'room_check').map((k) => (
                   <button key={k.key} onClick={() => setAddKind(k.key)} className="w-full rounded-xl border border-[#8fb4ff]/30 bg-[#16285c] px-4 py-3.5 text-left text-[17px] font-semibold text-white">
                     {k.icon} {k.label}
                   </button>

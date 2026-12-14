@@ -585,6 +585,25 @@ export async function completeRequest(db: SupabaseClient, req: RequestRow, by: s
     await db.from('escalations').update({ handled_at: new Date().toISOString(), handled_by: `auto: limpieza #${req.code} terminada`, status: 'read' }).eq('id', req.escalation_id).is('handled_at', null)
   }
   await updateGuest(db, req, 'done')
+  // A guest task done by cleaning staff is registered with the cleanings (counted in Work today / Work report).
+  if (req.assigned_kind === 'cleaning' && !req.info_only && req.assigned_staff_id) {
+    const { data: exists } = await db.from('cleaning_tasks').select('id').eq('tenant_id', req.tenant_id).eq('kind', 'request').eq('source', 'added').eq('done_by', `solicitud:${req.code}`).limit(1)
+    if (!exists?.length) {
+      await db.from('cleaning_tasks').insert({
+        tenant_id: req.tenant_id,
+        staff_id: req.assigned_staff_id,
+        staff_name: req.assigned_name ?? by,
+        room_id: req.room_id ?? req.room_name ?? 'solicitud',
+        room_name: req.room_name,
+        kind: 'request',
+        status: 'done',
+        source: 'added',
+        requested_by: 'guest',
+        done_at: new Date().toISOString(),
+        done_by: `solicitud:${req.code}`,
+      })
+    }
+  }
 }
 
 // Word ends that also work after accented letters (JavaScript's \b doesn't).
