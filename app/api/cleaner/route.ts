@@ -49,7 +49,7 @@ export async function GET(request: Request) {
   // Units recorded by marking a room clean are not listed here (they show on the room).
   const { data: tasks } = await db
     .from('cleaning_tasks')
-    .select('id, tenant_id, room_id, room_name, kind, status, created_at, done_at, decided_by, owner_staff_ids, source')
+    .select('id, tenant_id, room_id, room_name, kind, status, created_at, done_at, decided_by, owner_staff_ids, source, note')
     .in('tenant_id', allowed.map((h) => h.id))
     .eq('staff_id', staff.id)
     .in('source', ['added', 'picked'])
@@ -153,7 +153,7 @@ export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
   const { db, staff } = s
-  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string; note?: string }
 
   {
     const allowedIds = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels).map((h) => h.id)
@@ -255,13 +255,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, duplicate: Boolean(r.duplicate), notified: r.notified ?? 0 })
   }
   if (body.action === 'add_task' && body.roomId) {
-    const kind = body.kind === 'room_check' || body.kind === 'half' || body.kind === 'full' ? (body.kind as TaskKind) : null
+    const kind = body.kind === 'room_check' || body.kind === 'half' || body.kind === 'full' || body.kind === 'request' ? (body.kind as TaskKind) : null
     if (!kind) return NextResponse.json({ error: 'Elige un tipo de tarea' }, { status: 400 })
     // She must confirm the guest or the office asked for it (recorded for the pay records).
-    const requestedBy = body.requestedBy === 'guest' || body.requestedBy === 'office' ? body.requestedBy : null
+    const requestedBy = kind === 'request' ? 'guest' : body.requestedBy === 'guest' || body.requestedBy === 'office' ? body.requestedBy : null
     if (!requestedBy) return NextResponse.json({ error: 'Confirma quién pidió la tarea: el huésped o la oficina.' }, { status: 400 })
     const c = await hotelCtx(db, staff, body.hotelTenantId)
-    const r = await addTask(db, c.as, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, c.tz, 'added', requestedBy)
+    const r = await addTask(db, c.as, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, c.tz, 'added', requestedBy, typeof body.note === 'string' ? body.note : null)
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 })
     return NextResponse.json(r)
   }

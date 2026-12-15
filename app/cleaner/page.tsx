@@ -29,15 +29,17 @@ interface Room {
   hotel?: string
 }
 interface Req { id: string; code: string; room_name: string | null; summary: string; status: 'notified' | 'accepted'; created_at: string; info_only?: boolean }
-type TaskKind = 'room_check' | 'half' | 'full'
-interface Task { id: string; room_id: string; room_name: string | null; kind: TaskKind; status: 'open' | 'done' | 'pending' | 'rejected'; created_at: string; done_at: string | null; decided_by: string | null }
+type TaskKind = 'room_check' | 'half' | 'full' | 'request'
+interface Task { id: string; room_id: string; room_name: string | null; kind: TaskKind; status: 'open' | 'done' | 'pending' | 'rejected'; created_at: string; done_at: string | null; decided_by: string | null; note?: string | null }
 interface PickRoom { id: string; name: string; mine: boolean; owners: string[]; hotelTenantId?: string; hotel?: string }
 interface HelpRequest { id: string; room_name: string | null; kind: TaskKind; staff_name: string | null; created_at: string }
 const TASK_KINDS: { key: TaskKind; label: string; icon: string }[] = [
   { key: 'room_check', label: 'Room check', icon: '👀' },
   { key: 'half', label: 'Media limpieza', icon: '🧽' },
   { key: 'full', label: 'Limpieza completa', icon: '🛏' },
+  { key: 'request', label: 'Pedido de huésped', icon: '🙋' },
 ]
+const REQUEST_QUICK = ['Toallas', 'Almohadas', 'Sábanas', 'Papel de baño', 'Jabón']
 const taskLabel = (k: TaskKind) => TASK_KINDS.find((t) => t.key === k)?.label ?? k
 
 interface Data {
@@ -86,6 +88,7 @@ export default function CleanerPage() {
   const [addRoom, setAddRoom] = useState<PickRoom | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [addKind, setAddKind] = useState<TaskKind | null>(null)
+  const [reqNote, setReqNote] = useState('')
   const [maintRoom, setMaintRoom] = useState<Room | null>(null)
   const [maintOther, setMaintOther] = useState('')
   const [maintBusy, setMaintBusy] = useState(false)
@@ -140,6 +143,14 @@ export default function CleanerPage() {
   }
 
   async function signOut() {
+    // Open tasks (or a guest request she accepted) must be finished first — signing out stops her notifications.
+    const openTasks = data?.tasks.filter((t) => t.status === 'open').length ?? 0
+    const openReqs = data?.requests.filter((q) => q.status === 'accepted' && !q.info_only).length ?? 0
+    if (openTasks + openReqs > 0) {
+      setNotice(`No puedes cerrar sesión: te falta terminar ${openTasks + openReqs === 1 ? '1 tarea' : `${openTasks + openReqs} tareas`}. Márcala${openTasks + openReqs === 1 ? '' : 's'} como hecha${openTasks + openReqs === 1 ? '' : 's'} en «Mis tareas» (o bórralas si no las harás).`)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     swrClear(); await createClient().auth.signOut()
     router.push('/login')
     router.refresh()
@@ -148,16 +159,17 @@ export default function CleanerPage() {
   const time = (iso: string | null) =>
     iso && data ? new Intl.DateTimeFormat('es-MX', { timeZone: data.timezone, hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(iso)) : ''
 
-  async function addTask(kind: TaskKind, requestedBy: 'guest' | 'office') {
+  async function addTask(kind: TaskKind, requestedBy: 'guest' | 'office', note?: string) {
     if (!addRoom) return
     const room = addRoom
     setAddOpen(false)
     setAddRoom(null)
     setAddKind(null)
+    setReqNote('')
     setBusy('add_task')
     setNotice(null)
     try {
-      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'add_task', roomId: room.id, roomName: room.name, kind, requestedBy, hotelTenantId: room.hotelTenantId }) })
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'add_task', roomId: room.id, roomName: room.name, kind, requestedBy, note, hotelTenantId: room.hotelTenantId }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) setNotice(json.error ?? 'No se pudo añadir la tarea')
       else if (json.pending) setNotice(`La habitación #${room.name} es de ${(json.ownerNames ?? []).join(' / ') || 'otra compañera'}. Le pedimos permiso — la tarea será tuya cuando acepte.`)
@@ -432,7 +444,7 @@ export default function CleanerPage() {
               {data.tasks.map((t) => (
                 <div key={t.id} className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${t.status === 'done' ? 'border-emerald-400/20 bg-emerald-500/[0.05]' : t.status === 'pending' ? 'border-amber-400/30 bg-amber-500/[0.06]' : t.status === 'rejected' ? 'border-red-400/20 bg-red-500/[0.05] opacity-70' : 'border-[#8fb4ff]/35 bg-[#16285c]/70'}`}>
                   <div className="min-w-0">
-                    <p className="text-[16px] font-semibold text-white">#{t.room_name} · {taskLabel(t.kind)}</p>
+                    <p className="text-[16px] font-semibold text-white">#{t.room_name} · {taskLabel(t.kind)}{t.note ? `: ${t.note}` : ''}</p>
                     <p className={`text-[12px] ${t.status === 'pending' ? 'text-amber-200' : t.status === 'rejected' ? 'text-red-300' : 'text-[#9fb3dc]'}`}>
                       {t.status === 'done'
                         ? `✓ Hecha ${time(t.done_at)}`
@@ -516,7 +528,20 @@ export default function CleanerPage() {
             <p className="mb-4 text-[14px] text-[#9fb3dc]">
               {addRoom && addKind ? 'Último paso' : addRoom ? (addRoom.mine || !addRoom.owners.length ? '¿Qué tipo de tarea?' : `Es de ${addRoom.owners.join(' / ')} — le pediremos permiso. ¿Qué tipo de tarea?`) : '¿En qué habitación?'}
             </p>
-            {addRoom && addKind ? (
+            {addRoom && addKind === 'request' ? (
+              <div className="space-y-2">
+                <p className="rounded-xl bg-white/[0.06] px-4 py-3 text-[15px] text-white">🙋 Pedido de huésped en {addRoom.hotelTenantId ? addRoom.name : `#${addRoom.name}`}</p>
+                <p className="pt-1 text-[15px] font-semibold text-white">¿Qué pidió el huésped?</p>
+                <div className="flex flex-wrap gap-2">
+                  {REQUEST_QUICK.map((q) => (
+                    <button key={q} onClick={() => setReqNote(q)} className={`rounded-full border px-3.5 py-2 text-[15px] ${reqNote === q ? 'border-emerald-400 bg-emerald-500/20 text-white' : 'border-[#8fb4ff]/30 bg-[#16285c] text-[#cfdcff]'}`}>{q}</button>
+                  ))}
+                </div>
+                <input value={reqNote} onChange={(e) => setReqNote(e.target.value)} maxLength={120} placeholder="Otro: escribe qué pidió" className="w-full rounded-xl border border-[#8fb4ff]/30 bg-[#0e1b3d] px-4 py-3 text-[16px] text-white placeholder:text-[#6f84b3]" />
+                <button disabled={!reqNote.trim()} onClick={() => addTask('request', 'guest', reqNote.trim())} className="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-[17px] font-bold text-white disabled:opacity-40">Añadir tarea</button>
+                <button onClick={() => { setAddKind(null); setReqNote('') }} className="w-full py-2 text-[14px] text-[#9fb3dc]">‹ Otro tipo de tarea</button>
+              </div>
+            ) : addRoom && addKind ? (
               <div className="space-y-2">
                 <p className="rounded-xl bg-white/[0.06] px-4 py-3 text-[15px] text-white">
                   {TASK_KINDS.find((k) => k.key === addKind)?.icon} {taskLabel(addKind)} en {addRoom.hotelTenantId ? addRoom.name : `#${addRoom.name}`}

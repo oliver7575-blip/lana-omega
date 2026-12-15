@@ -16,8 +16,8 @@ import { notifyStaff } from './escalation'
 import type { CleaningStaffRow } from './cleaning-requests'
 import { staffHomeTenant } from './hotel-group'
 
-export type TaskKind = 'room_check' | 'half' | 'full'
-export const TASK_LABEL: Record<TaskKind, string> = { room_check: 'Room check', half: 'Media limpieza', full: 'Limpieza completa' }
+export type TaskKind = 'room_check' | 'half' | 'full' | 'request'
+export const TASK_LABEL: Record<TaskKind, string> = { room_check: 'Room check', half: 'Media limpieza', full: 'Limpieza completa', request: 'Pedido de huésped' }
 
 export function dayStartIso(tz: string): string {
   const p = zonedParts(new Date(), tz)
@@ -78,8 +78,19 @@ export async function addTask(
   kind: TaskKind,
   tz: string,
   source: 'added' | 'picked' = 'added',
-  requestedBy: 'guest' | 'office' | null = null
+  requestedBy: 'guest' | 'office' | null = null,
+  note: string | null = null
 ): Promise<{ ok: true; pending: boolean; ownerNames?: string[] } | { ok: false; error: string }> {
+  // A guest errand (towels, pillows…) is never permission-gated or de-duplicated: it is just logged and stays open until Listo.
+  if (kind === 'request') {
+    const { error } = await db.from('cleaning_tasks').insert({
+      tenant_id: staff.tenant_id, staff_id: staff.id, staff_name: staff.name, room_id: room.id, room_name: room.name,
+      kind, status: 'open', owner_staff_ids: [], source: 'added', requested_by: 'guest', note: note?.trim().slice(0, 120) || null,
+    })
+    if (error) return { ok: false, error: 'No se pudo guardar. Intenta de nuevo.' }
+    await db.from('room_cleaning_events').insert({ tenant_id: staff.tenant_id, room_id: room.id, room_name: room.name, event_type: 'task_added', detail: `Pedido de huésped añadido por ${staff.name}${note ? `: ${note.trim().slice(0, 120)}` : ''}` })
+    return { ok: true, pending: false }
+  }
   const dupe = await existingToday(db, staff.tenant_id, room.id, kind, tz)
   if (dupe) {
     const who = dupe.staff_id === staff.id ? 'por ti' : `por ${dupe.staff_name ?? 'otra persona'}`
