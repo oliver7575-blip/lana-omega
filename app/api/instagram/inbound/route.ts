@@ -17,6 +17,7 @@ import { buildBookingLinkInstruction } from '@/lib/booking-link'
 import { AVAILABILITY_INSTRUCTION, buildAvailabilityTool } from '@/lib/availability-tool'
 import { linkIfVerified } from '@/lib/reservation-link'
 import { describeImage } from '@/lib/whatsapp-media'
+import { RESERVATION_CHANGES } from '@/lib/non-guest'
 import {
   instagramConnection,
   instagramProfile,
@@ -274,7 +275,8 @@ async function handleMessage(tenantId: string, conn: InstagramConnection, accoun
     (await buildLiveNotesSection(tenantId)) +
     buildBookingLinkInstruction(tenant?.booking_config as Record<string, unknown>) +
     (pms?.checkAvailability ? AVAILABILITY_INSTRUCTION : '') +
-    channelInstruction
+    channelInstruction +
+    RESERVATION_CHANGES
 
   // Payment links: Cloudbeds Pay-by-Link or Lodgify (direct bookings only — the server decides who qualifies).
   const paymentTool = pms?.cloudbeds || pms?.lodgify

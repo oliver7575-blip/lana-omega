@@ -29,7 +29,7 @@ import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent 
 import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
 import { hotelToday } from '@/lib/tz'
 import { isWhatsAppUserId } from '@/lib/phone'
-import { classifySender, NON_GUEST_INSTRUCTION, NO_STAFF_ATTRIBUTION, NEW_MESSAGES_ONLY } from '@/lib/non-guest'
+import { classifySender, NON_GUEST_INSTRUCTION, NO_STAFF_ATTRIBUTION, NEW_MESSAGES_ONLY, RESERVATION_CHANGES } from '@/lib/non-guest'
 
 // Meta must get a fast 200. All real work runs in after(), which keeps the
 // function alive (up to maxDuration) after the response has been sent.
@@ -1062,7 +1062,8 @@ async function replyToConversation(args: {
     channelInstruction +
     NON_GUEST_INSTRUCTION +
     NO_STAFF_ATTRIBUTION +
-    NEW_MESSAGES_ONLY
+    NEW_MESSAGES_ONLY +
+    RESERVATION_CHANGES
 
   // The newest guest message this reply is answering. If another one arrives while the reply is
   // being written, this reply is dropped and the newer message's own run answers everything at once.
