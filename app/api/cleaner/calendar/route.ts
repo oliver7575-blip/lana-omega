@@ -15,7 +15,7 @@ export const maxDuration = 60
  */
 export async function GET(request: Request) {
   const s = await cleanerSession()
-  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
+  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la administración.' }, { status: 401 })
   const url = new URL(request.url)
   const hotels = allowedHotels(await hotelGroup(s.db, s.staff.tenant_id), s.hotels)
   const hotel = hotels.find((h) => h.id === url.searchParams.get('hotel')) ?? hotels[0]

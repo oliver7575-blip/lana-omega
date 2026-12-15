@@ -22,7 +22,7 @@ export const maxDuration = 60
  */
 export async function GET(request: Request) {
   const s = await staffFor()
-  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
+  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la administración.' }, { status: 401 })
   const { db, staff } = s
   // The hotels this login works at (Soirée / Lalo / both).
   const allowed = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels)
@@ -151,7 +151,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const s = await staffFor()
-  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
+  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la administración.' }, { status: 401 })
   const { db, staff } = s
   const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string; note?: string }
 
@@ -186,7 +186,7 @@ export async function POST(request: Request) {
       const r = await updateRoom({ db, tenantId: c.tenantId, cb: c.src, tz: c.tz, roomId: body.roomId, action: body.action === 'notify' ? 'notify' : body.action === 'declined' ? 'declined' : 'clean', by: staff.name, staff: { id: staff.id, name: staff.name } })
       if (!r.ok) return NextResponse.json({ error: r.error === 'Room not found' ? 'Habitación no encontrada' : 'No se pudo guardar. Intenta de nuevo.' }, { status: 400 })
       const n = r.guestNotice
-      if (body.action === 'notify' && n && !n.sent) return NextResponse.json({ error: `No se pudo avisar al huésped. La oficina lo verá en el panel.` }, { status: 400 })
+      if (body.action === 'notify' && n && !n.sent) return NextResponse.json({ error: `No se pudo avisar al huésped. La administración lo verá en el panel.` }, { status: 400 })
       return NextResponse.json({ ok: true, sent: n?.sent ?? false })
     }
     return NextResponse.json({ error: 'Esta habitación no está asignada a ti' }, { status: 403 })
@@ -214,7 +214,7 @@ export async function POST(request: Request) {
       .upsert({ tenant_id: sis.id, reservation_id: body.reservationId, checked_in_at: new Date().toISOString(), checked_in_by: staff.name }, { onConflict: 'tenant_id,reservation_id' })
     if (error) {
       console.error('[cleaner] local check-in failed', error.message)
-      return NextResponse.json({ error: 'No se pudo guardar el check-in. Avisa a la oficina.' }, { status: 500 })
+      return NextResponse.json({ error: 'No se pudo guardar el check-in. Avisa a la administración.' }, { status: 500 })
     }
     return NextResponse.json({ ok: true })
   }
@@ -227,7 +227,7 @@ export async function POST(request: Request) {
     const a = arrivals.find((x) => x.reservationID === body.reservationId)
     if (!a) return NextResponse.json({ error: 'Esta reserva no llega hoy.' }, { status: 400 })
     if (a.status === 'checked_in') return NextResponse.json({ ok: true })
-    if (/unassigned|^—$/.test(a.room)) return NextResponse.json({ error: 'La reserva todavía no tiene habitación asignada. Pide a la oficina que la asigne.' }, { status: 400 })
+    if (/unassigned|^—$/.test(a.room)) return NextResponse.json({ error: 'La reserva todavía no tiene habitación asignada. Pide a la administración que la asigne.' }, { status: 400 })
     const dirty = await dirtyRoomsForCheckIn(db, staff.tenant_id, cb, (t?.timezone as string) || 'America/Mexico_City', a.reservationID)
     if (dirty.length) {
       return NextResponse.json({ error: `La habitación #${dirty.join(', #')} todavía no está limpia. Márcala como «Limpia y lista» antes de hacer el check-in.` }, { status: 409 })
@@ -239,7 +239,7 @@ export async function POST(request: Request) {
       console.error('[cleaner] check-in failed', m)
       const busy = m.match(/Room (.+) still has (.+) checked in/)
       return NextResponse.json(
-        { error: busy ? `La habitación ${busy[1]} todavía tiene a ${busy[2]} registrado. Primero hay que hacer su check-out.` : 'Cloudbeds no aceptó el check-in. Avisa a la oficina.' },
+        { error: busy ? `La habitación ${busy[1]} todavía tiene a ${busy[2]} registrado. Primero hay que hacer su check-out.` : 'Cloudbeds no aceptó el check-in. Avisa a la administración.' },
         { status: 400 }
       )
     }
@@ -259,7 +259,7 @@ export async function POST(request: Request) {
     if (!kind) return NextResponse.json({ error: 'Elige un tipo de tarea' }, { status: 400 })
     // She must confirm the guest or the office asked for it (recorded for the pay records).
     const requestedBy = kind === 'request' ? 'guest' : body.requestedBy === 'guest' || body.requestedBy === 'office' ? body.requestedBy : null
-    if (!requestedBy) return NextResponse.json({ error: 'Confirma quién pidió la tarea: el huésped o la oficina.' }, { status: 400 })
+    if (!requestedBy) return NextResponse.json({ error: 'Confirma quién pidió la tarea: el huésped o la administración.' }, { status: 400 })
     const c = await hotelCtx(db, staff, body.hotelTenantId)
     const r = await addTask(db, c.as, { id: body.roomId, name: body.roomName ?? body.roomId }, kind, c.tz, 'added', requestedBy, typeof body.note === 'string' ? body.note : null)
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 })

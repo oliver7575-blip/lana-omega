@@ -10,7 +10,7 @@ import { localDate } from '@/lib/tz'
 /** Basic booking details for cleaning staff — guest, dates, rooms, people, arrival time. No amounts, no contact details. */
 export async function GET(request: Request) {
   const s = await cleanerSession()
-  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la oficina.' }, { status: 401 })
+  if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la administración.' }, { status: 401 })
   const id = new URL(request.url).searchParams.get('id') ?? ''
   if (!/^[A-Za-z0-9-]{3,40}$/.test(id)) return NextResponse.json({ error: 'Reserva no válida' }, { status: 400 })
   const hotels = allowedHotels(await hotelGroup(s.db, s.staff.tenant_id), s.hotels)

@@ -82,7 +82,7 @@ export default function CleanerHotelPage() {
   async function pickRoom(r: RoomBtn) {
     if (r.mine) {
       if (!r.picked) {
-        setFlash(`${cap(place(r))} está asignada a ti. Para cambiarlo, habla con la oficina.`)
+        setFlash(`${cap(place(r))} está asignada a ti. Para cambiarlo, habla con la administración.`)
         return
       }
       // Tapping a room she took again gives it back to the pot.
@@ -292,7 +292,7 @@ export default function CleanerHotelPage() {
                         {busy === a.reservationID ? 'Haciendo check-in…' : 'Hacer check-in'}
                       </button>
                     ) : (
-                      <p className="mt-1.5 text-[12px] text-amber-200">Sin habitación asignada — la oficina debe asignarla antes del check-in.</p>
+                      <p className="mt-1.5 text-[12px] text-amber-200">Sin habitación asignada — la administración debe asignarla antes del check-in.</p>
                     )
                   )}
                   </div>

@@ -551,7 +551,7 @@ export default function CleanerPage() {
                   🙋 Lo pidió el huésped
                 </button>
                 <button onClick={() => addTask(addKind, 'office')} className="w-full rounded-xl bg-[#4a7fe0] px-4 py-3.5 text-left text-[17px] font-bold text-white">
-                  🏨 Lo pidió la oficina
+                  🏨 Lo pidió la administración
                 </button>
                 <button onClick={() => setAddKind(null)} className="w-full py-2 text-[14px] text-[#9fb3dc]">‹ Otro tipo de tarea</button>
               </div>

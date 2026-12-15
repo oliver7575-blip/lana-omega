@@ -482,7 +482,7 @@ export async function runCleaningTick(tenantId: string, db: SupabaseClient = cre
         continue
       }
       if (!(req.log ?? []).some((l) => l.text.startsWith('Nadie ha aceptado'))) {
-        await addLog(db, req, `Nadie ha aceptado en ${ACCEPT_MINUTES} min; se avisó a la oficina`)
+        await addLog(db, req, `Nadie ha aceptado en ${ACCEPT_MINUTES} min; se avisó a la administración`)
         await alertContact(db, req, `#${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}: ${req.summary}\nNadie ha aceptado esta solicitud todavía.`)
         moved++
       }
