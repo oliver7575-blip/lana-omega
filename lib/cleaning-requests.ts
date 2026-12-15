@@ -5,8 +5,7 @@
  *   1. the cleaning staff member the room is assigned to (Cleaning panel → Cleaning staff → rooms),
  *   2. if they are not clocked in, don't accept within 10 minutes or answer NO PUEDO: any other
  *      clocked-in cleaning staff member (lightest load first),
- *   3. if no cleaning staff is clocked in: an available maintenance staff member, asked to help,
- *   4. if nobody is available: the request waits until a cleaner clocks in (at night: first thing in the
+ *   3. cleaning requests are NEVER sent to maintenance staff. If no cleaner is clocked in, the request waits until a cleaner clocks in (at night: first thing in the
  *      morning); the cleaning contact (Settings → escalation contacts) is told, and so is the guest.
  * Cleaning staff are available only while clocked in (their own page, /cleaner/<link>, or the panel).
  * The guest is kept up to date: when someone accepts ("on the way"), when it must wait until the
@@ -282,16 +281,14 @@ async function updateGuest(db: SupabaseClient, req: RequestRow, what: GuestUpdat
 }
 
 /**
- * Sends a request to EVERYONE who can take it right now: all clocked-in cleaners (or, when no cleaner is
- * working, all available maintenance staff). The first to accept gets it (see acceptRequest).
+ * Sends a request to EVERYONE who can take it right now: all clocked-in cleaners. Never to maintenance staff:
+ * with no cleaner working it is held until one clocks in. The first to accept gets it (see acceptRequest).
  * `tellGuestIfHeld`: false when the request was just created (Lana tells the guest in her own reply).
- * `only`: 'maintenance' to widen an unanswered request to maintenance support.
  */
 export async function routeRequest(
   db: SupabaseClient,
   req: RequestRow,
-  tellGuestIfHeld: boolean,
-  only?: 'maintenance'
+  tellGuestIfHeld: boolean
 ): Promise<{ outcome: 'notified' | 'held'; kind?: 'cleaning' | 'maintenance'; name?: string; count?: number; night?: boolean }> {
   const tz = await tenantTz(db, req.tenant_id)
   const skip = new Set(req.tried_staff_ids ?? [])
@@ -315,15 +312,9 @@ export async function routeRequest(
     return { outcome: 'notified' as const, kind, name: sent.join(', '), count: sent.length }
   }
 
-  if (only !== 'maintenance') {
-    const cleaners = (await loadCleaners(db, req.tenant_id)).filter((s) => cleanerAvailable(s) && !skip.has(s.id))
-    const r = cleaners.length ? await broadcast(cleaners, 'cleaning') : null
-    if (r) return r
-  }
-  const maint = (await loadMaint(db, req.tenant_id)).filter((s) => maintAvailable(s, tz) && !skip.has(s.id))
-  const m = maint.length ? await broadcast(maint, 'maintenance') : null
-  if (m) return m
-  if (only === 'maintenance') return { outcome: 'notified', kind: req.assigned_kind ?? 'cleaning' }
+  const cleaners = (await loadCleaners(db, req.tenant_id)).filter((s) => cleanerAvailable(s) && !skip.has(s.id))
+  const r = cleaners.length ? await broadcast(cleaners, 'cleaning') : null
+  if (r) return r
 
   // Nobody can do it now: it waits until a cleaner clocks in (at night that means first thing in the morning).
   const night = isNight(tz)
@@ -466,8 +457,8 @@ export async function createCleaningRequest(a: {
 }
 
 /**
- * Every 5 minutes. A request nobody has accepted after 10 minutes is also offered to maintenance support;
- * if it still sits, the cleaning contact is told once. Held requests go out once a cleaner is working.
+ * Every 5 minutes. A request nobody has accepted after 10 minutes is not widened to maintenance (cleaning
+ * requests never go to maintenance); the cleaning contact is told once. Held requests go out once a cleaner is working.
  */
 export async function runCleaningTick(tenantId: string, db: SupabaseClient = createServiceClient()) {
   const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', tenantId).in('status', ['notified', 'held', 'pending'])
@@ -476,11 +467,6 @@ export async function runCleaningTick(tenantId: string, db: SupabaseClient = cre
     const waited = req.notified_at ? Date.now() - Date.parse(req.notified_at) : 0
     if (req.info_only && req.status === 'notified') continue
     if (req.status === 'notified' && waited >= ACCEPT_MINUTES * 60000) {
-      const r = req.assigned_kind === 'cleaning' ? await routeRequest(db, req, true, 'maintenance') : null
-      if (r?.kind === 'maintenance' && r.count) {
-        moved++
-        continue
-      }
       if (!(req.log ?? []).some((l) => l.text.startsWith('Nadie ha aceptado'))) {
         await addLog(db, req, `Nadie ha aceptado en ${ACCEPT_MINUTES} min; se avisó a la administración`)
         await alertContact(db, req, `#${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}: ${req.summary}\nNadie ha aceptado esta solicitud todavía.`)
