@@ -306,7 +306,13 @@ async function applyOutcome(
   }
   // The guest wrote by email (Airbnb / Booking.com): answer by email in the same thread.
   if (!conv && o.emailReply && o.tellGuest) {
-    informed = await sendEmailFollowUp(db, tenantId, o.emailReply, o.tellGuest)
+    // The guest already got the team's answer for this email: more team messages don't produce more emails.
+    let already = false
+    if (o.escalationId) {
+      const { data: cur } = await db.from('escalations').select('guest_informed').eq('id', o.escalationId).maybeSingle()
+      already = Boolean(cur?.guest_informed)
+    }
+    informed = already ? true : await sendEmailFollowUp(db, tenantId, o.emailReply, o.tellGuest)
     if (o.escalationId && informed) {
       await db.from('escalations').update({ guest_informed: true, handled_at: new Date().toISOString(), handled_by: 'auto: team replied, guest informed', status: 'read' }).eq('id', o.escalationId).is('handled_at', null)
       // The email itself is resolved too: it leaves the open list in Email Inquiries.

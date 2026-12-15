@@ -507,6 +507,13 @@ export interface EmailReplyContext { to: string; messageId: string; references: 
 /** The team has answered an emailed question: Lana writes the follow-up and emails it to the guest in the same thread. */
 export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailReplyContext, tellGuest: string): Promise<boolean> {
   if (!canReplyToAddress(ctx.to)) return false
+  // Never email the same guest thread twice in a row: if a follow-up already went out on this email in the last
+  // 3 hours, the guest has the team's answer (returns true so callers treat the guest as informed).
+  if (ctx.messageId) {
+    const { data: prev } = await db.from('inbound_emails').select('follow_up_at').eq('tenant_id', tenantId).eq('message_id', ctx.messageId).maybeSingle()
+    const at = (prev as { follow_up_at?: string | null } | null)?.follow_up_at
+    if (at && Date.now() - Date.parse(at) < 3 * 3600_000) return true
+  }
   const { data: tenant } = await db.from('tenants').select(REPLY_TENANT_COLUMNS).eq('id', tenantId).single()
   if (!tenant) return false
   const t = tenant as unknown as ReplyTenant
@@ -545,7 +552,7 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
   if (res.success) {
     await logEmailInConversation(db, tenantId, ctx.to, ctx.subject, text)
     // Show on the email itself that the guest got the team's answer.
-    await db.from('inbound_emails').update({ reply_text: text, reply_status: 'sent', reply_detail: `Team's answer emailed to ${ctx.to}` }).eq('tenant_id', tenantId).eq('message_id', ctx.messageId)
+    await db.from('inbound_emails').update({ reply_text: text, reply_status: 'sent', follow_up_at: new Date().toISOString(), reply_detail: `Team's answer emailed to ${ctx.to}` }).eq('tenant_id', tenantId).eq('message_id', ctx.messageId)
   }
   return res.success
 }
