@@ -17,7 +17,7 @@ import { buildBookingLinkInstruction } from '@/lib/booking-link'
 import { AVAILABILITY_INSTRUCTION, buildAvailabilityTool } from '@/lib/availability-tool'
 import { linkIfVerified } from '@/lib/reservation-link'
 import { describeImage } from '@/lib/whatsapp-media'
-import { RESERVATION_CHANGES } from '@/lib/non-guest'
+import { RESERVATION_CHANGES, FUTURE_GUEST_ONLY_KB } from '@/lib/non-guest'
 import {
   instagramConnection,
   instagramProfile,
@@ -272,9 +272,9 @@ async function handleMessage(tenantId: string, conn: InstagramConnection, accoun
     nameContext +
     ((tenant?.ai_persona_prompt as string) ?? 'You are a helpful, warm hotel concierge assistant.') +
     buildKnowledgeBaseSection(tenant?.knowledge_base as string | null) +
-    (await buildLiveNotesSection(tenantId)) +
     buildBookingLinkInstruction(tenant?.booking_config as Record<string, unknown>) +
     (pms?.checkAvailability ? AVAILABILITY_INSTRUCTION : '') +
+    FUTURE_GUEST_ONLY_KB +
     channelInstruction +
     RESERVATION_CHANGES
 

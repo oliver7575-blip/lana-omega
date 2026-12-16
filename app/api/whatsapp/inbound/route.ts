@@ -29,7 +29,7 @@ import { alertAiOutage, detectLang, FALLBACK_TEXT, looksLikeBotLoop, markSilent 
 import { ensureConversation, findGuestByPhone } from '@/lib/guest-records'
 import { hotelToday } from '@/lib/tz'
 import { isWhatsAppUserId } from '@/lib/phone'
-import { classifySender, NON_GUEST_INSTRUCTION, NO_STAFF_ATTRIBUTION, NEW_MESSAGES_ONLY, RESERVATION_CHANGES } from '@/lib/non-guest'
+import { classifySender, NON_GUEST_INSTRUCTION, NO_STAFF_ATTRIBUTION, NEW_MESSAGES_ONLY, RESERVATION_CHANGES, FUTURE_GUEST_ONLY_KB } from '@/lib/non-guest'
 
 // Meta must get a fast 200. All real work runs in after(), which keeps the
 // function alive (up to maxDuration) after the response has been sent.
@@ -918,6 +918,8 @@ async function replyToConversation(args: {
 
   let knownGuestContext = ''
   let roomContext = ''
+  // Only a guest who is staying with us right now is a current guest; everyone else (prospects, future and arriving guests) gets knowledge-base answers only.
+  let guestInHouse = false
   if (pms) {
     const { data: savedReservation } = await supabase
       .from('guest_reservations')
@@ -966,6 +968,16 @@ async function replyToConversation(args: {
         // Best-effort only — if Cloudbeds can't be reached, treat the guest as
         // unidentified rather than trust stale data.
         console.warn('[whatsapp] known-guest lookup failed', e instanceof Error ? e.message : e)
+      }
+      if (live) {
+        const l = live as { status?: unknown; startDate?: unknown; endDate?: unknown }
+        const st = String(l.status ?? '').toLowerCase().replace(/[\s-]/g, '_')
+        const start = String(l.startDate ?? '').slice(0, 10)
+        const end = String(l.endDate ?? '').slice(0, 10)
+        const today = hotelToday()
+        guestInHouse = pms?.cloudbeds
+          ? st === 'checked_in' || st === 'checkedin' || st === 'in_house'
+          : Boolean(start) && start < today && (!end || end >= today)
       }
       if (!live) console.warn(`[whatsapp] no live reservation found for guest ${String(guest.id)} (saved: ${String(savedReservation?.confirmation_number ?? 'none')})`)
       // The room: the live booking's room, else the one saved on the guest's current stay (so the guest is never asked for it).
@@ -1056,9 +1068,10 @@ async function replyToConversation(args: {
     (tenant?.ai_persona_prompt ??
       'You are a helpful, warm hotel concierge assistant. Answer guest questions clearly and concisely.') +
     buildKnowledgeBaseSection(tenant?.knowledge_base as string | null) +
-    (await buildLiveNotesSection(tenantId)) +
+    (guestInHouse ? await buildLiveNotesSection(tenantId) : '') +
     buildBookingLinkInstruction(tenant?.booking_config as Record<string, unknown>) +
     (pms?.checkAvailability ? AVAILABILITY_INSTRUCTION : '') +
+    (guestInHouse ? '' : FUTURE_GUEST_ONLY_KB) +
     channelInstruction +
     NON_GUEST_INSTRUCTION +
     NO_STAFF_ATTRIBUTION +
