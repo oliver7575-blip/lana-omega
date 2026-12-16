@@ -49,6 +49,16 @@ export async function processCleaningReadyMessage(
   })
   if (hits.length === 0) return { handled: false }
 
+  // Only a bare "room + ready" message counts ("la 3 está lista", "hab 2 y 5 limpias"). Any other word in it
+  // ("ya en 10 minutos paso, estoy esperando ropa limpia") means it is a normal message, not a command.
+  const FILLER = /^(la|las|el|los|esta|est[aá]|est[aá]n|ya|the|is|are|now|y|and|hab|habs|habitaci[oó]n|habitaciones|habitacion|room|rooms|casa|casas|numero|n[uú]mero|no|n)$/i
+  const knownKeys = new Set(rooms.map((r) => roomKey(r.name)).filter(Boolean))
+  const leftover = text
+    .replace(READY_WORDS, ' ')
+    .split(/[\s,;/&+.#:!¡]+/)
+    .filter((w) => w && !FILLER.test(w) && !knownKeys.has(roomKey(w)))
+  if (leftover.length > 0 && !(whole && knownKeys.has(whole))) return { handled: false }
+
   const lines: string[] = []
   for (const room of hits) {
     const res = await updateRoom({ db, tenantId, cb, tz, roomId: room.id, action: 'clean', by: me ? (me.name as string) : 'WhatsApp (limpieza)', staff: me ? { id: me.id as string, name: me.name as string } : null })
