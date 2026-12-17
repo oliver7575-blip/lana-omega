@@ -61,7 +61,7 @@ export async function processCleaningReadyMessage(
 
   const lines: string[] = []
   for (const room of hits) {
-    const res = await updateRoom({ db, tenantId, cb, tz, roomId: room.id, action: 'clean', by: me ? (me.name as string) : 'WhatsApp (limpieza)', staff: me ? { id: me.id as string, name: me.name as string } : null })
+    const res = await updateRoom({ db, tenantId, cb, tz, roomId: room.id, action: 'clean', by: me ? (me.name as string) : 'WhatsApp (limpieza)', staff: me ? { id: me.id as string, name: me.name as string } : null, recordUnit: false })
     if (!res.ok) {
       lines.push(`⚠️ ${room.name}: no pude marcarla (${res.error ?? 'error'}).`)
       continue

@@ -368,6 +368,8 @@ export async function updateRoom(args: {
   notify?: boolean
   /** The cleaner doing the work (cleaner page / WhatsApp). Marking a room clean records one paid unit for them. */
   staff?: { id: string; name: string } | null
+  /** false = change the room's state only, never touch the work registry. Units are recorded only from the cleaner app or the admin panel. */
+  recordUnit?: boolean
 }): Promise<MarkResult> {
   const { db, tenantId, cb, tz, roomId, action, by } = args
   // A panel user who is also a cleaner (same name) is that cleaner, not a second person.
@@ -423,7 +425,7 @@ export async function updateRoom(args: {
       if (removed?.length) await logEvent(db, tenantId, roomId, room.name, 'unit_removed', `Marcada sucia: se quitó la limpieza registrada hoy (${removed.length}) — ${by}`)
     }
     // Work registry: one unit per room cleaned (full on check-out / full days, half on half days and extra cleans).
-    if (action === 'clean' && !alreadyCleanToday) {
+    if (action === 'clean' && !alreadyCleanToday && args.recordUnit !== false) {
       const kind = workKindFor(room, existing?.service_date === today, today)
       // The same unit (room + type, same day) is never recorded twice: an open task for it is completed instead.
       const { data: same } = await db
