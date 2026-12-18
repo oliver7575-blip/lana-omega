@@ -79,10 +79,10 @@ and guest bills. Channex only relays prices/availability out and bookings in.
 
 - [x] Branch created, POS merged
 - [x] Phase 1 schema written: `supabase/migrations/20261219_escalon_pms.sql` (NOT applied yet)
-- [ ] Apply schema, create Escalón tenant
-- [ ] `lib/pms/omega.ts` adapter + panel pages
-
-## Still to confirm
-
-- Names of the 4 room types, which of the 8 rooms belongs to each, max guests per type.
-- Discount % for non-refundable, weekly and monthly.
+- [x] Room types A, B, C, D (placeholder names), 2 rooms each (Rooms 1–8), 2 guests per room
+- [x] Discounts: non-refundable -7.5%, weekly -12.5% (7+ nights), monthly -15% (28+ nights)
+- [x] `lib/pms/omega.ts` adapter (Lana: lookup, phone match, arrival time, arrivals/departures,
+      new bookings, availability with weekly/monthly discount, room photos) + `pms_omega` wired into `lib/pms`
+- [x] Setup script `supabase/migrations/20261219_escalon_seed.sql` (`pms_seed_escalon(tenant)`)
+- [ ] Apply schema + setup, create Escalón hotel
+- [ ] Panel pages: room types/rooms, rate calendar, reservations, Dashview/Calendar, check-in/out

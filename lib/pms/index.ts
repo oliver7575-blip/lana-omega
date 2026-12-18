@@ -7,12 +7,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { decryptCredentials, type EncryptedPayload } from '../crypto'
 import { cloudbedsAdapter } from './cloudbeds'
 import { lodgifyAdapter } from './lodgify'
+import { omegaAdapter } from './omega'
 import type { PmsAdapter } from './types'
 
 export type { PmsAdapter, PmsKind } from './types'
 
 /** Integration types that are a PMS, in order of preference if (wrongly) more than one is connected. */
-export const PMS_INTEGRATION_TYPES = ['pms_cloudbeds', 'pms_lodgify'] as const
+export const PMS_INTEGRATION_TYPES = ['pms_cloudbeds', 'pms_lodgify', 'pms_omega'] as const
 
 export function isPmsIntegrationType(type: string): boolean {
   return (PMS_INTEGRATION_TYPES as readonly string[]).includes(type)
@@ -31,7 +32,8 @@ interface IntegrationRow {
  * a connected PMS or is missing what the adapter needs (e.g. property_id).
  */
 export function pmsFromIntegration(row: IntegrationRow | null | undefined): PmsAdapter | null {
-  if (!row || row.status !== 'connected' || !row.credentials) return null
+  if (!row || row.status !== 'connected') return null
+  if (!row.credentials && row.integration_type !== 'pms_omega') return null
   const config = (row.config ?? {}) as Record<string, string | undefined>
 
   switch (row.integration_type) {
@@ -60,6 +62,11 @@ export function pmsFromIntegration(row: IntegrationRow | null | undefined): PmsA
       }
       if (!apiKey) return null
       return lodgifyAdapter(row.tenant_id, { apiKey, propertyId: config.property_id?.trim() || undefined })
+    }
+    case 'pms_omega': {
+      // Omega's own PMS: no outside credentials, the data lives in pms_* tables.
+      if (!row.tenant_id) return null
+      return omegaAdapter(row.tenant_id)
     }
     default:
       return null

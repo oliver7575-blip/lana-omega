@@ -184,6 +184,8 @@ begin
   end loop;
 end $$;
 
--- New PMS integration type ('pms_omega') and channel manager ('channel_channex')
--- must be added to tenant_integrations_integration_type_check when the
--- Integrations cards are built (phase 1 adapter / phase 3 Channex).
+-- Allow the new integration types: 'pms_omega' (this PMS) and 'channel_channex' (phase 3).
+alter table public.tenant_integrations drop constraint if exists tenant_integrations_integration_type_check;
+alter table public.tenant_integrations add constraint tenant_integrations_integration_type_check
+  check (integration_type = any (array['whatsapp','instagram','email','pms_cloudbeds','pms_lodgify',
+    'transcription_deepgram','costs_anthropic','pms_omega','channel_channex']));
