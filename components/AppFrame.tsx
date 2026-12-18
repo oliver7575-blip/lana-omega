@@ -218,7 +218,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             {info?.tenantName ?? '\u00a0'}
           </p>
         )}
-        {info?.tenants && info.tenants.length > 1 && (
+        {info?.tenants && (info.tenants.length > 1 || info.readOnly) && (
           <select
             aria-label="Switch hotel"
             value={info.tenantId ?? ''}
@@ -231,6 +231,11 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
                 {t.name}
               </option>
             ))}
+            {info.readOnly && (
+              <option value="" disabled>
+                Escalón (coming soon)
+              </option>
+            )}
           </select>
         )}
         {switching && <p className="mt-1 text-[11px] text-navy/60">Switching…</p>}
@@ -244,13 +249,20 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           {sub('/reservations', 'Reservations', isReservations, info?.unreadReservations)}
         </div>
         {item('/inbox', 'Messages', MailIcon, isInbox)}
-        <div className="ml-8 border-l border-line pl-2">
+        {!info?.readOnly && <div className="ml-8 border-l border-line pl-2">
           {sub('/email-inquiries', 'Email Inquiries', pathname.startsWith('/email-inquiries'), info?.unreadEmails)}
-        </div>
-        {item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
+        </div>}
+        {info?.readOnly ? (
+          <div aria-disabled="true" title="Not available for Observers" className="flex cursor-not-allowed select-none items-center gap-3 rounded-lg px-3 py-2 text-sm text-navy/40">
+            <AlertIcon className="shrink-0 opacity-50" />
+            <span className="flex-1">Escalations</span>
+          </div>
+        ) : (
+          item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)
+        )}
         {item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
-        {item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
-        {item('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
+        {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
+        {!info?.readOnly && item('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
         {info?.brand === 'lalo'
           ? item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
@@ -261,9 +273,9 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
 
       <div className="space-y-1">
         {item('/waitlist', 'Waitlist', ListIcon, pathname.startsWith('/waitlist'))}
-        {item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
+        {!info?.readOnly && item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
         {!info?.readOnly && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
-        {item('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
+        {!info?.readOnly && item('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
         <EnableNotifications compact />
         <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
           <div className="inline-flex rounded-full border border-line p-[2px]">
