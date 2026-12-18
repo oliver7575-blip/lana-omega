@@ -87,6 +87,7 @@ export async function POST(request: Request) {
     role?: string
     phone?: string
     username?: string
+    hotelIds?: string[]
   }
   const { email, password, fullName, role } = body
 
@@ -136,6 +137,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Choose a role: Owner, Admin, Observer, Cleaning or Maintenance' }, { status: 400 })
   }
   const finalRole = role
+  if (finalRole === 'observer' && Array.isArray(body.hotelIds) && body.hotelIds.length === 0) {
+    return NextResponse.json({ error: 'Choose at least one hotel for the Observer' }, { status: 400 })
+  }
 
   const serviceClient = createServiceClient()
 
@@ -189,6 +193,28 @@ export async function POST(request: Request) {
       { error: `Failed to create staff record: ${staffError.message}` },
       { status: 500 }
     )
+  }
+
+  // Observer: one login that can look at every hotel the creator picks (default: all of the creator's hotels).
+  // A hotel is a staff_users row with the same login, which is also what makes the hotel switcher and Lalo's Sales appear.
+  if (finalRole === 'observer') {
+    const { data: mine } = await supabase.rpc('my_tenants')
+    const allowed = ((mine ?? []) as { tenant_id: string; role: string }[]).filter((t) => ['owner', 'admin'].includes(t.role)).map((t) => t.tenant_id)
+    const wanted = Array.isArray(body.hotelIds) && body.hotelIds.length ? body.hotelIds : allowed
+    for (const tenantId of wanted.filter((id) => allowed.includes(id) && id !== callerRow.tenant_id)) {
+      await serviceClient.from('staff_users').insert({
+        tenant_id: tenantId,
+        auth_uid: newAuthUser.user.id,
+        email,
+        full_name: fullName ?? null,
+        role: 'observer',
+        phone: staffPhone,
+      })
+    }
+    // Chosen hotels without the creator's current one: the first row was made for the current hotel, so remove it again.
+    if (Array.isArray(body.hotelIds) && body.hotelIds.length && !body.hotelIds.includes(callerRow.tenant_id as string)) {
+      await serviceClient.from('staff_users').delete().eq('id', newStaffRow.id)
+    }
   }
 
   return NextResponse.json({ staff: newStaffRow })

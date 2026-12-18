@@ -31,6 +31,8 @@ export default function StaffPage() {
   const [role, setRole] = useState('admin')
   const [phone, setPhone] = useState('+52')
   const [username, setUsername] = useState('')
+  const [hotels, setHotels] = useState<{ id: string; name: string }[]>([])
+  const [pickedHotels, setPickedHotels] = useState<string[]>([])
   const isCleaning = role === 'cleaning' || role === 'maintenance'
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -45,6 +47,11 @@ export default function StaffPage() {
 
   useEffect(() => {
     loadStaff()
+    fetch('/api/tenants').then((r) => r.json()).then((j: { tenants?: { tenant_id: string; name: string }[] }) => {
+      const list = (j.tenants ?? []).map((t) => ({ id: t.tenant_id, name: t.name }))
+      setHotels(list)
+      setPickedHotels(list.map((h) => h.id))
+    }).catch(() => {})
   }, [])
 
   async function handleInvite() {
@@ -53,7 +60,7 @@ export default function StaffPage() {
     const res = await fetch('/api/staff', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(isCleaning ? { fullName, phone, username: username || fullName.split(' ')[0], password, role } : { email, password, fullName, role, phone }),
+      body: JSON.stringify(isCleaning ? { fullName, phone, username: username || fullName.split(' ')[0], password, role } : { email, password, fullName, role, phone, ...(role === 'observer' ? { hotelIds: pickedHotels } : {}) }),
     })
     const json = await res.json()
     setSaving(false)
@@ -147,6 +154,16 @@ export default function StaffPage() {
               <option value="maintenance">Maintenance</option>
             </select>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>{ROLE_HELP[role]}</p>
+            {role === 'observer' && hotels.length > 1 && (
+              <div style={{ margin: '8px 0 0', fontSize: 13 }}>
+                <div style={{ color: 'rgba(231,233,240,0.6)', marginBottom: 4 }}>Hotels this Observer can see:</div>
+                {hotels.map((h) => (
+                  <label key={h.id} style={{ display: 'block' }}>
+                    <input type="checkbox" checked={pickedHotels.includes(h.id)} onChange={(e) => setPickedHotels((p) => (e.target.checked ? [...p, h.id] : p.filter((x) => x !== h.id)))} /> {h.name}
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
           <div style={{ marginBottom: 8 }}>
             <label>Full name</label>
