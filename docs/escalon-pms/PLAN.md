@@ -63,10 +63,26 @@ and guest bills. Channex only relays prices/availability out and bookings in.
 - Walk-ins never get a payment link.
 - Cancelling an OTA booking in Omega does not cancel it on the OTA — show the notice.
 
-## Open questions for Oliver
+## Decisions (Oliver, 2026-12-19)
 
-- Which channels does Escalón need at launch (Booking.com, Airbnb, Expedia, other)?
-- Room types: are the 8 rooms all one type, or several?
-- Rate plans: one standard rate, or also non-refundable / weekly etc.?
-- Cancellation/deposit policy for direct bookings.
-- Should Escalón's bar POS work stay on `escalon-pos` (Cloudbeds) or move here?
+- Channels at launch: **Booking.com, Airbnb, Expedia**.
+- **4 room types** (8 rooms in total).
+- Rate plans: **standard, non-refundable, weekly, monthly**. Standard holds the
+  nightly prices; the other three are derived from it (discount %, and min
+  7 / 28 nights for weekly / monthly) — Channex supports derived rate plans.
+- Direct bookings: **free cancellation until 5 days before arrival; deposit = 1 night** at booking.
+  Non-refundable = full prepayment, no refund.
+- The bar POS (`escalon-pos`) is merged into this branch. Phase 2 repoints its
+  room charges from Cloudbeds to Omega's own guest bill.
+
+## Status
+
+- [x] Branch created, POS merged
+- [x] Phase 1 schema written: `supabase/migrations/20261219_escalon_pms.sql` (NOT applied yet)
+- [ ] Apply schema, create Escalón tenant
+- [ ] `lib/pms/omega.ts` adapter + panel pages
+
+## Still to confirm
+
+- Names of the 4 room types, which of the 8 rooms belongs to each, max guests per type.
+- Discount % for non-refundable, weekly and monthly.
