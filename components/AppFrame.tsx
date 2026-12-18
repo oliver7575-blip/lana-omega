@@ -262,7 +262,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <div className="space-y-1">
         {item('/waitlist', 'Waitlist', ListIcon, pathname.startsWith('/waitlist'))}
         {item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
-        {item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
+        {!info?.readOnly && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
         {item('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
         <EnableNotifications compact />
         <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
