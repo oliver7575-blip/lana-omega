@@ -150,6 +150,10 @@ export default function DashviewPage() {
   const [cal, setCal] = useState<CalData | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [readOnly, setReadOnly] = useState(false)
+  useEffect(() => {
+    fetch('/api/shell', { cache: 'no-store' }).then((r) => r.json()).then((j: { readOnly?: boolean }) => setReadOnly(!!j.readOnly)).catch(() => {})
+  }, [])
   const [guestFilter, setGuestFilter] = useState('')
 
   const loadSummary = useCallback(async () => {
@@ -456,7 +460,7 @@ export default function DashviewPage() {
             Calendar
           </Link>
           <button onClick={refreshAll} title="Refresh (also updates automatically)" className={`h-8 w-8 rounded-full border ${LINE} bg-white/[0.06] text-[13px] text-[#eaf0fb] hover:bg-white/[0.12]`}>↻</button>
-          {summary && (
+          {summary && !readOnly && (
             <button onClick={() => setCreating(true)} className={`${priGreen} !h-8 !rounded-full !px-4 !text-[12.5px]`}>+ New reservation</button>
           )}
         </div>

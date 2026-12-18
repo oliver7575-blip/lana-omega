@@ -157,8 +157,9 @@ export default function CalendarPage() {
   const [loading, setLoading] = useState<'past' | 'future' | null>(null)
   const [goTo, setGoTo] = useState('')
   const [hotelName, setHotelName] = useState('')
+  const [readOnly, setReadOnly] = useState(false)
   useEffect(() => {
-    fetch('/api/shell', { cache: 'no-store' }).then((r) => r.json()).then((j: { tenantName?: string }) => setHotelName(j.tenantName ?? '')).catch(() => {})
+    fetch('/api/shell', { cache: 'no-store' }).then((r) => r.json()).then((j: { tenantName?: string; readOnly?: boolean }) => { setHotelName(j.tenantName ?? ''); setReadOnly(!!j.readOnly) }).catch(() => {})
   }, [])
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
@@ -623,7 +624,7 @@ export default function CalendarPage() {
   }
 
   function clickDay(room: { id: string }, roomTypeID: string, day: string) {
-    if (!data || day < data.today) return
+    if (!data || day < data.today || readOnly) return
     if (!pick || pick.roomID !== room.id) {
       setPick({ roomID: room.id, roomTypeID, start: day, hover: null })
       return
@@ -821,7 +822,7 @@ export default function CalendarPage() {
           </div>
           <div className="min-w-0 flex-1" />
           <div className="w-[300px] max-w-full"><SearchBar onOpen={setOpen} dark /></div>
-          {data && (
+          {data && !readOnly && (
             <div className="flex items-center gap-2">
               <button onClick={() => setCreating('block')} className={pill}>Block dates</button>
               <button onClick={() => setCreating('blank')} className={`${priGreen} !h-8 !text-[12px] shadow-[0_4px_18px_rgba(39,173,134,.5),inset_0_1px_0_rgba(255,255,255,.28)]`}>+ New reservation</button>
