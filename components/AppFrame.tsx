@@ -233,7 +233,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             ))}
             {info.readOnly && (
               <option value="" disabled>
-                Escalón (coming soon)
+                Escalón
               </option>
             )}
           </select>
@@ -252,20 +252,13 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {!info?.readOnly && <div className="ml-8 border-l border-line pl-2">
           {sub('/email-inquiries', 'Email Inquiries', pathname.startsWith('/email-inquiries'), info?.unreadEmails)}
         </div>}
-        {info?.readOnly ? (
-          <div aria-disabled="true" title="Not available for Observers" className="flex cursor-not-allowed select-none items-center gap-3 rounded-lg px-3 py-2 text-sm text-navy/40">
-            <AlertIcon className="shrink-0 opacity-50" />
-            <span className="flex-1">Escalations</span>
-          </div>
-        ) : (
-          item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)
-        )}
-        {item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
+        {!info?.readOnly && item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
+        {!info?.readOnly && item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
         {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
         {!info?.readOnly && item('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
         {info?.brand === 'lalo'
           ? item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
-          : item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
+          : !info?.readOnly && item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
         {item('/maintenance', 'Maintenance/Cleaning', HammerIcon, pathname.startsWith('/maintenance'))}
       </div>
 

@@ -63,7 +63,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Observers never see the Costs area (page or data).
-  const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations']
+  const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews']
   if (isObserver && !path.startsWith('/api/') && observerBlockedPages.some((b) => path === b || path.startsWith(b + '/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/cloudbeds'
