@@ -294,8 +294,20 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         <p className="font-display text-lg italic text-clay">
           Lana · admin{info?.tenants && info.tenants.length > 1 ? ` · ${info.tenantName}` : ''}
         </p>
-        <button onClick={() => setOpen(true)} aria-label="Open menu" className="text-navy">
-          <MenuIcon />
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          className="relative flex h-11 w-11 items-center justify-center rounded-full border border-blue-400/50 bg-blue-500/15 text-blue-500 active:scale-95"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="6" height="6" rx="1.5" />
+            <rect x="14" y="4" width="6" height="6" rx="1.5" />
+            <rect x="4" y="14" width="6" height="6" rx="1.5" />
+            <rect x="14" y="14" width="6" height="6" rx="1.5" />
+          </svg>
+          {(info?.unreadReservations ?? 0) + (info?.unreadEmails ?? 0) + (info?.unreadReviews ?? 0) + (info?.paymentsAttention ?? 0) + (info?.newEscalations ?? 0) > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-paper bg-red-500" />
+          )}
         </button>
       </div>
       {open && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setOpen(false)} />}
