@@ -52,6 +52,16 @@ export async function middleware(request: NextRequest) {
     isCleanerLogin ||
     isAuthCallback
 
+  // Observer: sees everything an Admin sees but can change nothing. Every request that is not a plain read is refused here,
+  // before any page or API route runs (a few per-person settings that change no hotel data are allowed).
+  const isObserver = (user?.app_metadata as { role?: string } | undefined)?.role === 'observer'
+  if (isObserver && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    const ok = ['/api/push/', '/api/item-reads', '/api/preferences', '/api/tenants', '/auth/'].some((p) => path === p.replace(/\/$/, '') || path.startsWith(p))
+    if (!ok) {
+      return NextResponse.json({ error: 'Observer accounts are read-only: nothing can be changed or sent.' }, { status: 403 })
+    }
+  }
+
   if (!user && !isPublicPage && !isApiRoute) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'

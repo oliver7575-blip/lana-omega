@@ -13,7 +13,7 @@ export async function GET() {
 
   const { data: staff } = await supabase
     .from('staff_users')
-    .select('id, tenant_id')
+    .select('id, tenant_id, role')
     .eq('auth_uid', user.id)
     .single()
   if (!staff) return NextResponse.json({ error: 'No tenant' }, { status: 404 })
@@ -31,6 +31,7 @@ export async function GET() {
 
   return NextResponse.json({
     email: user.email ?? '',
+    readOnly: staff.role === 'observer',
     tenantName: tenant?.name ?? '',
     brand: tenant?.slug === 'lalo' ? 'lalo' : '',
     pms: (pmsRows ?? []).some((r) => r.integration_type === 'pms_cloudbeds') ? 'cloudbeds' : (pmsRows ?? []).some((r) => r.integration_type === 'pms_lodgify') ? 'lodgify' : null,

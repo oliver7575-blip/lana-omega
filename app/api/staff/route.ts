@@ -5,7 +5,7 @@ import { normalizePhone } from '@/lib/phone'
 import { createMaintenanceLogin, deleteCleaner, deleteMaintenanceLogin, maintenanceLogins, saveCleanerLogin } from '@/lib/cleaner-account'
 
 /** Roles you can give a new account: Owner and Admin use the panel; Cleaning gets the cleaner page only. */
-const PANEL_ROLES = ['owner', 'admin']
+const PANEL_ROLES = ['owner', 'admin', 'observer']
 
 export async function GET() {
   const supabase = await createClient()
@@ -133,7 +133,7 @@ export async function POST(request: Request) {
   }
 
   if (!role || !PANEL_ROLES.includes(role)) {
-    return NextResponse.json({ error: 'Choose a role: Owner, Admin, Cleaning or Maintenance' }, { status: 400 })
+    return NextResponse.json({ error: 'Choose a role: Owner, Admin, Observer, Cleaning or Maintenance' }, { status: 400 })
   }
   const finalRole = role
 
@@ -159,6 +159,8 @@ export async function POST(request: Request) {
     email,
     password,
     email_confirm: true,
+    // The Observer flag lives on the login itself, so the server can refuse every change before any route runs.
+    ...(finalRole === 'observer' ? { app_metadata: { role: 'observer' } } : {}),
   })
 
   if (authError || !newAuthUser?.user) {
