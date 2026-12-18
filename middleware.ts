@@ -63,14 +63,14 @@ export async function middleware(request: NextRequest) {
   }
 
   // Observers never see the Costs area (page or data).
-  const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews']
+  const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales']
   if (isObserver && !path.startsWith('/api/') && observerBlockedPages.some((b) => path === b || path.startsWith(b + '/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/cloudbeds'
     url.search = ''
     return NextResponse.redirect(url)
   }
-  if (isObserver && (path === '/costs' || path.startsWith('/costs/') || path === '/api/costs' || path.startsWith('/api/costs/'))) {
+  if (isObserver && (path === '/costs' || path.startsWith('/costs/') || path === '/api/costs' || path === '/api/sales' || path.startsWith('/api/costs/'))) {
     if (path.startsWith('/api/')) return NextResponse.json({ error: 'Not available for Observer accounts.' }, { status: 403 })
     const url = request.nextUrl.clone()
     url.pathname = '/cloudbeds'

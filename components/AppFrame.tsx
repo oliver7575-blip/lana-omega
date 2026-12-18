@@ -258,7 +258,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
         {!info?.readOnly && item('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
         {info?.brand === 'lalo'
-          ? item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
+          ? !info?.readOnly && item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : !info?.readOnly && item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
         {item('/maintenance', 'Maintenance/Cleaning', HammerIcon, pathname.startsWith('/maintenance'))}
       </div>
