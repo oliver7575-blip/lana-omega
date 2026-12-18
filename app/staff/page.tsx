@@ -110,6 +110,7 @@ export default function StaffPage() {
         <Link href="/cloudbeds">← Dashboard</Link>
       </p>
       <h1>Staff</h1>
+      <p style={{ fontSize: 13 }}><Link href="/observer-log">Observer activity log →</Link></p>
       {message && <p>{message}</p>}
 
       {staff.map((s) => (

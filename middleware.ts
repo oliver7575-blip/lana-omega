@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
-import { NextResponse, type NextRequest } from 'next/server'
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server'
 
-export async function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest, event: NextFetchEvent) {
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
@@ -55,6 +55,41 @@ export async function middleware(request: NextRequest) {
   // Observer: sees everything an Admin sees but can change nothing. Every request that is not a plain read is refused here,
   // before any page or API route runs (a few per-person settings that change no hotel data are allowed).
   const isObserver = (user?.app_metadata as { role?: string } | undefined)?.role === 'observer'
+  // Everything an Observer does is written to observer_activity_log (who, what, when). Background polling and prefetches are left out.
+  const logObserver = (kind: 'page' | 'data' | 'blocked') => {
+    try {
+      event.waitUntil(
+        fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/observer_activity_log`, {
+          method: 'POST',
+          headers: {
+            apikey: process.env.SUPABASE_SECRET_KEY!,
+            Authorization: `Bearer ${process.env.SUPABASE_SECRET_KEY!}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({
+            auth_uid: user?.id ?? null,
+            email: user?.email ?? null,
+            kind,
+            method: request.method,
+            path: path.slice(0, 300),
+            query: request.nextUrl.search ? request.nextUrl.search.slice(0, 300) : null,
+            ip: (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || null,
+            user_agent: (request.headers.get('user-agent') ?? '').slice(0, 200) || null,
+          }),
+        }).catch(() => {}),
+      )
+    } catch {}
+  }
+  if (isObserver) {
+    const isPrefetch = request.headers.get('next-router-prefetch') || request.headers.get('purpose') === 'prefetch'
+    const noisy = ['/api/shell', '/api/push', '/api/item-reads', '/api/preferences', '/api/tenants'].some((p) => path === p || path.startsWith(p + '/'))
+    if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS') {
+      if (!noisy && !path.startsWith('/auth/')) logObserver('blocked')
+    } else if (!isPrefetch && !noisy && request.method === 'GET') {
+      logObserver(path.startsWith('/api/') ? 'data' : 'page')
+    }
+  }
   if (isObserver && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
     const ok = ['/api/push/', '/api/item-reads', '/api/preferences', '/api/tenants', '/auth/'].some((p) => path === p.replace(/\/$/, '') || path.startsWith(p))
     if (!ok) {
@@ -63,14 +98,14 @@ export async function middleware(request: NextRequest) {
   }
 
   // Observers never see the Costs area (page or data).
-  const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales']
+  const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales', '/observer-log']
   if (isObserver && !path.startsWith('/api/') && observerBlockedPages.some((b) => path === b || path.startsWith(b + '/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/cloudbeds'
     url.search = ''
     return NextResponse.redirect(url)
   }
-  if (isObserver && (path === '/costs' || path.startsWith('/costs/') || path === '/api/costs' || path === '/api/sales' || path.startsWith('/api/costs/'))) {
+  if (isObserver && (path === '/costs' || path.startsWith('/costs/') || path === '/api/costs' || path === '/api/sales' || path.startsWith('/api/observer-log') || path.startsWith('/api/costs/'))) {
     if (path.startsWith('/api/')) return NextResponse.json({ error: 'Not available for Observer accounts.' }, { status: 403 })
     const url = request.nextUrl.clone()
     url.pathname = '/cloudbeds'
