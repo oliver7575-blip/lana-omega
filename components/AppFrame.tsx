@@ -92,7 +92,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const isCalendar = pathname.startsWith('/cloudbeds/calendar')
   const focus = !bare
   // The reservations list and the dashboard keep the panel pinned open and moves the page content over instead.
-  const pinned = !bare && !isCalendar
+  // Observers (laptop view) keep it pinned on the calendar too; mobile is unchanged.
+  const pinned = !bare && (!isCalendar || !!info?.readOnly)
   useEffect(() => {
     if (!focus || pinned) { setPeek(false); return }
     const onMove = (e: MouseEvent) => {
