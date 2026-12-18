@@ -84,5 +84,12 @@ and guest bills. Channex only relays prices/availability out and bookings in.
 - [x] `lib/pms/omega.ts` adapter (Lana: lookup, phone match, arrival time, arrivals/departures,
       new bookings, availability with weekly/monthly discount, room photos) + `pms_omega` wired into `lib/pms`
 - [x] Setup script `supabase/migrations/20261219_escalon_seed.sql` (`pms_seed_escalon(tenant)`)
-- [ ] Apply schema + setup, create Escalón hotel
+- [x] Own database: Supabase project `escalon-pms` (ref `eterwxranidksligpioc`, us-east-1), fully separate
+      from lana-omega. Omega's full schema copied (same 51 tables/columns/policies), PMS tables + setup applied.
+      Old Beta project "Soiree" (riaccsqreuyhlrzgkoer) PAUSED 2026-12-19 to stay within the free plan
+      (no writes since 2026-10-05).
+- [x] Escalón hotel created: tenant `e0b8e2ec-bfb6-4e30-9880-1abb93ba61c6` (slug `escalon`), PMS = pms_omega.
+- [x] Vercel Preview env vars for branch `escalon-pms` only: NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY.
+- [ ] SUPABASE_SECRET_KEY for branch `escalon-pms` (Oliver: secret key can't be read via API)
+- [ ] Oliver signs up on the preview, then link his login as Escalón owner
 - [ ] Panel pages: room types/rooms, rate calendar, reservations, Dashview/Calendar, check-in/out
