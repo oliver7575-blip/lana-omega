@@ -1,0 +1,72 @@
+# Escalón — Omega's own PMS (with Channex)
+
+Branch: `escalon-pms` (from `main`). Nothing here touches Soirée (Cloudbeds) or Lalo (Lodgify).
+
+## Goal
+
+Run Escalón (8 rooms) on a PMS built into Omega instead of Cloudbeds/Lodgify.
+Booking.com, Airbnb, Expedia etc. are connected through **Channex** (white-label
+channel manager API) — we never build OTA integrations ourselves.
+
+Omega becomes the **source of truth** for rooms, rates, availability, bookings
+and guest bills. Channex only relays prices/availability out and bookings in.
+
+## How it plugs into Omega
+
+- New PMS kind `omega` next to `cloudbeds` and `lodgify` in `lib/pms`.
+  `lib/pms/omega.ts` implements `PmsAdapter` by reading Omega's own tables, so
+  Lana (lookup, arrival time, availability, room photos), the crons and the
+  new-reservation flow work unchanged.
+- New integration type `channel_channex` (API key + Channex property id) on the
+  Integrations page. Remember: `tenant_integrations_integration_type_check`
+  needs a migration for every new type.
+- Escalón gets its own tenant (hotel switcher), like Lalo.
+
+## Data model (all tables tenant-scoped, RLS like everything else)
+
+| Table | Purpose |
+|---|---|
+| `pms_room_types` | name, max guests, photos, Channex room type id |
+| `pms_rooms` | physical rooms (8), room type, active, cleaning link |
+| `pms_rate_plans` | e.g. "Standard", currency MXN, Channex rate plan id |
+| `pms_rates` | per room type / rate plan / date: price, min stay, closed, CTA/CTD |
+| `pms_reservations` | status (confirmed/cancelled/no_show/checked_in/checked_out), source (direct/walk_in/booking/airbnb/expedia/…), channel ids, dates, guest, totals, ETA |
+| `pms_reservation_rooms` | one row per room per stay (multi-room bookings) |
+| `pms_room_nights` | **one row per room per night** with a unique constraint — the database itself makes double-booking impossible |
+| `pms_folios` / `pms_folio_lines` | guest bill: room nights, bar POS charges, payments, refunds; tax-included prices with IVA portion (same rule as the bar POS) |
+| `pms_channex_events` | every inbound Channex webhook/booking revision stored raw, idempotent on revision id |
+| `pms_ari_outbox` | queued availability/rate changes to push to Channex, retried until acknowledged |
+
+## Phases
+
+1. **Core PMS, no channels.** Tables above, `omega` adapter, panel pages:
+   room types/rooms, rate calendar, reservations list + create/edit/cancel,
+   Dashview/Calendar on Omega's own data, check-in/check-out (one checked-in
+   reservation per room at a time, as for Soirée). Lana works for Escalón.
+2. **Folios + bar POS.** Repoint the `escalon-pos` bar panel to post charges to
+   `pms_folio_lines` instead of Cloudbeds. Record payments (cash/card/transfer).
+3. **Channex on staging** (staging.channex.io is free). Property/room types/
+   rate plans created via API, mapping iFrame embedded in Integrations,
+   ARI push (outbox + full resync), booking revisions in via webhook → reservation
+   → availability cut → ack. Outage recovery: periodic pull of unacked revisions.
+4. **Channex certification** (their PMS certification tests, ~2–4 weeks).
+5. **Direct booking + payments.** Booking page for Escalón, Stripe Checkout
+   (deposit/full), Lana's availability tool books against Omega directly.
+6. **Reports + CFDI.** Occupancy/revenue/night audit; CFDI via a PAC.
+7. **Go live on Escalón.** Soirée stays on Cloudbeds until this has run cleanly.
+
+## Rules carried over
+
+- Prices are final, tax included (IVA shown as a portion), MXN.
+- OTA bookings are paid via the platform — never request payment, ignore any
+  balance (same as Soirée).
+- Walk-ins never get a payment link.
+- Cancelling an OTA booking in Omega does not cancel it on the OTA — show the notice.
+
+## Open questions for Oliver
+
+- Which channels does Escalón need at launch (Booking.com, Airbnb, Expedia, other)?
+- Room types: are the 8 rooms all one type, or several?
+- Rate plans: one standard rate, or also non-refundable / weekly etc.?
+- Cancellation/deposit policy for direct bookings.
+- Should Escalón's bar POS work stay on `escalon-pos` (Cloudbeds) or move here?
