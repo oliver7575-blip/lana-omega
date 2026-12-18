@@ -318,9 +318,6 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className={`min-w-0 flex-1 ${pinned ? 'md:pl-[192px]' : ''}`}>
-        {info?.readOnly && (
-          <div className="mx-2 mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-[13px] text-amber-200 md:mx-3">Observer mode: you can see everything, but nothing can be changed, sent or saved.</div>
-        )}
         {selfStyled ? (
           children
         ) : (
