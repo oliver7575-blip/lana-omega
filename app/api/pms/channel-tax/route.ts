@@ -27,7 +27,7 @@ export async function PATCH(req: Request) {
   for (const s of TAX_CHANNELS) {
     const cur = channelTax(cfg, s), v = body[s] ?? {}
     next[s] = {
-      amounts: v.amounts === 'net' || v.amounts === 'gross' ? v.amounts : cur.amounts,
+      amounts: v.amounts === 'net' || v.amounts === 'gross' || v.amounts === 'auto' ? v.amounts : cur.amounts,
       ish_by: v.ish_by === 'channel' || v.ish_by === 'hotel' ? v.ish_by : cur.ish_by,
     }
   }

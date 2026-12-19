@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { api, btn, input } from './shared'
 
-type T = { amounts: 'net' | 'gross'; ish_by: 'channel' | 'hotel' }
+type T = { amounts: 'auto' | 'net' | 'gross'; ish_by: 'channel' | 'hotel' }
 const NAMES: Record<string, string> = { booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia', other: 'Other channels' }
 
 /** How each channel's booking amounts are read (taxes included or not) and who pays ISH. */
@@ -28,6 +28,7 @@ export default function ChannelTaxPanel() {
 
   if (!ch) return null
   const example = (t: T) => {
+    if (t.amounts === 'auto') return 'Uses the taxes the platform sends with each booking (included ones taken out, excluded ones were never in it); none sent → read as tax-included'
     const amount = 1000
     const net = t.amounts === 'net' ? amount : amount / (1 + (pct.iva + (t.ish_by === 'hotel' ? pct.ish : 0)) / 100)
     const iva = net * pct.iva / 100, ish = t.ish_by === 'hotel' ? net * pct.ish / 100 : 0
@@ -50,6 +51,7 @@ export default function ChannelTaxPanel() {
               <td className="py-1.5 pr-2 text-white">{NAMES[k]}</td>
               <td className="pr-2">
                 <select className={input} value={ch[k].amounts} onChange={(e) => setCh({ ...ch, [k]: { ...ch[k], amounts: e.target.value as T['amounts'] } })}>
+                  <option value="auto">Automatic (read the taxes sent with each booking)</option>
                   <option value="gross">Includes taxes</option>
                   <option value="net">Before tax (platform adds taxes)</option>
                 </select>
@@ -71,9 +73,9 @@ export default function ChannelTaxPanel() {
         {err && <span className="text-[12px] text-red-300">{err}</span>}
       </div>
       <p className="mt-2 text-[11px] text-navy/45">
-        Airbnb adds IVA and Oaxaca&apos;s lodging tax to the guest&apos;s price itself and pays the ISH to the state. On Booking.com and Expedia,
-        set IVA {pct.iva}% and city tax {pct.ish}% as &quot;excluded&quot; (added on top) in their extranet, and choose &quot;Before tax&quot; here —
-        or leave them included in the price and choose &quot;Includes taxes&quot;. Check the first real booking from each channel against its extranet.
+        Airbnb adds IVA and Oaxaca&apos;s lodging tax to the guest&apos;s price itself and pays the ISH to the state. Booking.com and Expedia
+        send their taxes with each booking (from their extranet VAT/tax settings), so &quot;Automatic&quot; reads them; every channel booking&apos;s
+        history shows the amount, the taxes and any tax the platform withheld, so you can check it against the extranet.
       </p>
     </section>
   )

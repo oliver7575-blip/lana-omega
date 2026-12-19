@@ -11,7 +11,7 @@
  *
  * Everything runs with the service client and an explicit tenantId (also used by the webhook).
  */
-import { channelTax, netFromChannel } from './pms-channel-tax'
+import { channelTax, netFromChannel, type OtaTax } from './pms-channel-tax'
 import { randomBytes } from 'crypto'
 import { createServiceClient } from './supabase/service'
 import { decryptCredentials, encryptCredentials, type EncryptedPayload } from './crypto'
@@ -322,7 +322,14 @@ interface Revision {
   currency?: string
   notes?: string | null
   customer?: { name?: string; surname?: string; mail?: string; phone?: string; country?: string }
-  rooms?: { room_type_id: string; rate_plan_id: string; checkin_date: string; checkout_date: string; amount?: string; occupancy?: { adults?: number; children?: number; infants?: number } }[]
+  rooms?: {
+    room_type_id: string; rate_plan_id: string; checkin_date: string; checkout_date: string; amount?: string
+    occupancy?: { adults?: number; children?: number; infants?: number }
+    taxes?: OtaTax[] | null
+    collected_taxes?: (OtaTax & { is_withheld?: boolean })[] | null
+  }[]
+  /** Who collects the money: 'ota' (guest paid the platform), 'property' (guest pays at the hotel), null ≈ property. */
+  payment_collect?: 'ota' | 'property' | null
 }
 
 function sourceOf(ota?: string): string {
@@ -335,6 +342,24 @@ function sourceOf(ota?: string): string {
 
 function flatten(item: { id?: string; attributes?: Record<string, unknown> } & Record<string, unknown>): Revision {
   return { ...(item.attributes ?? item), id: (item.id ?? item.attributes?.id) as string } as unknown as Revision
+}
+
+/**
+ * After a channel booking is created or replaced: who collects the money (Booking.com "pay at the property" leaves a
+ * balance for the hotel to collect) and what the platform said about taxes, written to the booking history.
+ */
+async function noteChannelMoney(db: DB, tenantId: string, resId: string, rev: Revision, room: NonNullable<Revision['rooms']>[number], net: number, who: string) {
+  if (rev.payment_collect === 'ota' || rev.payment_collect === 'property') {
+    await db.from('pms_reservations').update({ ota_collects: rev.payment_collect === 'ota' }).eq('id', resId).eq('tenant_id', tenantId)
+  }
+  const fmt = (x: OtaTax) => `${x.name ?? x.type ?? 'tax'} ${Number(x.total_price ?? 0).toFixed(2)} ${x.is_inclusive ? 'included' : 'excluded'}`
+  const parts = [
+    `${rev.ota_name ?? 'Channel'} amount ${Number(room.amount ?? rev.amount ?? 0).toFixed(2)} ${rev.currency ?? ''} → net ${net.toFixed(2)}`,
+    room.taxes?.length ? `taxes: ${room.taxes.map(fmt).join(', ')}` : 'no taxes sent',
+    room.collected_taxes?.length ? `withheld by ${rev.ota_name ?? 'the platform'}: ${room.collected_taxes.map(fmt).join(', ')}` : null,
+    rev.payment_collect === 'property' ? 'guest pays at the hotel' : rev.payment_collect === 'ota' ? 'paid to the platform' : null,
+  ].filter(Boolean)
+  await db.from('pms_reservation_events').insert({ tenant_id: tenantId, reservation_id: resId, event_type: 'channel_amount', detail: parts.join(' · ').slice(0, 500), by_whom: who })
 }
 
 /** Applies one revision. Returns the PMS reservation ids it touched. */
@@ -372,7 +397,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
     if (!typeId) throw new Error(`Unknown Channex room type ${room.room_type_id}`)
     // The platform's amount → our net price (the bill then adds IVA, and ISH when we pay it).
     const gross = Number(room.amount ?? (rooms.length === 1 ? rev.amount : 0) ?? 0)
-    const net = netFromChannel(gross, tax, ivaPct, ishPct)
+    const net = netFromChannel(gross, tax, ivaPct, ishPct, room.taxes)
     const cxKey = rooms.length > 1 ? `${rev.booking_id}:${i}` : rev.booking_id
     const current = mine.find((r) => r.channex_booking_id === cxKey)
     const checkIn = room.checkin_date ?? rev.arrival_date
@@ -393,6 +418,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
       if (error) throw new Error(error.message)
       const resId = (data as { id: string }).id
       await db.from('pms_reservations').update({ channex_booking_id: cxKey }).eq('id', resId)
+      await noteChannelMoney(db, tenantId, resId, rev, room, net, who)
       ids.push(resId)
     } else {
       // Modified: move dates / room type if needed, take the channel's price, refresh guest details.
@@ -417,6 +443,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
         if (error) throw new Error(error.message)
         const resId = (data as { id: string }).id
         await db.from('pms_reservations').update({ channex_booking_id: cxKey }).eq('id', resId)
+        await noteChannelMoney(db, tenantId, resId, rev, room, net, who)
         ids.push(resId)
         continue
       }
@@ -431,6 +458,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
         adults: room.occupancy?.adults ?? 1, children: (room.occupancy?.children ?? 0) + (room.occupancy?.infants ?? 0),
         updated_at: new Date().toISOString(),
       }).eq('id', current.id)
+      if (gross > 0) await noteChannelMoney(db, tenantId, current.id, rev, room, net, who)
       ids.push(current.id)
     }
   }
