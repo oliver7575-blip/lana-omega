@@ -100,6 +100,24 @@ export async function PATCH(req: Request, ctx: Ctx) {
       await event('checked_out')
       break
     }
+    case 'check_back_in': {
+      // A guest who checked out before their check-out date can be checked back in (Oliver 2026-12-19).
+      if (res.status !== 'checked_out') return NextResponse.json({ error: 'Guest is not checked out' }, { status: 400 })
+      if (today >= res.check_out) return NextResponse.json({ error: 'The stay has already ended — check back in is only possible before the check-out date' }, { status: 400 })
+      for (const r of (res.pms_reservation_rooms ?? []) as { room_id: string | null }[]) {
+        if (!r.room_id) continue
+        const { data: other } = await c.db.from('pms_reservation_rooms')
+          .select('reservation_id, pms_reservations!inner(code, guest_name, status)')
+          .eq('tenant_id', c.tenantId).eq('room_id', r.room_id).neq('reservation_id', id)
+          .eq('pms_reservations.status', 'checked_in').limit(1)
+        const o = other?.[0] as unknown as { pms_reservations: { code: string; guest_name: string } } | undefined
+        if (o) return NextResponse.json({ error: `Room is checked in for ${o.pms_reservations.guest_name} (${o.pms_reservations.code}) — check them out first` }, { status: 400 })
+      }
+      const { error } = await c.db.from('pms_reservations').update({ status: 'checked_in', checked_out_at: null, updated_at: now }).eq('id', id)
+      if (error) return dbError(error)
+      await event('checked_back_in')
+      break
+    }
     case 'undo_check_in': {
       if (res.status !== 'checked_in') return NextResponse.json({ error: 'Guest is not checked in' }, { status: 400 })
       const { error } = await c.db.from('pms_reservations').update({ status: 'confirmed', checked_in_at: null, updated_at: now }).eq('id', id)

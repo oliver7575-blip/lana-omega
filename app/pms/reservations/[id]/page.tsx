@@ -94,6 +94,9 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               onClick={() => act({ action: 'check_out' }, !isOta && d.totals.balance > 0 ? `Balance due ${money(d.totals.balance)}. Check out anyway?` : undefined)}>Check out</button>
           )}
           {r.status === 'checked_in' && <button className={btnGhost} disabled={busy} onClick={() => act({ action: 'undo_check_in' }, 'Undo the check-in?')}>Undo check-in</button>}
+          {r.status === 'checked_out' && today < r.check_out && (
+            <button className={btn} disabled={busy} onClick={() => act({ action: 'check_back_in' }, 'Check the guest back in?')}>Check back in</button>
+          )}
           {r.status === 'confirmed' && r.check_in <= today && <button className={btnGhost} disabled={busy} onClick={() => act({ action: 'no_show' }, 'Mark as no-show? The room nights are released.')}>No-show</button>}
           {r.status === 'confirmed' && (
             <button className="rounded-md border border-red-500/40 px-3 py-1 text-[13px] text-red-300 hover:bg-red-500/10 disabled:opacity-50" disabled={busy}

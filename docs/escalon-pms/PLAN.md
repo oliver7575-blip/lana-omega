@@ -107,5 +107,7 @@ and guest bills. Channex only relays prices/availability out and bookings in.
 - [x] Calendar drag & drop (Oliver 2026-12-19): drag a booking to another room / room type / day; dialog asks
       keep price, recalculate from the new type's rates (same rate plan) or enter a new price (before tax).
       DB function pms_move_reservation (20261219_escalon_pms_move.sql). Checked-in guests: room only, not dates.
+- [x] Check back in (Oliver 2026-12-19): a guest checked out before the check-out date can be checked back in
+      (same one-checked-in-per-room rule).
 - [x] Minimum nights (Oliver 2026-12-19): editable per day and room type in the Rates calendar (and in bulk);
       enforced on new bookings and on moves (arrival day's minimum), and in Lana's availability. Lana quotes prices incl. taxes. Bar POS prices stay tax-included (separate rule).
