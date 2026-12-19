@@ -209,6 +209,7 @@ export function omegaAdapter(tenantId: string): PmsAdapter {
   return {
     kind: 'omega',
     label: 'Omega PMS',
+    omega: { tenantId },
     cacheKey: `omega:${tenantId}`,
 
     async lookupReservation(confirmationNumber) {

@@ -12,7 +12,7 @@ interface Detail {
     pms_reservation_rooms: { id: string; room_type_id: string; room_id: string | null; pms_room_types: { name: string } | null; pms_rooms: { name: string } | null }[]
     pms_rate_plans: { name: string; kind: string; refundable: boolean; free_cancel_days: number | null; deposit_nights: number; prepay_full: boolean } | null
   }
-  folio: { id: string; kind: string; description: string; amount: number; iva_amount: number; ish_amount: number; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
+  folio: { id: string; kind: string; description: string; amount: number; iva_amount: number; ish_amount: number; stripe_payment_intent: string | null; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
   events: { event_type: string; detail: string | null; by_whom: string | null; created_at: string }[]
   totals: { charges: number; paid: number; balance: number; iva: number; ish: number }
 }
@@ -26,6 +26,29 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   const [edit, setEdit] = useState<Record<string, string> | null>(null)
   const [freeRooms, setFreeRooms] = useState<{ id: string; name: string }[]>([])
   const [line, setLine] = useState({ kind: 'payment', amount: '', method: 'cash', description: '' })
+  const [links, setLinks] = useState<{ id: string; kind: string; amount: number; status: string; link_url: string | null; created_at: string; error: string | null }[]>([])
+  const [linkMsg, setLinkMsg] = useState<string | null>(null)
+
+  const loadLinks = useCallback((code: string) => {
+    api<{ requests: { id: string; reservation_id: string; kind: string; amount: number; status: string; link_url: string | null; created_at: string; error: string | null }[] }>('/api/payments')
+      .then((r) => setLinks(r.requests.filter((x) => x.reservation_id === code))).catch(() => setLinks([]))
+  }, [])
+  useEffect(() => { if (d?.reservation.code) loadLinks(d.reservation.code) }, [d, loadLinks])
+
+  async function makeLink(kind: 'deposit' | 'balance') {
+    if (!d) return
+    setBusy(true); setError(null); setLinkMsg(null)
+    try {
+      const r = await api<{ request: { link_url: string; amount: number }; reused: boolean }>('/api/payments', { method: 'POST', body: JSON.stringify({ reservationId: d.reservation.code, kind }) })
+      setLinkMsg(`${r.reused ? 'Existing' : 'New'} ${kind} link for ${money(r.request.amount)} — copy it and send it to the guest.`)
+      loadLinks(d.reservation.code)
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+
+  async function recheck(reqId: string) {
+    setBusy(true)
+    try { await api(`/api/payments/${reqId}`, { method: 'PATCH', body: JSON.stringify({ action: 'recheck' }) }); load() } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
 
   const load = useCallback(() => {
     api<Detail>(`/api/pms/reservations/${id}`).then((x) => { setD(x); setError(null) }).catch((e) => setError(e.message))
@@ -185,8 +208,14 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                   <td className="pr-2">{l.description}{Number(l.iva_amount) > 0 && <span className="text-[10px] text-navy/45"> · IVA {money(l.iva_amount)}{Number(l.ish_amount) > 0 ? ` · ISH ${money(l.ish_amount)}` : ''}</span>}</td>
                   <td className="pr-2 text-navy/50">{l.kind}{l.method ? ` · ${l.method}` : ''}</td>
                   <td className={`pr-2 text-right ${l.amount < 0 ? 'text-emerald-300' : 'text-white'}`}>{money(l.amount)}</td>
-                  <td className="w-12 text-right">
-                    {!l.voided && l.kind !== 'room' && <button className="text-[11px] text-red-300 hover:underline" disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                  <td className="w-14 text-right">
+                    {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[11px] text-red-300 hover:underline" disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                    {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && (
+                      <button className="text-[11px] text-amber-200 hover:underline" disabled={busy} onClick={() => {
+                        const v = prompt(`Refund how much to the guest's card? (max ${(-l.amount).toFixed(2)})`, String(-l.amount))
+                        if (v && Number(v) > 0) act({ action: 'stripe_refund', line_id: l.id, amount: Number(v) }, `Refund ${money(Number(v))} to the guest's card via Stripe? This cannot be undone.`)
+                      }}>refund</button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -213,6 +242,39 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             </div>
           )}
         </section>
+
+        {r.source === 'direct' && (
+          <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <p className="font-semibold text-white">Card payment (Stripe)</p>
+              {open && d.totals.balance > 0 && (<>
+                {plan && !plan.prepay_full && <button className={btnGhost} disabled={busy} onClick={() => makeLink('deposit')}>Deposit link</button>}
+                <button className={btnGhost} disabled={busy} onClick={() => makeLink('balance')}>Balance link ({money(d.totals.balance)})</button>
+              </>)}
+            </div>
+            {linkMsg && <p className="mb-2 text-[12px] text-emerald-300">{linkMsg}</p>}
+            {links.length === 0 ? <p className="text-[12px] text-navy/55">No payment links yet. Lana can also send them to the guest on WhatsApp.</p> : (
+              <table className="w-full text-[12px]">
+                <tbody>
+                  {links.map((l) => (
+                    <tr key={l.id} className="border-t border-line/60 text-navy/80">
+                      <td className="py-1 pr-2 text-navy/50">{new Date(l.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                      <td className="pr-2">{l.kind}</td>
+                      <td className="pr-2 text-white">{money(l.amount)}</td>
+                      <td className="pr-2">{l.status.replace('_', ' ')}{l.error ? <span className="text-red-300"> · {l.error}</span> : null}</td>
+                      <td className="text-right">
+                        {l.link_url && ['link_active'].includes(l.status) && (
+                          <button className="mr-2 text-clay hover:underline" onClick={() => navigator.clipboard.writeText(l.link_url!).then(() => setLinkMsg('Link copied'))}>copy link</button>
+                        )}
+                        {['link_active', 'paid_unverified'].includes(l.status) && <button className="text-navy/70 hover:underline" disabled={busy} onClick={() => recheck(l.id)}>check now</button>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        )}
 
         <section className="rounded-lg border border-line bg-surface/40 p-3 text-[12px] lg:col-span-2">
           <p className="mb-1 font-semibold text-white">History</p>

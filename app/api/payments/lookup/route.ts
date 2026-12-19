@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   const c = await paymentsCaller()
   if ('error' in c) return c.error
   const reservationId = (new URL(request.url).searchParams.get('reservationId') ?? '').trim()
-  if (!/^\d{4,}$/.test(reservationId)) return NextResponse.json({ error: 'Enter the reservation number' }, { status: 400 })
+  if (!/^[A-Za-z0-9-]{4,}$/.test(reservationId)) return NextResponse.json({ error: 'Enter the reservation number' }, { status: 400 })
   const result = await lookupReservationForPayment(c.be, c.ctx, reservationId)
   if (!result.found) return NextResponse.json({ found: false, message: result.message })
   const el = result.eligibility

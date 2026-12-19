@@ -123,7 +123,15 @@ async function checkChannex(row: { credentials: unknown; config: unknown }): Pro
   }
 }
 
-const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram', 'channel_channex']
+async function checkStripe(credentials: unknown, tenantId: string): Promise<CheckResult> {
+  const { secret_key } = decryptCredentials<{ secret_key: string }>(credentials as EncryptedPayload)
+  const res = await fetch('https://api.stripe.com/v1/balance', { headers: { Authorization: `Bearer ${secret_key.trim()}` }, signal: AbortSignal.timeout(8000) })
+  const json = (await res.json().catch(() => ({}))) as { livemode?: boolean; error?: { message?: string } }
+  if (!res.ok) return { ok: false, error: `Stripe ${res.status}: ${json.error?.message ?? 'request failed'}` }
+  return { ok: true, detail: `Key accepted (${json.livemode ? 'LIVE' : 'test mode'}) · webhook address: /api/webhooks/stripe/${tenantId}` }
+}
+
+const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram', 'channel_channex', 'payments_stripe']
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -170,6 +178,8 @@ export async function POST(request: Request) {
               ? await checkLodgify(row)
             : integrationType === 'channel_channex'
               ? await checkChannex(row)
+            : integrationType === 'payments_stripe'
+              ? await checkStripe(row.credentials, String(row.tenant_id))
             : await checkCloudbeds(row.credentials, row.config as Record<string, string> | null)
   } catch (err) {
     result = { ok: false, error: err instanceof Error ? err.message : 'Check failed unexpectedly' }

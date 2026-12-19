@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server'
 import { pushAriSafe } from '@/lib/pms-channex'
+import { stripe, stripeFor, toCents } from '@/lib/stripe'
 import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller } from '@/lib/pms-staff'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -22,7 +23,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (error) return dbError(error, 500)
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const [lines, events] = await Promise.all([
-    c.db.from('pms_folio_lines').select('id, kind, description, amount, tax_amount, iva_amount, ish_amount, method, night, voided, created_by, created_at')
+    c.db.from('pms_folio_lines').select('id, kind, description, amount, tax_amount, iva_amount, ish_amount, method, night, voided, created_by, created_at, stripe_payment_intent')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at'),
     c.db.from('pms_reservation_events').select('event_type, detail, by_whom, created_at')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at', { ascending: false }),
@@ -189,7 +190,39 @@ export async function PATCH(req: Request, ctx: Ctx) {
       await event('folio', `${kind} ${signed.toFixed(2)}`)
       break
     }
+    case 'stripe_refund': {
+      // Refund (part of) a Stripe payment back to the guest's card; the refund is added to the bill.
+      const { data: line } = await c.db.from('pms_folio_lines').select('id, amount, stripe_payment_intent, voided, kind')
+        .eq('tenant_id', c.tenantId).eq('reservation_id', id).eq('id', String(b.line_id ?? '')).maybeSingle()
+      if (!line || line.kind !== 'payment' || line.voided || !line.stripe_payment_intent) {
+        return NextResponse.json({ error: 'Pick a Stripe payment to refund' }, { status: 400 })
+      }
+      const { data: refunds } = await c.db.from('pms_folio_lines').select('amount').eq('tenant_id', c.tenantId)
+        .eq('reservation_id', id).eq('kind', 'refund').eq('stripe_payment_intent', line.stripe_payment_intent).eq('voided', false)
+      const left = Math.round((-Number(line.amount) - (refunds ?? []).reduce((s, r) => s + Number(r.amount), 0)) * 100) / 100
+      const amount = Math.round(Number(b.amount) * 100) / 100
+      if (!(amount > 0) || amount > left + 0.001) return NextResponse.json({ error: `Refund between 0.01 and ${left.toFixed(2)}` }, { status: 400 })
+      const keys = await stripeFor(c.tenantId)
+      if (!keys) return NextResponse.json({ error: 'Stripe is not connected' }, { status: 400 })
+      try {
+        const r = await stripe<{ id: string; status: string }>(keys, 'POST', '/refunds', {
+          payment_intent: line.stripe_payment_intent, amount: toCents(amount),
+          metadata: { tenant_id: c.tenantId, reservation_uuid: id, by: c.who },
+        }, `refund-${line.id}-${amount.toFixed(2)}-${left.toFixed(2)}`)
+        await c.db.from('pms_folio_lines').upsert({
+          tenant_id: c.tenantId, reservation_id: id, kind: 'refund', method: 'stripe', amount,
+          description: `Stripe refund${b.reason ? ` · ${String(b.reason).slice(0, 80)}` : ''}`,
+          external_ref: r.id, stripe_payment_intent: line.stripe_payment_intent, created_by: c.who,
+        }, { onConflict: 'tenant_id,external_ref', ignoreDuplicates: true })
+        await event('stripe_refund', `${amount.toFixed(2)} (${r.status})`)
+      } catch (e) {
+        return NextResponse.json({ error: (e as Error).message }, { status: 502 })
+      }
+      break
+    }
     case 'void_line': {
+      const { data: vl } = await c.db.from('pms_folio_lines').select('stripe_payment_intent').eq('tenant_id', c.tenantId).eq('id', String(b.line_id ?? '')).maybeSingle()
+      if (vl?.stripe_payment_intent) return NextResponse.json({ error: 'Stripe lines cannot be voided — use Refund' }, { status: 400 })
       const { error } = await c.db.from('pms_folio_lines').update({ voided: true })
         .eq('tenant_id', c.tenantId).eq('reservation_id', id).eq('id', String(b.line_id ?? ''))
       if (error) return dbError(error)

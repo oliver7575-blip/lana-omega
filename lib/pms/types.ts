@@ -102,4 +102,7 @@ export interface PmsAdapter {
 
   /** Raw Lodgify access for Lodgify-only features (payment links). Undefined for every other PMS. */
   lodgify?: { apiKey: string; propertyId?: string }
+
+  /** Omega's own PMS (data in pms_* tables). Undefined for every other PMS. */
+  omega?: { tenantId: string }
 }

@@ -7,6 +7,7 @@ export const INTEGRATION_TYPES = [
   'transcription_deepgram',
   'costs_anthropic',
   'channel_channex',
+  'payments_stripe',
 ] as const
 export type IntegrationType = (typeof INTEGRATION_TYPES)[number]
 
@@ -99,6 +100,18 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { key: 'environment', label: 'Environment: staging or production (blank = staging)', type: 'text' },
       { key: 'property_id', label: 'Channex property ID (leave blank — Omega creates it)', type: 'text' },
     ],
+  },
+  {
+    // Card payments for hotels on Omega's own PMS (payment links, deposits, refunds).
+    // Secret key from Stripe → Developers → API keys (sk_test_… while testing).
+    // Signing secret from the webhook endpoint …/api/webhooks/stripe/<hotel id> (whsec_…).
+    type: 'payments_stripe',
+    label: 'Payments (Stripe)',
+    credentialFields: [
+      { key: 'secret_key', label: 'Secret key (sk_test_… or sk_live_…)', type: 'password' },
+      { key: 'webhook_secret', label: 'Webhook signing secret (whsec_…) — optional, payments are also checked every few minutes', type: 'password' },
+    ],
+    configFields: [],
   },
   {
     // Powers the Claude figures on the Costs page. Needs an Admin key

@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (!c.canManage) return NextResponse.json({ error: 'Only owners or admins can create payment links' }, { status: 403 })
   const body = (await request.json().catch(() => ({}))) as { reservationId?: string; kind?: string }
   const reservationId = String(body.reservationId ?? '').trim()
-  if (!/^\d{4,}$/.test(reservationId) || (body.kind !== 'deposit' && body.kind !== 'balance')) {
+  if (!/^[A-Za-z0-9-]{4,}$/.test(reservationId) || (body.kind !== 'deposit' && body.kind !== 'balance')) {
     return NextResponse.json({ error: 'Enter the reservation number and choose deposit or balance' }, { status: 400 })
   }
   const result = await createPaymentLink(c.supabase, c.be, c.ctx, { reservationId, kind: body.kind, createdBy: 'staff', staffUserId: c.staffId })
