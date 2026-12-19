@@ -67,7 +67,8 @@ export async function createStripeCheckout(tenantId: string, o: {
       success_url: o.successUrl ?? `https://${host}/pay/thanks`,
       cancel_url: o.cancelUrl ?? `https://${host}/pay/thanks?cancelled=1`,
       expires_at: expiresAt,
-      ...(o.instantOnly ? { payment_method_types: ['card', 'link'] } : {}),
+      // payment_method_types is no longer accepted by Stripe: keep the Dashboard's methods, minus the ones that settle late.
+      ...(o.instantOnly ? { excluded_payment_method_types: ['oxxo', 'customer_balance'] } : {}),
       ...(o.locale ? { locale: o.locale } : {}),
       metadata: meta,
       payment_intent_data: { metadata: meta, description: `${o.description} · #${o.code}` },

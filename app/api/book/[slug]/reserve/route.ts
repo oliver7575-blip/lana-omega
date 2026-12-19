@@ -120,6 +120,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     cancelUrl: `${base}?lang=${lang}&cancelled=${groupCode}`,
   })
   if (!link.ok) {
+    console.error('[book] Stripe checkout failed', slug, link.message)
     await undo('Booking page · payment unavailable')
     return NextResponse.json({ error: 'Online payment is not available right now — please contact us to book' }, { status: 503 })
   }

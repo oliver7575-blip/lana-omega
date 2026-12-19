@@ -234,7 +234,7 @@ function Booking({ slug }: { slug: string }) {
             ))}
             <p className="text-stone-600">{avail.checkIn} → {avail.checkOut} · {t.nights(nights)}</p>
             <div className="border-t border-stone-100 pt-2">
-              <div className="flex justify-between"><span>{t.total}</span><span className="font-semibold">{money(total)}</span></div>
+              <div className="flex justify-between text-stone-900"><span>{t.total}</span><span className="font-semibold">{money(total)}</span></div>
               <p className="text-[11px] text-stone-500">{t.taxes}</p>
               <div className="mt-2 flex justify-between" style={{ color: OLIVE }}><span>{t.payNow}</span><span className="font-semibold">{money(dueNow)}</span></div>
               {dueNow < total - 0.005 && <div className="flex justify-between text-stone-500"><span>{t.payLater}</span><span>{money(Math.round((total - dueNow) * 100) / 100)}</span></div>}
