@@ -72,3 +72,21 @@ export async function minStayError(c: PmsCaller, roomTypeId: string, checkIn: st
   const name = (data?.pms_room_types as unknown as { name: string } | null)?.name ?? ''
   return `Minimum stay for ${name ? `Type ${name} ` : ''}arriving ${checkIn} is ${min} nights`
 }
+
+export const OTA_SOURCES = ['booking_com', 'airbnb', 'expedia'] as const
+const OTA_NAME: Record<string, string> = { booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia' }
+
+/**
+ * Booking.com / Airbnb / Expedia reservations must carry the platform's own reservation number,
+ * and the same number can't be on two live reservations. Returns an error message or null.
+ */
+export async function otaNumberError(c: PmsCaller, source: string, number: unknown, excludeId?: string): Promise<string | null> {
+  const n = String(number ?? '').trim()
+  if (!(OTA_SOURCES as readonly string[]).includes(source)) return null
+  if (!n) return `Enter the ${OTA_NAME[source]} reservation number`
+  if (n.length > 60) return 'That reservation number is too long'
+  let q = c.db.from('pms_reservations').select('code').eq('tenant_id', c.tenantId).eq('source', source).eq('channel_booking_id', n).neq('status', 'cancelled').limit(1)
+  if (excludeId) q = q.neq('id', excludeId)
+  const { data } = await q
+  return data?.length ? `${OTA_NAME[source]} reservation ${n} is already in the PMS as ${data[0].code}` : null
+}

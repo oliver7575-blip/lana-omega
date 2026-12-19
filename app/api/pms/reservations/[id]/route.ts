@@ -2,7 +2,7 @@ import { NextResponse, after } from 'next/server'
 import { pushAriSafe } from '@/lib/pms-channex'
 import { stripe, stripeFor, toCents } from '@/lib/stripe'
 import { cleaningBoard } from '@/lib/cleaning'
-import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller } from '@/lib/pms-staff'
+import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller, otaNumberError } from '@/lib/pms-staff'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -75,6 +75,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
       const fields: Record<string, unknown> = {}
       for (const k of keys) if (k in b) fields[k] = b[k] === '' ? null : b[k]
       if ('guest_name' in fields && !String(fields.guest_name ?? '').trim()) return NextResponse.json({ error: 'Guest name is required' }, { status: 400 })
+      if ('channel_booking_id' in fields) {
+        if (typeof fields.channel_booking_id === 'string') fields.channel_booking_id = fields.channel_booking_id.trim() || null
+        const otaErr = await otaNumberError(c, String(res.source), fields.channel_booking_id, id)
+        if (otaErr) return NextResponse.json({ error: otaErr }, { status: 400 })
+      }
       const { error } = await c.db.from('pms_reservations').update({ ...fields, updated_at: now }).eq('id', id).eq('tenant_id', c.tenantId)
       if (error) return dbError(error)
       await event('edited', Object.keys(fields).join(', '))

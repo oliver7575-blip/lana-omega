@@ -57,6 +57,7 @@ function NewReservation() {
     setError(null)
     if (!typeId) return setError('Pick a room type')
     if (!f.guest_name.trim()) return setError('Guest name is required')
+    if (isOta && !f.channel_booking_id.trim()) return setError(`Enter the ${SOURCES[source]} reservation number`)
     setSaving(true)
     try {
       const r = await api<{ id: string }>('/api/pms/reservations', {
@@ -143,7 +144,13 @@ function NewReservation() {
             <label className="flex flex-col gap-1">Estimated arrival<input type="time" className={input} value={f.estimated_arrival} onChange={set('estimated_arrival')} /></label>
             <label className="flex flex-col gap-1">Adults<input type="number" min={1} className={input} value={f.adults} onChange={set('adults')} /></label>
             <label className="flex flex-col gap-1">Children<input type="number" min={0} className={input} value={f.children} onChange={set('children')} /></label>
-            {isOta && <label className="flex flex-col gap-1 sm:col-span-2">{SOURCES[source]} confirmation number<input className={input} value={f.channel_booking_id} onChange={set('channel_booking_id')} /></label>}
+            {(isOta || source === 'other') && (
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                {isOta ? `${SOURCES[source]} reservation number *` : 'Source reservation number (optional)'}
+                <input className={`${input} ${isOta && !f.channel_booking_id.trim() ? 'border-amber-300/60' : ''}`} value={f.channel_booking_id} onChange={set('channel_booking_id')}
+                  placeholder={source === 'booking_com' ? 'e.g. 5123456789' : source === 'airbnb' ? 'e.g. HMABCD1234' : source === 'expedia' ? 'e.g. 1234567890' : ''} />
+              </label>
+            )}
             <label className="flex flex-col gap-1 sm:col-span-2">Notes<textarea rows={2} className={input} value={f.notes} onChange={set('notes')} /></label>
           </section>
         </div>

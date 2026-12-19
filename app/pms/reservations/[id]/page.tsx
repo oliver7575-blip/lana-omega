@@ -90,6 +90,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   const rr = r.pms_reservation_rooms[0]
   const nights = nightsBetween(r.check_in, r.check_out)
   const isOta = r.ota_collects
+  // Platform bookings carry the platform's own reservation number.
+  const hasSourceNo = ['booking_com', 'airbnb', 'expedia', 'other'].includes(r.source)
   const open = !['cancelled', 'checked_out', 'no_show'].includes(r.status)
   const plan = r.pms_rate_plans
   const freeCancelUntil = plan?.free_cancel_days != null
@@ -173,6 +175,19 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <dt className="text-navy/50">Policy</dt>
             <dd className="text-[12px]">{isOta ? `Set by ${SOURCES[r.source]}` : plan?.prepay_full ? 'Non-refundable, paid in full' : `Deposit ${plan?.deposit_nights ?? 1} night · free cancellation until ${freeCancelUntil ? fmtDate(freeCancelUntil, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</dd>
             <dt className="text-navy/50">Arrival</dt><dd>{r.estimated_arrival?.slice(0, 5) ?? '—'}</dd>
+            {(hasSourceNo || r.channel_booking_id) && (
+              <>
+                <dt className="text-navy/50">{SOURCES[r.source] ?? 'Source'} no.</dt>
+                <dd>
+                  {r.channel_booking_id ? (
+                    <span className="inline-flex items-center gap-2">
+                      <span className="font-mono text-white">{r.channel_booking_id}</span>
+                      <button type="button" className="text-[11px] text-navy/50 hover:text-white" onClick={() => navigator.clipboard?.writeText(r.channel_booking_id ?? '')}>copy</button>
+                    </span>
+                  ) : <span className="text-amber-200">Missing — add it under Guest → Edit</span>}
+                </dd>
+              </>
+            )}
           </dl>
         </section>
 
@@ -198,7 +213,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               {field('guest_phone', 'Phone')}{field('guest_email', 'Email')}
               {field('guest_country', 'Country')}{field('estimated_arrival', 'Estimated arrival', 'time')}
               {field('adults', 'Adults', 'number')}{field('children', 'Children', 'number')}
-              {isOta && <div className="sm:col-span-2">{field('channel_booking_id', `${SOURCES[r.source]} number`)}</div>}
+              {hasSourceNo && <div className="sm:col-span-2">{field('channel_booking_id', ['booking_com', 'airbnb', 'expedia'].includes(r.source) ? `${SOURCES[r.source]} reservation number *` : 'Source reservation number')}</div>}
               <label className="flex flex-col gap-1 text-[12px] text-navy/60 sm:col-span-2">Notes
                 <textarea rows={2} className={input} value={edit.notes ?? ''} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} />
               </label>
