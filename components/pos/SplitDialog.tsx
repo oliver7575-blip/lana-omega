@@ -93,7 +93,7 @@ export default function SplitDialog({ title, items, rooms, busy, onTake, onPhone
                 <button {...btn()} disabled={busy || !lines.length} onClick={() => setRoomPicker(true)}>To room →</button>
                 {onPhone && (
                   <button {...btn()} className="col-span-3 rounded-xl px-4 py-3 text-base font-bold disabled:opacity-30" disabled={busy || !lines.length}
-                    onClick={async () => { if (await onPhone(lines)) setPick({}) }}>Pay by phone (QR) · {money(partTotal)}</button>
+                    onClick={async () => { if (await onPhone(lines)) setPick({}) }}>Pay by phone (QR / link) · {money(partTotal)}</button>
                 )}
               </div>
             ) : (

@@ -22,6 +22,7 @@ export default function PhonePayDialog({ pay, onPaid, onReturned, onClose }: {
   const [qr, setQr] = useState<string | null>(null)
   const [status, setStatus] = useState<'waiting' | 'paid' | 'returned'>('waiting')
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
   const done = useRef(false)
   // Latest callbacks without restarting the polling on every render of the POS.
   const cb = useRef({ onPaid, onReturned })
@@ -62,9 +63,25 @@ export default function PhonePayDialog({ pay, onPaid, onReturned, onClose }: {
             <div className="mx-auto mb-3 aspect-square w-full max-w-[280px] overflow-hidden rounded-2xl bg-white p-2">
               {qr ? <img src={qr} alt="Scan to pay" className="h-full w-full" /> : <div className="flex h-full items-center justify-center text-sm text-stone-500">Loading…</div>}
             </div>
-            <p className="text-base font-semibold">Scan with your phone camera to pay</p>
+            <p className="text-base font-semibold">Scan with your phone camera to pay — or send the link</p>
             <p className="mb-1 text-sm" style={{ color: C.mute }}>Card · Apple Pay · Google Pay · Link</p>
             <p className="mb-4 text-xs" style={{ color: C.mute }}>Escanea con la cámara de tu teléfono para pagar · valid {minutes} min</p>
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <button className="rounded-xl py-2.5 text-sm font-semibold" style={{ background: C.card, border: `1px solid ${C.line}` }}
+                onClick={async () => {
+                  // Share sheet on iPad / phones (WhatsApp, Messages, Mail…); copy as fallback.
+                  const text = `${pay.label} · ${money(pay.amount)} — pay here / paga aquí: ${pay.url}`
+                  if (typeof navigator !== 'undefined' && navigator.share) {
+                    try { await navigator.share({ title: 'Payment / Pago', text }); return } catch { /* cancelled */ }
+                  }
+                  await navigator.clipboard?.writeText(pay.url).catch(() => {})
+                  setCopied(true); setTimeout(() => setCopied(false), 2000)
+                }}>Share link</button>
+              <button className="rounded-xl py-2.5 text-sm font-semibold" style={{ background: C.card, border: `1px solid ${C.line}` }}
+                onClick={async () => { await navigator.clipboard?.writeText(pay.url).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 2000) }}>
+                {copied ? 'Copied ✓' : 'Copy link'}
+              </button>
+            </div>
             <p className="mb-3 flex items-center justify-center gap-2 text-sm" style={{ color: C.mute }}>
               <span className="inline-block h-2 w-2 animate-pulse rounded-full" style={{ background: C.olive }} /> Waiting for payment…
             </p>

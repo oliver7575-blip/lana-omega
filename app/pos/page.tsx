@@ -255,7 +255,7 @@ export default function PosPage() {
         <div className="grid grid-cols-2 gap-2">
           <Btn solid disabled={!cur || busy} onClick={() => cur && setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
           <Btn disabled={!cur || busy} onClick={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
-          <Btn disabled={!cur || busy} onClick={() => cur && payByPhone(cur.id, sel.slot)}>Pay by phone (QR)</Btn>
+          <Btn disabled={!cur || busy} onClick={() => cur && payByPhone(cur.id, sel.slot)}>Pay by phone (QR / link)</Btn>
           <Btn disabled={!cur || busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn>
         </div>
       ) : (
@@ -379,7 +379,7 @@ export default function PosPage() {
               <div className="mt-3 grid grid-cols-2 gap-2 lg:hidden">
                 <Btn solid disabled={busy} onClick={() => setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
                 <Btn disabled={busy} onClick={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
-                <Btn disabled={busy} onClick={() => payByPhone(cur.id, sel.slot)}>Pay by phone (QR)</Btn>
+                <Btn disabled={busy} onClick={() => payByPhone(cur.id, sel.slot)}>Pay by phone (QR / link)</Btn>
                 <Btn disabled={busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn>
               </div>
             )}
