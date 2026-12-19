@@ -107,6 +107,17 @@ export default function PmsCalendarPage() {
       load()
     } catch (e) { setError((e as Error).message) }
   }
+  async function savePrice(typeId: string, night: string, value: string, old: number | null) {
+    const v = value.replace(/[^0-9.]/g, '')
+    const price = v === '' ? null : Math.round(Number(v) * 100) / 100
+    if (price !== null && !(price >= 0)) { setError('Enter a valid price'); load(); return }
+    if (price === old) return
+    if (price === null && !window.confirm('Remove the price for this night? The room type stops selling that night.')) { load(); return }
+    try {
+      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], from: night, to: night, price }) })
+      load()
+    } catch (e) { setError((e as Error).message) }
+  }
   const cols = `150px repeat(${DAYS}, minmax(34px, 1fr))`
 
   function bar(b: Booking, key: string) {
@@ -209,10 +220,26 @@ export default function PmsCalendarPage() {
               const unassigned = lanes(data.bookings.filter((b) => b.roomTypeId === t.id && !b.roomId && b.status !== 'checked_out'))
               return (
                 <div key={t.id}>
-                  <div className="grid border-b border-line bg-white/[0.03]" style={{ gridTemplateColumns: cols }}>
+                  <div className="grid bg-white/[0.03]" style={{ gridTemplateColumns: cols }}>
                     <div className="px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-navy/70">Type {t.name}
-                      <span className="ml-1 font-normal normal-case tracking-normal text-navy/40">min nights →</span>
+                      <span className="ml-1 font-normal normal-case tracking-normal text-navy/40">price / night →</span>
                     </div>
+                    {dates.map((d) => {
+                      const r = data.rates.find((x) => x.room_type_id === t.id && x.night === d)
+                      const price = r?.price != null ? Number(r.price) : null
+                      return (
+                        <div key={d} className={`border-l border-line/60 text-center ${r?.closed ? 'bg-red-500/10' : price == null ? 'bg-red-500/[0.06]' : ''}`}
+                          title={price != null ? `Type ${t.name} · ${d}: $${price.toLocaleString('en-US')} before tax${r?.closed ? ' · closed' : ''}. Click to change.` : `Type ${t.name} · ${d}: no price — not for sale. Click to set one.`}>
+                          <input key={`${d}-${price}`} defaultValue={price ?? ''} inputMode="decimal" placeholder="—"
+                            onBlur={(e) => savePrice(t.id, d, e.target.value, price)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                            className={`w-full bg-transparent text-center text-[10px] font-semibold placeholder:text-red-300/60 focus:bg-paper focus:text-white focus:outline-none ${r?.closed ? 'text-red-300/70 line-through' : 'text-emerald-200/90'}`} />
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="grid border-b border-line bg-white/[0.03]" style={{ gridTemplateColumns: cols }}>
+                    <div className="px-2 text-[10.5px] text-navy/40">min nights →</div>
                     {dates.map((d) => {
                       const r = data.rates.find((x) => x.room_type_id === t.id && x.night === d)
                       const min = r?.min_stay ?? 1
