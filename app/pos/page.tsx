@@ -18,6 +18,7 @@ type Sel = { kind: 'table' | 'room'; slot: number }
 
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+const PAPER_FONT = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const m2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const tabTotal = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.price * i.quantity, 0)
 const tabCount = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.quantity, 0)
@@ -321,7 +322,7 @@ export default function PosPage() {
         </button>
       )}
       {/* The bill: printed-receipt look with the breakdown. Menu prices already include IVA. */}
-      <div className="rounded-2xl px-4 pb-4 pt-3 shadow-lg" style={{ background: '#f4f1e4', color: '#1d2014', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+      <div className="rounded-2xl px-4 pb-4 pt-3 shadow-lg" style={{ background: '#f4f1e4', color: '#1d2014', fontFamily: PAPER_FONT }}>
         <div className="text-center">
           <p className="text-[11px] font-bold uppercase tracking-[0.3em]">Escalón · Bar</p>
           <p className="mt-0.5 text-base font-bold">{title}</p>
@@ -568,19 +569,39 @@ export default function PosPage() {
                   <>
                     <div className="flex gap-2 overflow-x-auto pb-2">
                       {categories.map((c) => (
-                        <button key={c} onClick={() => setCategory(c)} className="shrink-0 rounded-full px-5 py-3 text-base font-semibold"
-                          style={c === activeCat ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}` }}>{c}</button>
+                        <button key={c} onClick={() => setCategory(c)} className="shrink-0 rounded-md px-4 py-2.5 text-sm font-bold uppercase tracking-[0.18em]"
+                          style={{ fontFamily: PAPER_FONT, ...(c === activeCat ? { background: '#f4f1e4', color: '#1d2014' } : { background: 'transparent', color: C.cream, border: '1px dashed rgba(244,241,228,.35)' }) }}>{c}</button>
                       ))}
                     </div>
                     <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                      {shown.map((i) => (
-                        <button key={i.id} onClick={() => adjust(i, 1)} className="relative flex min-h-[100px] flex-col justify-between rounded-2xl p-3 text-left active:scale-[0.98]"
-                          style={{ background: C.card, border: `1px solid ${C.line}` }}>
-                          <span className="text-base font-semibold leading-tight">{i.name}</span>
-                          <span className="text-sm" style={{ color: C.oliveHi }}>{money(Number(i.price))}</span>
-                          {curQty(i.id) > 0 && <span className="absolute right-2 top-2 rounded-full px-2.5 py-0.5 text-sm font-bold" style={{ background: C.olive, color: C.ink }}>{curQty(i.id)}</span>}
-                        </button>
-                      ))}
+                      {shown.map((i, idx) => {
+                        const q = curQty(i.id)
+                        // Order slips: the same paper and type as the bill, each pinned at a slightly different angle.
+                        const tilt = [-0.8, 0.5, -0.3, 0.9, -0.6, 0.3][(i.name.length + idx) % 6]
+                        return (
+                          <div key={i.id} style={{ transform: `rotate(${tilt}deg)`, filter: 'drop-shadow(0 3px 5px rgba(0,0,0,.45))' }}>
+                          <button onClick={() => adjust(i, 1)} className="relative flex min-h-[96px] w-full flex-col justify-between px-3.5 pb-3 pt-3 text-left transition active:scale-[0.97]"
+                            style={{
+                              background: q > 0 ? '#eef0d8' : '#f4f1e4', color: '#1d2014', fontFamily: PAPER_FONT, borderRadius: 3,
+                              // torn bottom edge
+                              WebkitMaskImage: 'linear-gradient(#000, #000), radial-gradient(circle at 5px 0, transparent 3.5px, #000 4px)',
+                              WebkitMaskSize: '100% calc(100% - 5px), 10px 5px', WebkitMaskPosition: 'top, bottom', WebkitMaskRepeat: 'no-repeat, repeat-x',
+                              maskImage: 'linear-gradient(#000, #000), radial-gradient(circle at 5px 0, transparent 3.5px, #000 4px)',
+                              maskSize: '100% calc(100% - 5px), 10px 5px', maskPosition: 'top, bottom', maskRepeat: 'no-repeat, repeat-x',
+                            }}>
+                            <span className="pr-7 text-[15px] font-bold leading-tight">{i.name}</span>
+                            <span className="mt-2 flex items-baseline gap-1 text-sm">
+                              <span className="flex-1 translate-y-[-3px] border-b border-dotted" style={{ borderColor: '#9c9a84' }} />
+                              <span className="font-semibold tabular-nums">{m2(Number(i.price))}</span>
+                            </span>
+                            {q > 0 && (
+                              <span className="absolute right-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-sm font-bold"
+                                style={{ border: '2px solid #6f7d2c', color: '#55611f', transform: 'rotate(-8deg)' }}>×{q}</span>
+                            )}
+                          </button>
+                          </div>
+                        )
+                      })}
                     </div>
                   </>
                 )}
