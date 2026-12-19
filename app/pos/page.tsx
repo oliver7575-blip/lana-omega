@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import SplitDialog from '@/components/pos/SplitDialog'
 
 interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
 interface Guest { reservationID: string; guestName: string; room: string }
@@ -43,6 +44,7 @@ export default function PosPage() {
   const [picker, setPicker] = useState<null | { for: 'guest' } | { for: 'slide'; tabId: string }>(null)
   const [search, setSearch] = useState('')
   const [confirmCharge, setConfirmCharge] = useState(false)
+  const [splitOpen, setSplitOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -233,6 +235,7 @@ export default function PosPage() {
         <div className="grid grid-cols-2 gap-2">
           <Btn solid disabled={!cur || busy} onClick={() => cur && setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
           <Btn disabled={!cur || busy} onClick={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
+          <div className="col-span-2"><Btn disabled={!cur || busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn></div>
         </div>
       ) : (
         <Btn solid disabled={!cur || busy || !selGuest} onClick={() => { setError(null); setConfirmCharge(true) }}>Charge to room</Btn>
@@ -355,6 +358,7 @@ export default function PosPage() {
               <div className="mt-3 grid grid-cols-2 gap-2 lg:hidden">
                 <Btn solid disabled={busy} onClick={() => setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
                 <Btn disabled={busy} onClick={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
+                <div className="col-span-2"><Btn disabled={busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn></div>
               </div>
             )}
             <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_360px]">
@@ -400,6 +404,29 @@ export default function PosPage() {
           )}
         </div>
       )}
+
+      {splitOpen && sel?.kind === 'table' && (
+        <SplitDialog
+          title={tableName(sel.slot)}
+          items={cur?.items ?? []}
+          rooms={SLOTS.map((n) => ({ slot: n, label: `Room ${n}${guestOfRoom(n) ? ` · ${guestOfRoom(n)!.guestName}` : ''}` }))}
+          busy={busy}
+          onTake={async (lines, then, opts) => {
+            if (!cur) return false
+            const ok = await act(cur.id, { action: 'take', lines, then, ...opts })
+            if (ok) flash(then === 'room' ? `Part moved to Room ${opts.toSlot}` : `Part paid (${opts.method})`)
+            return ok
+          }}
+          onPaidAll={async (note) => {
+            if (!cur) return false
+            const ok = await act(cur.id, { action: 'paid', method: note })
+            if (ok) { flash(`${tableName(sel.slot)} paid · ${note}`); setSel(null); setSheet(false) }
+            return ok
+          }}
+          onClose={() => setSplitOpen(false)}
+        />
+      )}
+      {splitOpen && error && <div className="fixed left-1/2 top-4 z-[97] -translate-x-1/2 rounded-xl bg-red-900/90 px-4 py-2 text-sm text-white">{error}</div>}
 
       {/* Pickers */}
       {picker && (

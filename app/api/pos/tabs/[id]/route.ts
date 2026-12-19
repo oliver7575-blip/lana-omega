@@ -7,7 +7,8 @@ export const maxDuration = 30
 
 type Action =
   | { action: 'move'; toSlot: number }
-  | { action: 'paid' }
+  | { action: 'paid'; method?: string }
+  | { action: 'take'; lines: { itemId: string; quantity: number }[]; then: 'paid' | 'room'; method?: string; toSlot?: number }
   | { action: 'void' }
   | { action: 'charge'; reservationId?: string; guestName?: string; room?: string }
 
@@ -30,8 +31,51 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   if (b.action === 'paid') {
     if (tab.kind !== 'table') return NextResponse.json({ error: 'Room tabs are charged to the room.' }, { status: 400 })
-    await close('paid')
+    await close('paid', b.method ? `Paid · ${String(b.method).slice(0, 80)}` : undefined)
     return NextResponse.json({ ok: true })
+  }
+
+  // Split bill: take some items off a table tab and either mark them paid (cash/card) or put them on a room's tab.
+  // Repeat until the table is empty. Each paid part is kept as its own closed tab, so the sales report stays exact.
+  if (b.action === 'take') {
+    if (tab.kind !== 'table') return NextResponse.json({ error: 'Only table tabs can be split.' }, { status: 400 })
+    const want = (b.lines ?? []).filter((l) => l.quantity > 0)
+    if (!want.length) return NextResponse.json({ error: 'Pick the items for this part of the bill.' }, { status: 400 })
+    const remaining: TabItem[] = items.map((i) => ({ ...i }))
+    const taken: TabItem[] = []
+    for (const l of want) {
+      const it = remaining.find((r) => r.itemId === l.itemId)
+      const q = Math.floor(Number(l.quantity))
+      if (!it || !(q >= 1) || q > it.quantity) return NextResponse.json({ error: 'The tab changed — please try again.' }, { status: 409 })
+      it.quantity -= q
+      taken.push({ ...it, quantity: q })
+    }
+    const rest = remaining.filter((r) => r.quantity > 0)
+
+    if (b.then === 'room') {
+      const toSlot = Number(b.toSlot)
+      if (!(toSlot >= 1 && toSlot <= 8)) return NextResponse.json({ error: 'Pick a room.' }, { status: 400 })
+      const { data: room } = await c.db.from('pos_tabs').select('id, items').eq('tenant_id', c.tenantId).eq('kind', 'room').eq('slot', toSlot).eq('status', 'open').maybeSingle()
+      const merged: TabItem[] = ((room?.items as TabItem[] | undefined) ?? []).map((i) => ({ ...i }))
+      for (const it of taken) {
+        const hit = merged.find((m) => m.itemId === it.itemId)
+        if (hit) hit.quantity += it.quantity
+        else merged.push({ ...it })
+      }
+      const { error } = room
+        ? await c.db.from('pos_tabs').update({ items: merged }).eq('id', room.id)
+        : await c.db.from('pos_tabs').insert({ tenant_id: c.tenantId, kind: 'room', slot: toSlot, items: merged })
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    } else {
+      const { error } = await c.db.from('pos_tabs').insert({
+        tenant_id: c.tenantId, kind: 'table', slot: tab.slot, items: taken, status: 'paid',
+        note: `Split · paid${b.method ? ` · ${String(b.method).slice(0, 20)}` : ''}`, closed_at: new Date().toISOString(),
+      })
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+    if (rest.length) await c.db.from('pos_tabs').update({ items: rest }).eq('id', id)
+    else await close(b.then === 'room' ? 'moved' : 'paid', 'Split — last part')
+    return NextResponse.json({ ok: true, remaining: rest.length })
   }
 
   if (b.action === 'move') {

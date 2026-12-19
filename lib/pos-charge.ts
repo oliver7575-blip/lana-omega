@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { cloudbedsForCaller } from './cloudbeds-caller'
 import { postRoomCharge, type PosLine } from './cloudbeds-pos'
 import { posLockedReservation, posTestMode, posTaxRate, type PosCaller } from './pos-auth'
+import { postToGuestBill, usesOmegaPms } from './pos-omega'
 
 /**
  * Records a sale against a guest's room: in test mode it is only logged, live it is posted to the
@@ -32,6 +33,18 @@ export async function createCharge(
     net_amount: net,
     staff_email: c.email,
     reference_id: referenceId,
+  }
+
+  // Omega's own PMS: the charge goes straight onto the guest bill (no outside system, so no test mode).
+  if (await usesOmegaPms(c.db, c.tenantId)) {
+    const { data, error } = await c.db.from('pos_charges').insert({ ...record, status: 'posted' }).select('id').single()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    const err = await postToGuestBill(c.db, c.tenantId, { chargeId: data.id as string, reservationId: a.reservationId, lines: a.lines, taxRate, by: c.email })
+    if (err) {
+      await c.db.from('pos_charges').update({ status: 'failed', error: err.slice(0, 500) }).eq('id', data.id)
+      return NextResponse.json({ error: `Could not add it to the guest bill: ${err}` }, { status: 400 })
+    }
+    return NextResponse.json({ id: data.id, status: 'posted', total })
   }
 
   if (await posTestMode(c.db, c.tenantId)) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { cloudbedsForCaller } from '@/lib/cloudbeds-caller'
 import { voidSoldProduct } from '@/lib/cloudbeds-pos'
 import { posCaller } from '@/lib/pos-auth'
+import { usesOmegaPms, voidOnGuestBill } from '@/lib/pos-omega'
 
 export const maxDuration = 30
 
@@ -25,7 +26,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (todo.some((i) => !Number.isInteger(i) || i < 0 || i >= count)) return NextResponse.json({ error: 'Unknown line' }, { status: 400 })
 
   let failure: string | null = null
-  if (ch.status === 'posted') {
+  if (ch.status === 'posted' && (await usesOmegaPms(c.db, c.tenantId))) {
+    const lines = todo.filter((i) => !done.has(i))
+    failure = await voidOnGuestBill(c.db, c.tenantId, id, lines)
+    if (!failure) lines.forEach((i) => done.add(i))
+  } else if (ch.status === 'posted') {
     const r = (ch.cloudbeds_response ?? {}) as { lines?: { soldProductID: string | null }[]; soldProductIDs?: string[] }
     const ids: (string | null)[] = r.lines ? r.lines.map((l) => l.soldProductID) : (r.soldProductIDs ?? [])
     const cbc = await cloudbedsForCaller()
