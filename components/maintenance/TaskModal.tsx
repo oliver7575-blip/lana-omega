@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Modal from './Modal'
 import { api, inputCls, labelCls, localParts, type Staff, type Task } from './shared'
 
@@ -17,6 +17,10 @@ export default function TaskModal({ task, staff, timezone, followUps = [], onClo
 }) {
   // Defaults to now: the reminder goes out on the next run (within 5 minutes).
   const defaultDue = localParts(new Date().toISOString(), timezone).dateTime
+  const [places, setPlaces] = useState<string[]>([])
+  useEffect(() => {
+    api<{ locations: string[] }>('/api/maintenance/locations').then((j) => setPlaces(j.locations)).catch(() => {})
+  }, [])
   const [f, setF] = useState({
     title: task?.title ?? '',
     description: task?.description ?? '',
@@ -85,7 +89,8 @@ export default function TaskModal({ task, staff, timezone, followUps = [], onClo
         </div>
         <div>
           <label className={labelCls}>Location</label>
-          <input className={inputCls} value={f.location} onChange={(e) => set('location', e.target.value)} placeholder="Albercas del #12 y #19" />
+          <input className={inputCls} list="task-locations" value={f.location} onChange={(e) => set('location', e.target.value)} placeholder="Albercas del #12 y #19" />
+          <datalist id="task-locations">{places.map((p) => <option key={p} value={p} />)}</datalist>
         </div>
         <div>
           <label className={labelCls}>Details</label>

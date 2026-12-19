@@ -2,6 +2,7 @@ import { CONCIERGE_MODEL } from './anthropic'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addPermanentFact, loadActiveNotes, type LiveNote } from './live-notes'
 import { askStaff } from './escalation-replies'
+import { cleanItems, requestMaterialsFromStaff, type MaterialItem } from './maintenance-materials'
 import {
   ACTIVE_STATUSES,
   acknowledgeTask,
@@ -15,7 +16,9 @@ import {
 } from './maintenance-engine'
 
 interface Interpretation {
-  intent: 'done' | 'accept' | 'still' | 'help' | 'note' | 'report' | 'fixed' | 'unrelated'
+  intent: 'done' | 'accept' | 'still' | 'help' | 'note' | 'report' | 'fixed' | 'materials' | 'unrelated'
+  /** Parts or supplies they ask to be bought (any intent may carry them). */
+  materials: MaterialItem[]
   /** report: what is affected, e.g. "Room 1". */
   subject: string | null
   /** report: the fact in one short English sentence, written for guests' assistant. */
@@ -39,17 +42,18 @@ interface Interpretation {
 const SYSTEM = `You read a WhatsApp message from a hotel maintenance team member who is answering about their open tasks. Staff may answer freely, in any words and any language. Decide what they mean.
 
 Return ONLY a JSON object:
-{"intent":"done|accept|still|help|note|report|fixed|unrelated","task_code":string|null,"done_by":string|null,"note":string,"reply":string,"subject":string|null,"fact":string|null,"days_valid":number,"permanent":boolean,"ask":string|null,"resolves":number[]}
+{"intent":"done|accept|still|help|note|report|fixed|materials|unrelated","task_code":string|null,"materials":[{"item":string,"quantity":number,"unit":string|null,"note":string|null}],"done_by":string|null,"note":string,"reply":string,"subject":string|null,"fact":string|null,"days_valid":number,"permanent":boolean,"ask":string|null,"resolves":number[]}
 
 - done: the task is finished. If someone OTHER than the sender did it (for example "Eliseo ya lo terminó", "lo hizo Abimael"), set done_by to that first name. If the sender did it, done_by is null.
 - accept: they will do it. still: they are still working on it. help: they cannot do it and need someone else.
 - note: they give information about the task but it is not finished (a delay, a missing part, a finding). Not for chit-chat.
 - report: they tell Lana something about the state of the hotel that guests or colleagues should know, with no task involved (for example "El cuarto 1 no cuenta con agua caliente", "the pool is closed", "no water in the garden"). Set subject (e.g. "Room 1") and fact (one short, neutral English sentence, no names). days_valid: how many days it is likely to stay true (1 to 14, default 3). permanent: true ONLY when they clearly say it is lasting (built or run that way, always, by design: "el cuarto 1 no tiene agua caliente, así está construido"), never a breakdown that will be repaired. If a reported condition could be either lasting or a fault ("el cuarto 1 no tiene agua caliente"), keep permanent false and set ask: one short question in the sender's language, e.g. whether it is always like that or a fault that will be repaired. For a permanent fact, write fact as a neutral sentence for the knowledge base. Any intent may also carry a lasting fact (for example a done message that says "el calentador del cuarto 3 es solar, no hay agua caliente de noche"): then set permanent true and fill subject and fact too.
 - fixed: they say a previously reported problem is solved (for example "ya hay agua caliente en el cuarto 1"). resolves: the numbers from the list of current reports that this clears.
+- materials: they ask for parts, tools or supplies to be bought or brought (for example "necesito 2 llaves de paso de 1/2", "se acabó el cloro, hay que comprar 20 litros", "para el cuarto 3 falta un foco LED E27"). Fill materials with one entry per item: item (short, in the sender's language, with size/model if given), quantity (default 1), unit (piezas, litros, metros, kg, cajas… or null), note (what it is for, or null). If the message is mainly about a task but also asks for materials (e.g. "no puedo terminar, falta una válvula"), keep that intent and still fill materials. Otherwise materials is [].
 - unrelated: nothing to do with their tasks or the state of the hotel (guest-style chat, questions about booking...).
 - task_code: the 6-character code if they mention one, else pick the task from the list that the message is clearly about, else null.
 - note: one short sentence in Spanish with the facts, written for the task log, e.g. "Eliseo terminó la tarea (lo reportó Abimael)". Never invent facts.
-- reply: one or two short friendly sentences in the sender's language, confirming exactly what you recorded. If someone else finished it, say that you noted it was Eliseo. Do not promise anything else.`
+- reply: one or two short friendly sentences in the sender's language, confirming exactly what you recorded. For materials, say the request went to the manager for approval and that they will hear back; never say it is approved or bought. If someone else finished it, say that you noted it was Eliseo. Do not promise anything else.`
 
 async function interpret(staff: StaffRow, text: string, tasks: TaskRow[], notes: LiveNote[]): Promise<Interpretation | null> {
   const list = tasks.map((t) => `#${t.task_code} ${t.title}${t.location ? ` (${t.location})` : ''} [${t.status}]`).join('\n') || '(none)'
@@ -60,7 +64,7 @@ async function interpret(staff: StaffRow, text: string, tasks: TaskRow[], notes:
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: CONCIERGE_MODEL,
-        max_tokens: 500,
+        max_tokens: 700,
         system: SYSTEM,
         messages: [{ role: 'user', content: `Sender: ${staff.name}\nTheir open tasks:\n${list}\n\nCurrent reports about the hotel:\n${noteList}\n\n<message>\n${text.slice(0, 1500)}\n</message>` }],
       }),
@@ -70,10 +74,11 @@ async function interpret(staff: StaffRow, text: string, tasks: TaskRow[], notes:
     if (!res.ok) return null
     const raw = (data.content ?? []).map((b) => b.text ?? '').join('')
     const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-    const intents = ['done', 'accept', 'still', 'help', 'note', 'report', 'fixed', 'unrelated']
+    const intents = ['done', 'accept', 'still', 'help', 'note', 'report', 'fixed', 'materials', 'unrelated']
     if (!intents.includes(j.intent)) return null
     return {
       intent: j.intent,
+      materials: cleanItems(j.materials),
       taskCode: typeof j.task_code === 'string' ? j.task_code.replace('#', '').toUpperCase() : null,
       doneBy: typeof j.done_by === 'string' && j.done_by.trim() ? j.done_by.trim().slice(0, 60) : null,
       note: String(j.note ?? '').slice(0, 400),
@@ -116,6 +121,24 @@ export async function handleFreeTextReply(ctx: EngineContext, staff: StaffRow, t
   const notes = await loadActiveNotes(ctx.tenantId, ctx.db)
   const result = await interpret(staff, text, tasks, notes)
   if (!result || result.intent === 'unrelated') return false
+
+  // Material requests: recorded for the managers to approve, linked to the task when it is clear which one.
+  if (result.intent === 'materials' || (result.materials.length && !['report', 'fixed'].includes(result.intent))) {
+    const task = tasks.find((t) => t.task_code === result.taskCode) ?? (tasks.length === 1 ? tasks[0] : null)
+    if (result.intent === 'materials') {
+      await ctx.db.from('maintenance_messages').insert({
+        tenant_id: ctx.tenantId, staff_id: staff.id, task_id: task?.id ?? null, direction: 'inbound', content: text, delivery_status: 'received',
+      })
+    }
+    const n = await requestMaterialsFromStaff(ctx, staff, result.materials, task?.id ?? null, text)
+    if (result.intent === 'materials') {
+      const first = staff.name.split(' ')[0]
+      await sendStaffText(ctx, staff, task?.id ?? null,
+        n ? result.reply || `Gracias ${first}, pasé tu pedido de material al encargado para aprobarlo. Te aviso cuando haya respuesta.`
+          : `Gracias ${first}, no pude registrar el pedido. ¿Me dices qué material necesitas y cuánto?`)
+      return true
+    }
+  }
 
   // Reports about the hotel itself: Lana learns them (no task needed).
   if (result.intent === 'report' || result.intent === 'fixed') {

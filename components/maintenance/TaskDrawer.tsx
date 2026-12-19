@@ -3,6 +3,7 @@
 import { HOLO_BG } from '@/components/cloudbeds/ui'
 
 import { useEffect, useState } from 'react'
+import { MAT_STYLE, MATERIAL_LABEL, MaterialActions, MaterialForm, qtyLabel, type Material } from './MaterialsPanel'
 import { api, fmtDateTime, fmtLocalDateTime, recurrenceLabel, STATUS_LABEL, titleCase, type Staff, type Task } from './shared'
 
 interface Detail {
@@ -22,7 +23,17 @@ export default function TaskDrawer({ taskId, staff, timezone, onClose, onChanged
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const [mats, setMats] = useState<Material[]>([])
+  const [addMat, setAddMat] = useState(false)
+  async function loadMats() {
+    try {
+      setMats((await api<{ materials: Material[] }>(`/api/maintenance/materials?task=${taskId}`)).materials)
+    } catch {
+      setMats([])
+    }
+  }
   async function load() {
+    loadMats()
     try {
       setD(await api<Detail>(`/api/maintenance/tasks/${taskId}`))
     } catch (e) {
@@ -91,6 +102,27 @@ export default function TaskDrawer({ taskId, staff, timezone, onClose, onChanged
                 <div className={`${box} col-span-2`}><p className={boxLabel}>Never assign to</p><p className="mt-1 text-sm text-white">{excluded}</p></div>
               )}
             </div>
+
+            <div className="mb-2 mt-6 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-white">Materials</h3>
+              <button onClick={() => setAddMat(!addMat)} className="text-xs font-semibold text-[#8fb4ff] hover:underline">+ Request material</button>
+            </div>
+            {addMat && <div className="mb-2"><MaterialForm taskId={taskId} staff={staff} onSaved={() => { setAddMat(false); load(); onChanged() }} onCancel={() => setAddMat(false)} /></div>}
+            {mats.length === 0 ? (
+              !addMat && <p className="text-sm text-navy/50">No materials requested.</p>
+            ) : (
+              <div className="space-y-2">
+                {mats.map((m) => (
+                  <div key={m.id} className={`${box} flex flex-col gap-2`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm text-white"><span className="font-semibold">{qtyLabel(m)}</span> {m.item}{m.requested_by_name ? <span className="text-navy/50"> · {m.requested_by_name}</span> : null}</p>
+                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${MAT_STYLE[m.status]}`}>{MATERIAL_LABEL[m.status]}</span>
+                    </div>
+                    <MaterialActions m={m} onDone={load} />
+                  </div>
+                ))}
+              </div>
+            )}
 
             <h3 className="mb-2 mt-6 text-sm font-semibold text-white">Reminder schedule</h3>
             {d.reminders.length === 0 ? (
