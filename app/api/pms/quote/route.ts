@@ -22,6 +22,11 @@ export async function GET(req: Request) {
   }
   if (nights.length > 366) return NextResponse.json({ error: 'At most one year' }, { status: 400 })
 
+  const { data: tenant } = await c.db.from('tenants').select('booking_config').eq('id', c.tenantId).single()
+  const cfg = (tenant?.booking_config ?? {}) as { tax_iva_pct?: number; tax_ish_pct?: number }
+  const ivaPct = Number(cfg.tax_iva_pct ?? 16)
+  const ishPct = Number(cfg.tax_ish_pct ?? 3)
+
   const [types, rooms, rates, sold, plans, assigned] = await Promise.all([
     c.db.from('pms_room_types').select('id, name, max_adults, max_children').eq('tenant_id', c.tenantId).eq('active', true).order('sort_order'),
     c.db.from('pms_rooms').select('id, name, room_type_id').eq('tenant_id', c.tenantId).eq('active', true).order('sort_order'),
@@ -60,13 +65,18 @@ export async function GET(req: Request) {
       free: Math.max(0, free),
       freeRooms: typeRooms.filter((r) => !takenRooms.has(r.id as string)).map((r) => ({ id: r.id, name: r.name })),
       problems,
-      plans: (plans.data ?? []).map((p) => ({
-        kind: p.kind,
-        name: p.name,
-        eligible: nights.length >= Number(p.min_nights),
-        total: Math.round(sum * (1 - Number(p.discount_pct) / 100) * 100) / 100,
-      })),
+      // Rates are before tax; the guest pays net + IVA + ISH.
+      plans: (plans.data ?? []).map((p) => {
+        const net = Math.round(sum * (1 - Number(p.discount_pct) / 100) * 100) / 100
+        return {
+          kind: p.kind,
+          name: p.name,
+          eligible: nights.length >= Number(p.min_nights),
+          net,
+          total: Math.round(net * (1 + (ivaPct + ishPct) / 100) * 100) / 100,
+        }
+      }),
     }
   })
-  return NextResponse.json({ checkIn, checkOut, nights: nights.length, options })
+  return NextResponse.json({ checkIn, checkOut, nights: nights.length, ivaPct, ishPct, options })
 }

@@ -52,7 +52,7 @@ begin
   end if;
   v_disc := v_plan.discount_pct;
 
-  -- Nightly prices (tax included). A missing price is only allowed when a total is given.
+  -- Nightly prices (before tax). A missing price is only allowed when a total (before tax) is given.
   for v_night in select generate_series(v_in, v_out - 1, interval '1 day')::date loop
     select price into v_price from pms_rates where room_type_id = v_type and night = v_night;
     if v_price is null and v_override is null then
@@ -107,6 +107,11 @@ begin
     insert into pms_folio_lines (tenant_id, reservation_id, kind, description, amount, night, created_by)
     values (p_tenant, v_res, 'room', v_type_name || ' · ' || to_char(v_night, 'DD Mon YYYY') || ' · ' || v_plan.name, v_line, v_night, 'system');
   end loop;
+
+  -- Rates are BEFORE tax: the folio trigger (pms_folio_tax) adds IVA + ISH to each night, so the
+  -- reservation total is what the guest pays = the sum of the taxed room lines.
+  update pms_reservations set total = (select coalesce(sum(amount), 0) from pms_folio_lines where reservation_id = v_res and kind = 'room')
+   where id = v_res returning total into v_total;
 
   insert into pms_reservation_events (tenant_id, reservation_id, event_type, detail, by_whom)
   values (p_tenant, v_res, 'created', v_source || ' · ' || v_plan.name, nullif(p->>'created_by', ''));

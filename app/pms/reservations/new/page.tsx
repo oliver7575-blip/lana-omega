@@ -7,7 +7,7 @@ import { PmsTabs, SOURCES, addDays, api, btn, fmtDate, hotelToday, input, money,
 interface QuoteOption {
   roomTypeId: string; name: string; maxGuests: number; free: number
   freeRooms: { id: string; name: string }[]; problems: string[]
-  plans: { kind: string; name: string; eligible: boolean; total: number }[]
+  plans: { kind: string; name: string; eligible: boolean; net: number; total: number }[]
 }
 
 function NewReservation() {
@@ -80,6 +80,7 @@ function NewReservation() {
               </label>
             </div>
             {quoteErr && <p className="mt-2 text-[12px] text-red-300">{quoteErr}</p>}
+            <p className="mt-2 text-[11px] text-navy/45">Prices below are for the whole stay, before tax (IVA 16% + ISH 3% are added).</p>
 
             <table className="mt-3 w-full text-[12px]">
               <thead><tr className="text-left text-navy/55">
@@ -102,7 +103,7 @@ function NewReservation() {
                         {p.eligible ? (
                           <label className="flex cursor-pointer items-center gap-1 text-white">
                             <input type="radio" name="plan" disabled={o.free <= 0} checked={typeId === o.roomTypeId && plan === p.kind} onChange={() => { setTypeId(o.roomTypeId); setPlan(p.kind) }} />
-                            {o.problems.some((x) => x.startsWith('no price')) ? '—' : money(p.total)}
+                            {o.problems.some((x) => x.startsWith('no price')) ? '—' : <span title={`${money(p.net)} + taxes`}>{money(p.net)}</span>}
                           </label>
                         ) : <span className="text-navy/35">—</span>}
                       </td>
@@ -141,13 +142,26 @@ function NewReservation() {
           <p className="text-navy/70">{fmtDate(checkIn, { weekday: 'short', day: 'numeric', month: 'short' })} → {fmtDate(checkOut, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</p>
           <p className="text-navy/70">{selected ? `Type ${selected.name}` : 'No room type picked'}{roomId && selected ? ` · ${selected.freeRooms.find((r) => r.id === roomId)?.name}` : ''}</p>
           <p className="text-navy/70">{selectedPlan?.name ?? '—'}</p>
-          <p className="text-[18px] font-semibold text-white">{selectedPlan ? money(f.total || selectedPlan.total) : '—'}</p>
+          {selectedPlan && (() => {
+            const net = f.total ? Number(f.total) : selectedPlan.net
+            const iva = Math.round(net * 16) / 100
+            const ish = Math.round(net * 3) / 100
+            return (
+              <div className="space-y-0.5 text-[12px] text-navy/70">
+                <div className="flex justify-between"><span>Room ({nights} night{nights === 1 ? '' : 's'})</span><span>{money(net)}</span></div>
+                <div className="flex justify-between"><span>IVA 16%</span><span>{money(iva)}</span></div>
+                <div className="flex justify-between"><span>ISH 3%</span><span>{money(ish)}</span></div>
+                <div className="flex justify-between border-t border-line pt-1 text-[16px] font-semibold text-white"><span>Total</span><span>{money(net + iva + ish)}</span></div>
+              </div>
+            )
+          })()}
+          {!selectedPlan && <p className="text-[18px] font-semibold text-white">—</p>}
           {plan === 'non_refundable' && <p className="text-[11px] text-navy/55">Non-refundable: paid in full, no refund.</p>}
           {plan !== 'non_refundable' && selectedPlan && !isOta && (
             <p className="text-[11px] text-navy/55">Deposit 1 night at booking · free cancellation until 5 days before arrival.</p>
           )}
           {isOta && <p className="text-[11px] text-amber-200/80">{SOURCES[source]} collects payment — never ask the guest to pay.</p>}
-          <label className="flex flex-col gap-1 text-[12px] text-navy/60">Override total (optional)
+          <label className="flex flex-col gap-1 text-[12px] text-navy/60">Override room price, before tax (optional)
             <input type="number" min={0} className={input} value={f.total} onChange={set('total')} placeholder="Use calculated price" />
           </label>
           {error && <p className="rounded-md bg-red-500/10 px-2 py-1 text-[12px] text-red-300">{error}</p>}

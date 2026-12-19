@@ -92,7 +92,7 @@ export default function RatesPage() {
               ))}
             </div>
           </div>
-          <label className="flex flex-col gap-1">Price / night (MXN, tax incl.)<input type="number" min={0} className={`${input} w-32`} value={bulk.price} onChange={(e) => setBulk({ ...bulk, price: e.target.value })} /></label>
+          <label className="flex flex-col gap-1">Price / night (MXN, before tax)<input type="number" min={0} className={`${input} w-32`} value={bulk.price} onChange={(e) => setBulk({ ...bulk, price: e.target.value })} /></label>
           <label className="flex flex-col gap-1">Min. stay<input type="number" min={1} className={`${input} w-20`} value={bulk.min_stay} onChange={(e) => setBulk({ ...bulk, min_stay: e.target.value })} /></label>
           <label className="flex flex-col gap-1">Open / closed
             <select className={input} value={bulk.closed} onChange={(e) => setBulk({ ...bulk, closed: e.target.value })}>
@@ -148,7 +148,7 @@ export default function RatesPage() {
           })}
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-navy/45">These are the Standard prices. Non-refundable, weekly and monthly are calculated from them with their discount (Rooms &amp; rate plans tab). A night without a price can&apos;t be booked.</p>
+      <p className="mt-2 text-[11px] text-navy/45">These are the Standard prices, before tax (IVA 16% + ISH 3% are added on the bill). Non-refundable, weekly and monthly are calculated from them with their discount (Rooms &amp; rate plans tab). A night without a price can&apos;t be booked.</p>
     </div>
   )
 }

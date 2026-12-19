@@ -57,7 +57,7 @@ and guest bills. Channex only relays prices/availability out and bookings in.
 
 ## Rules carried over
 
-- Prices are final, tax included (IVA shown as a portion), MXN.
+- Room rates are BEFORE tax (IVA 16% + ISH 3% added). Bar POS prices are final, tax included. MXN.
 - OTA bookings are paid via the platform — never request payment, ignore any
   balance (same as Soirée).
 - Walk-ins never get a payment link.
@@ -101,5 +101,6 @@ and guest bills. Channex only relays prices/availability out and bookings in.
       OTA notice, guest bill with payments/charges/void, history), /pms/rates (28-day grid + bulk by period/weekday),
       /pms/rooms (rename types/rooms, guests, rate-plan discounts/policies). Sidebar shows PMS for pms_omega hotels;
       login/home open /pms for them.
-- [x] Tax split (Oliver 2026-12-19): prices tax-included; room nights IVA 16% + ISH 3%, extras IVA only
-      (trigger pms_folio_tax, rates in tenants.booking_config tax_iva_pct / tax_ish_pct). Shown per line and as bill totals.
+- [x] Taxes (Oliver 2026-12-19): rates are BEFORE tax. Room nights + IVA 16% + ISH 3%, extras + IVA 16%
+      (trigger pms_folio_tax adds them; folio amount = gross; reservation total = what the guest pays).
+      Lana quotes prices incl. taxes. Bar POS prices stay tax-included (separate rule).

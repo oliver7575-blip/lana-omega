@@ -135,6 +135,11 @@ export async function omegaAvailability(
   }
   if (nights.length === 0) return { ...base, success: false, error: 'Check-out must be after check-in.' }
 
+  const { data: tenant } = await db.from('tenants').select('booking_config').eq('id', tenantId).single()
+  const cfg = (tenant?.booking_config ?? {}) as { tax_iva_pct?: number; tax_ish_pct?: number }
+  // Rates are stored before tax; guests are quoted what they pay (IVA + ISH included).
+  const taxFactor = 1 + (Number(cfg.tax_iva_pct ?? 16) + Number(cfg.tax_ish_pct ?? 3)) / 100
+
   const [types, rooms, rates, booked, plans] = await Promise.all([
     db.from('pms_room_types').select('id, name, max_adults, max_children').eq('tenant_id', tenantId).eq('active', true).order('sort_order'),
     db.from('pms_rooms').select('id, room_type_id').eq('tenant_id', tenantId).eq('active', true),
@@ -176,7 +181,7 @@ export async function omegaAvailability(
     }
     if (!priced || free <= 0) continue
 
-    total = Math.round(total * (1 - discount / 100) * 100) / 100
+    total = Math.round(total * (1 - discount / 100) * taxFactor * 100) / 100
     base.options.push({
       roomType: t.name,
       maxGuests: t.max_adults + t.max_children,

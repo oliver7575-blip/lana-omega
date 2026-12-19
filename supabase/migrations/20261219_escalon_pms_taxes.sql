@@ -1,9 +1,11 @@
--- Omega PMS (branch escalon-pms): tax split on the guest bill.
--- Applied to the escalon-pms database 2026-12-19.
--- Prices are tax-included. Room nights carry IVA 16% + ISH 3% (Oaxaca lodging tax);
--- extra charges carry IVA only. Rates per hotel in tenants.booking_config
--- (tax_iva_pct, tax_ish_pct), defaulting to 16 / 3.
---   base = amount / (1 + (iva + ish) / 100);  iva = base * iva%;  ish = the remainder (so the parts add up exactly)
+-- Omega PMS (branch escalon-pms): taxes on the guest bill.
+-- Applied to the escalon-pms database 2026-12-19 (revised same day: prices are BEFORE tax — Oliver).
+-- Room nights: IVA 16% + ISH 3% (Oaxaca lodging tax) added on top of the rate.
+-- Extra charges: IVA 16% added on top. Payments/refunds: no tax.
+-- On insert, `amount` is the net price; the trigger adds the taxes, so the stored
+-- amount is what the guest pays (gross), with iva_amount / ish_amount / tax_amount as parts.
+-- Rates per hotel in tenants.booking_config (tax_iva_pct, tax_ish_pct), default 16 / 3.
+-- (Bar POS prices are a separate rule: tax-included.)
 
 alter table public.pms_folio_lines
   add column if not exists iva_amount numeric(12,2) not null default 0,
@@ -15,7 +17,6 @@ declare
   cfg jsonb;
   v_iva numeric;
   v_ish numeric;
-  v_base numeric;
 begin
   if new.kind not in ('room', 'extra') or new.amount <= 0 or coalesce(new.tax_amount, 0) <> 0 then
     return new;
@@ -23,10 +24,10 @@ begin
   select booking_config into cfg from tenants where id = new.tenant_id;
   v_iva := coalesce((cfg->>'tax_iva_pct')::numeric, 16);
   v_ish := case when new.kind = 'room' then coalesce((cfg->>'tax_ish_pct')::numeric, 3) else 0 end;
-  v_base := round(new.amount / (1 + (v_iva + v_ish) / 100), 2);
-  new.iva_amount := round(v_base * v_iva / 100, 2);
-  new.ish_amount := new.amount - v_base - new.iva_amount;
+  new.iva_amount := round(new.amount * v_iva / 100, 2);
+  new.ish_amount := round(new.amount * v_ish / 100, 2);
   new.tax_amount := new.iva_amount + new.ish_amount;
+  new.amount := new.amount + new.tax_amount;
   return new;
 end $$;
 
