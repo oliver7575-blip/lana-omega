@@ -25,7 +25,7 @@ import {
 } from './Icons'
 
 // Pages shown without the sidebar.
-const BARE = ['/login', '/signup', '/forgot-password', '/reset-password', '/resend-confirmation', '/widget-test', '/cleaner']
+const BARE = ['/book/', '/pay/', '/login', '/signup', '/forgot-password', '/reset-password', '/resend-confirmation', '/widget-test', '/cleaner']
 // Older pages with plain markup get Beta's dark theme through .legacy-dark.
 const LEGACY = ['/settings', '/staff', '/waitlist', '/integrations', '/automations']
 
@@ -107,7 +107,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     return () => { window.removeEventListener('mousemove', onMove); document.documentElement.removeEventListener('mouseleave', onLeave) }
   }, [focus, pinned])
 
-  if (pathname.startsWith('/login') || pathname.startsWith('/cleaner')) return <>{children}</>
+  // Guest-facing pages (booking page, payment pages) never show the staff panel.
+  if (pathname.startsWith('/login') || pathname.startsWith('/cleaner') || pathname.startsWith('/book/') || pathname.startsWith('/pay/')) return <>{children}</>
 
   if (bare) {
     return (
