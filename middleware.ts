@@ -1,7 +1,23 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server'
+import { bookingSlugForHost } from './lib/booking-domains'
 
 export async function middleware(request: NextRequest, event: NextFetchEvent) {
+  // The hotel's own booking address (e.g. book.escalon.mx): only the booking page, its API and payment pages.
+  const bookingSlug = bookingSlugForHost(request.headers.get('host'))
+  if (bookingSlug) {
+    const p = request.nextUrl.pathname
+    if (p.startsWith('/api/book/') || p.startsWith('/api/payments/') || p.startsWith('/pay/') || p.startsWith('/_next/')) return NextResponse.next()
+    if (p.startsWith(`/book/${bookingSlug}`)) {
+      // Old-style links on the own domain: drop the prefix.
+      const url = request.nextUrl.clone()
+      url.pathname = p.slice(`/book/${bookingSlug}`.length) || '/'
+      return NextResponse.redirect(url)
+    }
+    const url = request.nextUrl.clone()
+    url.pathname = p === '/done' ? `/book/${bookingSlug}/done` : `/book/${bookingSlug}`
+    return NextResponse.rewrite(url)
+  }
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

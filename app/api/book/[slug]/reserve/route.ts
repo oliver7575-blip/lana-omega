@@ -2,6 +2,7 @@ import { NextResponse, after } from 'next/server'
 import { bookingHotel, todayIn } from '@/lib/booking-engine'
 import { quoteStay } from '@/lib/pms-quote'
 import { appHost, createStripeCheckout } from '@/lib/payments/backend-omega'
+import { bookingBase } from '@/lib/booking-domains'
 import { pushAriSafe } from '@/lib/pms-channex'
 
 export const maxDuration = 60
@@ -110,11 +111,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   const dueNow = Math.round(split.reduce((t, x) => t + x.amount, 0) * 100) / 100
   const kind = made.every((m) => m.prepay) ? 'balance' : 'deposit'
 
-  const host = appHost()
+  // Back to the hotel's own booking address when the guest booked there.
+  const { base } = bookingBase(slug, req.headers.get('host'), appHost())
   const link = await createStripeCheckout(tenant.id, {
     reservationUuid: made[0].id, code: groupCode, amount: dueNow, kind, email, description: `Booking ${groupCode}`, minutes: 35, group: split,
-    successUrl: `https://${host}/book/${slug}/done?session_id={CHECKOUT_SESSION_ID}&lang=${lang}`,
-    cancelUrl: `https://${host}/book/${slug}?lang=${lang}&cancelled=${groupCode}`,
+    successUrl: `${base}/done?session_id={CHECKOUT_SESSION_ID}&lang=${lang}`,
+    cancelUrl: `${base}?lang=${lang}&cancelled=${groupCode}`,
   })
   if (!link.ok) {
     await undo('Booking page · payment unavailable')
