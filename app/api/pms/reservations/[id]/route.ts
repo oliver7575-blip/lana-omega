@@ -2,6 +2,7 @@ import { NextResponse, after } from 'next/server'
 import { pushAriSafe } from '@/lib/pms-channex'
 import { stripe, stripeFor, toCents } from '@/lib/stripe'
 import { cleaningBoard } from '@/lib/cleaning'
+import { folioTotals } from '@/lib/pms-folio'
 import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller, otaNumberError } from '@/lib/pms-staff'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -37,11 +38,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   const guestProfile = pr
     ? { ...pr, pms_reservations: undefined, other_stays: (pr.pms_reservations ?? []).filter((r) => r.id !== id && r.status !== 'cancelled').length }
     : null
-  const active = (lines.data ?? []).filter((l) => !l.voided)
-  const charges = active.filter((l) => Number(l.amount) > 0).reduce((s, l) => s + Number(l.amount), 0)
-  const paid = -active.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount), 0)
-  const iva = active.reduce((s, l) => s + Number(l.iva_amount ?? 0), 0)
-  const ish = active.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0)
+  const totals = folioTotals(lines.data ?? [])
   const { data: tcfg } = await c.db.from('tenants').select('booking_config').eq('id', c.tenantId).single()
   const bc = (tcfg?.booking_config ?? {}) as { tax_iva_pct?: number; tax_ish_pct?: number }
   return NextResponse.json({
@@ -50,7 +47,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     profile: guestProfile,
     folio: lines.data ?? [],
     events: events.data ?? [],
-    totals: { iva: Math.round(iva * 100) / 100, ish: Math.round(ish * 100) / 100, charges: Math.round(charges * 100) / 100, paid: Math.round(paid * 100) / 100, balance: Math.round((charges - paid) * 100) / 100 },
+    totals,
   })
 }
 

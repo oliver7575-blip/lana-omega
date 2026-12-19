@@ -16,7 +16,7 @@ interface Detail {
   }
   folio: { id: string; kind: string; description: string; amount: number; night?: string | null; iva_amount: number; ish_amount: number; stripe_payment_intent: string | null; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
   events: { event_type: string; detail: string | null; by_whom: string | null; created_at: string }[]
-  totals: { charges: number; paid: number; balance: number; iva: number; ish: number }
+  totals: { charges: number; paid: number; refunded: number; balance: number; iva: number; ish: number }
   tax?: { iva: number; ish: number }
   profile: { id: string; name: string; language: string | null; preferences: string | null; notes: string | null; tags: string[]; vip: boolean; do_not_rebook: boolean; other_stays: number } | null
 }
@@ -94,6 +94,10 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   const nights = nightsBetween(r.check_in, r.check_out)
   const isOta = r.ota_collects
   const taxPct = d.tax ?? { iva: 16, ish: 3 }
+  // How much of a Stripe payment can still be refunded (payment minus refunds already made on it).
+  const refundLeft = (p: { amount: number; stripe_payment_intent: string | null }) => Math.round((-Number(p.amount) - d.folio
+    .filter((x) => x.kind === 'refund' && !x.voided && x.stripe_payment_intent === p.stripe_payment_intent)
+    .reduce((s, x) => s + Number(x.amount), 0)) * 100) / 100
   // Platform bookings carry the platform's own reservation number.
   const hasSourceNo = ['booking_com', 'airbnb', 'expedia', 'other'].includes(r.source)
   const open = !['cancelled', 'checked_out', 'no_show'].includes(r.status)
@@ -234,7 +238,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <p className="font-semibold text-white">Guest bill</p>
             <span className="text-navy/60">Charges <span className="text-white">{money(d.totals.charges)}</span>
               <span className="text-[11px] text-navy/45"> (net {money(Math.round((d.totals.charges - d.totals.iva - d.totals.ish) * 100) / 100)} · IVA {money(d.totals.iva)} · ISH {money(d.totals.ish)})</span></span>
-            <span className="text-navy/60">Paid <span className="text-white">{money(d.totals.paid)}</span></span>
+            <span className="text-navy/60">Paid <span className="text-white">{money(d.totals.paid)}</span>
+              {d.totals.refunded > 0 && <span className="text-[11px] text-navy/45"> (received {money(d.totals.paid + d.totals.refunded)} · refunded {money(d.totals.refunded)})</span>}</span>
             <span className="text-navy/60">Balance <span className={`font-semibold ${!isOta && d.totals.balance > 0 ? 'text-amber-200' : 'text-white'}`}>{isOta ? `${money(d.totals.balance)} (paid via ${SOURCES[r.source]})` : money(d.totals.balance)}</span></span>
           </div>
           <table className="w-full text-[12px]">
@@ -262,12 +267,14 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                   <td className="pr-2 text-right tabular-nums">{isCharge ? money(Math.round((Number(l.amount) - iva - ish) * 100) / 100) : ''}</td>
                   <td className="pr-2 text-right tabular-nums text-navy/60">{isCharge ? money(iva) : ''}</td>
                   <td className="pr-2 text-right tabular-nums text-navy/60">{isCharge ? money(ish) : ''}</td>
-                  <td className={`pr-2 text-right tabular-nums ${l.amount < 0 ? 'text-emerald-300' : 'text-white'}`}>{money(l.amount)}</td>
+                  <td className={`pr-2 text-right tabular-nums ${l.kind === 'payment' ? 'text-emerald-300' : l.kind === 'refund' ? 'text-amber-200' : 'text-white'}`}>
+                    {l.kind === 'payment' ? `−${money(-l.amount)}` : l.kind === 'refund' ? `+${money(l.amount)}` : money(l.amount)}
+                  </td>
                   <td className="w-14 text-right">
                     {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[11px] text-red-300 hover:underline" disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
-                    {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && (
+                    {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && refundLeft(l) > 0.004 && (
                       <button className="text-[11px] text-amber-200 hover:underline" disabled={busy} onClick={() => {
-                        const v = prompt(`Refund how much to the guest's card? (max ${(-l.amount).toFixed(2)})`, String(-l.amount))
+                        const v = prompt(`Refund how much to the guest's card? (max ${refundLeft(l).toFixed(2)})`, refundLeft(l).toFixed(2))
                         if (v && Number(v) > 0) act({ action: 'stripe_refund', line_id: l.id, amount: Number(v) }, `Refund ${money(Number(v))} to the guest's card via Stripe? This cannot be undone.`)
                       }}>refund</button>
                     )}

@@ -9,6 +9,7 @@
  *  - When Stripe reports the Checkout Session paid, the payment is written to the guest bill
  *    (one line per session, idempotent), so verification ("the bill shows it") follows at once.
  */
+import { folioTotals } from '../pms-folio'
 import { createServiceClient } from '../supabase/service'
 import { stripe, stripeFor, toCents } from '../stripe'
 import { round2, type Eligibility, type ReservationFacts } from './rules'
@@ -100,8 +101,7 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
     if (!r) return null
     const { data: lines } = await db.from('pms_folio_lines').select('kind, amount, night').eq('tenant_id', tenantId).eq('reservation_id', r.id as string).eq('voided', false)
     const active = (lines ?? []) as { kind: string; amount: number; night: string | null }[]
-    const charges = active.filter((l) => Number(l.amount) > 0).reduce((s, l) => s + Number(l.amount), 0)
-    const paid = -active.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount), 0)
+    const { charges, paid } = folioTotals(active)
     const nights = active.filter((l) => l.kind === 'room').sort((a, b) => String(a.night).localeCompare(String(b.night)))
     const plan = r.pms_rate_plans as { deposit_nights?: number; prepay_full?: boolean } | null
     const depositGross = plan?.prepay_full ? charges : nights.slice(0, Math.max(0, Number(plan?.deposit_nights ?? 1))).reduce((s, l) => s + Number(l.amount), 0)
