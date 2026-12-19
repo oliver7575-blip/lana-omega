@@ -250,6 +250,8 @@ export async function pollPayment(db: SupabaseClient, be: PaymentBackend, ctx: P
       }
     }
   } else if (row.status === 'paid_unverified') {
+    // Re-read the link: for Omega PMS this (re)writes the payment onto the guest bill if it is missing.
+    if (row.link_id) await be.linkState(row.link_id).catch(() => null)
     if (await folioShowsPayment(be, row)) {
       patch.status = 'paid'
       patch.error = null

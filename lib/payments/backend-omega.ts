@@ -129,12 +129,14 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
       : meta.reservation_uuid ? [{ id: meta.reservation_uuid, amount: total }] : []
     for (let i = 0; i < parts.length; i++) {
       const { id: resId, amount } = parts[i]
-      await db.from('pms_folio_lines').upsert({
+      const { error: lineErr } = await db.from('pms_folio_lines').upsert({
         tenant_id: tenantId, reservation_id: resId, kind: 'payment', method: 'stripe',
         description: `Stripe payment (${meta.kind ?? 'payment'})${parts.length > 1 ? ` · room ${i + 1}/${parts.length}` : ''}`, amount: -amount,
         external_ref: parts.length > 1 ? `${String(session.id)}:${i}` : String(session.id),
         stripe_payment_intent: String(session.payment_intent ?? '') || null, created_by: 'Stripe',
       }, { onConflict: 'tenant_id,external_ref', ignoreDuplicates: true })
+      // Never confirm or report paid without the payment on the bill: surface the error so the check retries.
+      if (lineErr) throw new Error(`Could not record the Stripe payment on the bill: ${lineErr.message}`)
       // A booking-engine booking holds its rooms until the deposit/prepayment is paid: confirm it now.
       const { data: confirmed } = await db.from('pms_reservations').update({ status: 'confirmed', updated_at: new Date().toISOString() })
         .eq('id', resId).eq('tenant_id', tenantId).eq('status', 'pending_payment').select('id')
