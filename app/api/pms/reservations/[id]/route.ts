@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { dbError, forbidReadOnly, pmsCaller, type PmsCaller } from '@/lib/pms-staff'
+import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller } from '@/lib/pms-staff'
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -110,6 +110,15 @@ export async function PATCH(req: Request, ctx: Ctx) {
     case 'move': {
       // Calendar drag & drop: new room type / room / first night; price 'keep' | 'recalc' | 'custom' (net = before tax).
       const mode = String(b.mode ?? '')
+      const newType = String(b.room_type_id ?? '')
+      const newIn = b.check_in ? String(b.check_in) : res.check_in
+      const oldType = res.pms_reservation_rooms?.[0]?.room_type_id
+      if (newIn !== res.check_in || newType !== oldType) {
+        const n = Math.round((new Date(res.check_out + 'T00:00:00Z').getTime() - new Date(res.check_in + 'T00:00:00Z').getTime()) / 86400000)
+        const out = new Date(new Date(newIn + 'T00:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
+        const minErr = await minStayError(c, newType, newIn, out)
+        if (minErr) return NextResponse.json({ error: minErr }, { status: 400 })
+      }
       const { data: moved, error } = await c.db.rpc('pms_move_reservation', {
         p_tenant: c.tenantId,
         p_res: id,

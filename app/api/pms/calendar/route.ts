@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const days = Math.min(62, Math.max(1, Number(url.searchParams.get('days') || 21)))
   const to = new Date(new Date(from + 'T00:00:00Z').getTime() + days * DAY).toISOString().slice(0, 10)
 
-  const [types, rooms, res, todayRes] = await Promise.all([
+  const [types, rooms, res, todayRes, rates] = await Promise.all([
     c.db.from('pms_room_types').select('id, name, sort_order').eq('tenant_id', c.tenantId).eq('active', true).order('sort_order'),
     c.db.from('pms_rooms').select('id, name, room_type_id, sort_order').eq('tenant_id', c.tenantId).eq('active', true).order('sort_order'),
     c.db.from('pms_reservations')
@@ -26,8 +26,9 @@ export async function GET(req: Request) {
     c.db.from('pms_reservations').select('id, status, check_in, check_out')
       .eq('tenant_id', c.tenantId).in('status', ['confirmed', 'checked_in', 'checked_out'])
       .lte('check_in', today).gte('check_out', today),
+    c.db.from('pms_rates').select('room_type_id, night, price, min_stay, closed').eq('tenant_id', c.tenantId).gte('night', from).lt('night', to),
   ])
-  const err = types.error || rooms.error || res.error || todayRes.error
+  const err = types.error || rooms.error || res.error || todayRes.error || rates.error
   if (err) return dbError(err, 500)
 
   const bookings = (res.data ?? []).flatMap((r) =>
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
   const occupied = t.filter((r) => r.check_in <= today && r.check_out > today).length
   return NextResponse.json({
     from, days, today,
-    roomTypes: types.data, rooms: rooms.data, bookings,
+    roomTypes: types.data, rooms: rooms.data, bookings, rates: rates.data,
     summary: {
       arrivals: t.filter((r) => r.check_in === today).length,
       arrived: t.filter((r) => r.check_in === today && r.status !== 'confirmed').length,

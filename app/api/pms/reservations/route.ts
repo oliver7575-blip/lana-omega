@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { dbError, forbidReadOnly, pmsCaller } from '@/lib/pms-staff'
+import { dbError, forbidReadOnly, minStayError, pmsCaller } from '@/lib/pms-staff'
 
 const SELECT =
   'id, code, status, source, channel_booking_id, check_in, check_out, adults, children, guest_name, guest_phone, guest_email, total, ota_collects, estimated_arrival, created_at, ' +
@@ -45,6 +45,10 @@ export async function POST(req: Request) {
     'guest_name', 'guest_email', 'guest_phone', 'guest_country', 'estimated_arrival', 'notes', 'total']
   const payload: Record<string, unknown> = Object.fromEntries(allowed.filter((k) => b[k] !== undefined && b[k] !== null).map((k) => [k, String(b[k])]))
   payload.created_by = c.who
+  if (payload.room_type_id && payload.check_in && payload.check_out) {
+    const minErr = await minStayError(c, String(payload.room_type_id), String(payload.check_in), String(payload.check_out))
+    if (minErr) return NextResponse.json({ error: minErr }, { status: 400 })
+  }
   const { data, error } = await c.db.rpc('pms_create_reservation', { p_tenant: c.tenantId, p: payload })
   if (error) return dbError(error)
   return NextResponse.json(data)

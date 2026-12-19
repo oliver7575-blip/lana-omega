@@ -13,6 +13,7 @@ interface CalData {
   roomTypes: { id: string; name: string }[]
   rooms: { id: string; name: string; room_type_id: string }[]
   bookings: Booking[]
+  rates: { room_type_id: string; night: string; price: number | null; min_stay: number; closed: boolean }[]
   summary: { arrivals: number; arrived: number; departures: number; departed: number; inHouse: number; occupied: number; totalRooms: number }
 }
 
@@ -46,6 +47,16 @@ export default function PmsCalendarPage() {
   useEffect(load, [load])
 
   const dates = Array.from({ length: DAYS }, (_, i) => addDays(from, i))
+
+  async function saveMinStay(typeId: string, night: string, value: string, old: number) {
+    const min = value.trim() === '' ? 1 : Math.floor(Number(value))
+    if (!(min >= 1) || min > 365) { setError('Minimum nights must be 1–365'); load(); return }
+    if (min === old) return
+    try {
+      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], from: night, to: night, min_stay: min }) })
+      load()
+    } catch (e) { setError((e as Error).message) }
+  }
   const cols = `150px repeat(${DAYS}, minmax(34px, 1fr))`
 
   function bar(b: Booking, key: string) {
@@ -156,7 +167,24 @@ export default function PmsCalendarPage() {
               const unassigned = lanes(data.bookings.filter((b) => b.roomTypeId === t.id && !b.roomId && b.status !== 'checked_out'))
               return (
                 <div key={t.id}>
-                  <div className="border-b border-line bg-white/[0.03] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-navy/70">Type {t.name}</div>
+                  <div className="grid border-b border-line bg-white/[0.03]" style={{ gridTemplateColumns: cols }}>
+                    <div className="px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-navy/70">Type {t.name}
+                      <span className="ml-1 font-normal normal-case tracking-normal text-navy/40">min nights →</span>
+                    </div>
+                    {dates.map((d) => {
+                      const r = data.rates.find((x) => x.room_type_id === t.id && x.night === d)
+                      const min = r?.min_stay ?? 1
+                      return (
+                        <div key={d} className={`border-l border-line/60 text-center ${r?.closed ? 'bg-red-500/10' : ''}`}
+                          title={`Type ${t.name} · ${d}: ${r?.price != null ? `$${r.price} before tax` : 'no price'}${r?.closed ? ' · closed' : ''} · min ${min} nights`}>
+                          <input key={`${d}-${min}`} defaultValue={min} inputMode="numeric"
+                            onBlur={(e) => saveMinStay(t.id, d, e.target.value, min)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                            className={`w-full bg-transparent text-center text-[10px] focus:bg-paper focus:text-white focus:outline-none ${min > 1 ? 'font-semibold text-amber-200' : 'text-navy/35'}`} />
+                        </div>
+                      )
+                    })}
+                  </div>
                   {typeRooms.map((r) => (
                     <div key={r.id} className="grid border-b border-line/60" style={{ gridTemplateColumns: cols }}>
                       <div style={{ gridColumn: 1, gridRow: 1 }} className="truncate px-2 text-[12px] leading-[26px] text-white">{r.name}</div>
@@ -177,7 +205,7 @@ export default function PmsCalendarPage() {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-navy/45">Click an empty day to start a booking there. Drag a booking to another room, room type or day to move it. Green outline = checked in; faded = checked out.</p>
+      <p className="mt-2 text-[11px] text-navy/45">Click an empty day to start a booking there. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; faded = checked out.</p>
       {move && data && (
         <MoveDialog target={move} roomTypes={data.roomTypes} rooms={data.rooms}
           onClose={() => setMove(null)} onDone={() => { setMove(null); load() }} />

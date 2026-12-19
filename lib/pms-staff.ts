@@ -58,3 +58,17 @@ export function forbidReadOnly(c: PmsCaller) {
 export function dbError(err: { message?: string } | null | undefined, status = 400) {
   return NextResponse.json({ error: err?.message ?? 'Something went wrong' }, { status })
 }
+
+/**
+ * Minimum-stay rule from the rates calendar: the arrival night's "min nights" must be met.
+ * Returns an error message, or null when the stay is long enough.
+ */
+export async function minStayError(c: PmsCaller, roomTypeId: string, checkIn: string, checkOut: string): Promise<string | null> {
+  const nights = Math.round((new Date(checkOut + 'T00:00:00Z').getTime() - new Date(checkIn + 'T00:00:00Z').getTime()) / 86400000)
+  const { data } = await c.db.from('pms_rates').select('min_stay, pms_room_types(name)')
+    .eq('tenant_id', c.tenantId).eq('room_type_id', roomTypeId).eq('night', checkIn).maybeSingle()
+  const min = Number(data?.min_stay ?? 1)
+  if (nights >= min) return null
+  const name = (data?.pms_room_types as unknown as { name: string } | null)?.name ?? ''
+  return `Minimum stay for ${name ? `Type ${name} ` : ''}arriving ${checkIn} is ${min} nights`
+}

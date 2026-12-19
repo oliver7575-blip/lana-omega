@@ -47,6 +47,17 @@ export default function RatesPage() {
     } catch (e) { setError((e as Error).message) }
   }
 
+  async function saveMinStay(typeId: string, night: string, value: string) {
+    const old = rates.get(`${typeId}|${night}`)?.min_stay ?? 1
+    const min = value.trim() === '' ? 1 : Math.floor(Number(value))
+    if (!(min >= 1) || min > 365) { setError('Minimum nights must be 1–365'); load(); return }
+    if (min === old) return
+    try {
+      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], from: night, to: night, min_stay: min }) })
+      load()
+    } catch (e) { setError((e as Error).message) }
+  }
+
   async function applyBulk() {
     setError(null); setMsg(null)
     const body: Record<string, unknown> = { room_type_ids: bulk.types, from: bulk.from, to: bulk.to, weekdays: bulk.weekdays }
@@ -110,7 +121,7 @@ export default function RatesPage() {
         <button className={btnGhost} onClick={() => setFrom(addDays(from, -DAYS))}>‹</button>
         <button className={btnGhost} onClick={() => setFrom(today)}>Today</button>
         <button className={btnGhost} onClick={() => setFrom(addDays(from, DAYS))}>›</button>
-        <span className="text-[11px] text-navy/45">Click a price to change one night. Small number = rooms sold / rooms of that type.</span>
+        <span className="text-[11px] text-navy/45">Click a price to change one night. Under it: rooms sold / rooms of that type · minimum nights for arrivals that day (click to change).</span>
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-line">
@@ -137,8 +148,15 @@ export default function RatesPage() {
                         onBlur={(e) => saveCell(t.id, d, e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
                         className="w-full rounded bg-transparent text-center text-[12px] text-white placeholder:text-red-300/60 focus:bg-paper focus:outline-none" />
-                      <div className="text-[9px] leading-tight text-navy/45">
-                        {s}/{units}{r && r.min_stay > 1 ? ` · ${r.min_stay}n` : ''}{r?.closed ? ' · closed' : ''}
+                      <div className="flex items-center justify-center gap-0.5 text-[9px] leading-tight text-navy/45">
+                        <span>{s}/{units}</span>
+                        <span>·</span>
+                        <input key={`min-${d}-${r?.min_stay ?? 1}`} defaultValue={r?.min_stay ?? 1} inputMode="numeric" title="Minimum nights when arriving this day"
+                          onBlur={(e) => saveMinStay(t.id, d, e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                          className={`w-5 rounded bg-transparent text-center focus:bg-paper focus:text-white focus:outline-none ${(r?.min_stay ?? 1) > 1 ? 'font-semibold text-amber-200' : ''}`} />
+                        <span>n</span>
+                        {r?.closed ? <span className="text-red-300">· closed</span> : null}
                       </div>
                     </div>
                   )
