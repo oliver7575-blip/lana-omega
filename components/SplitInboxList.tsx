@@ -13,7 +13,7 @@ const CHANNEL_CLS: Record<string, string> = {
   instagram: 'bg-[#c2417c]/35 text-[#ffb0d3]',
   widget: 'bg-white/10 text-navy/70',
 }
-const CHANNEL_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Email', instagram: 'Instagram', widget: 'Website' }
+const CHANNEL_LABEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Email', instagram: 'Instagram', widget: 'Website', ota: 'Booking.com / Airbnb' }
 
 /** "Needs me" is the same thing as an open escalation: handling one in Escalations (or here) clears the other. */
 const needsMe = (r: InboxListRow) => Boolean(r.needsAttention)

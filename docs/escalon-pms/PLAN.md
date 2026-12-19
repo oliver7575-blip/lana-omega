@@ -111,3 +111,34 @@ and guest bills. Channex only relays prices/availability out and bookings in.
       (same one-checked-in-per-room rule).
 - [x] Minimum nights (Oliver 2026-12-19): editable per day and room type in the Rates calendar (and in bulk);
       enforced on new bookings and on moves (arrival day's minimum), and in Lana's availability. Lana quotes prices incl. taxes. Bar POS prices stay tax-included (separate rule).
+
+## Guest chat via Channex Messages (Booking.com / Airbnb / Expedia)
+
+Decided 2026-12-19: Escalón's OTA guests are handled by Lana inside the OTA's own chat (no phone
+number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.ts`.
+
+- **In:** Channex `message` webhook (`send_data: true`, same `x-omega-secret` header) →
+  `/api/webhooks/channex/[tenantId]` → message filed in an `ota` conversation (one per Channex
+  thread, table `pms_channex_threads`) → Lana answers in the same chat after an 8 s debounce,
+  unless staff took over or the channel is off. Messages the team writes in the OTA extranet show
+  as staff messages. Duplicates are ignored (`messages.external_id = 'cx:<id>'`).
+- **Out:** `sendOtaMessage()` → `POST /message_threads/:id/messages` (or `/bookings/:id/messages`
+  when no thread exists yet). Staff replies from the panel in an `ota` conversation go the same way.
+- **Welcome:** a NEW booking revision from Channex → Lana writes a short welcome into that booking's
+  chat (once per booking, `sent_reminders` 'new_reservation'). No phone numbers, links or payment talk.
+- **Switches:** Integrations → Guest channels shows "Booking.com / Airbnb chat" and "Welcome in
+  Booking.com / Airbnb chat" for hotels with Channex connected (`channel_settings.ota` / `.ota_welcome`).
+- **Lana's rules in this chat:** plain text; never phone/WhatsApp/email/links or moving off-platform;
+  never payments (OTA collects); booking already identified (no confirmation number asked).
+- **DB:** `supabase/migrations/20261219_escalon_pms_channex_messages.sql` — APPLIED to escalon-pms
+  2026-12-19. MUST also be applied to lana-omega before merging this branch (adds 'ota' to
+  `conversations_channel_check`).
+
+### To switch it on (Channex side)
+- [ ] Install the **Messages** app on the Escalón property in Channex (Applications). Without it
+      Channex answers 403 and nothing is sent.
+- [ ] Re-run **Setup** on PMS → Channels: it now also creates the guest-chat webhook.
+- [ ] Booking.com: messaging must be enabled for the connection; Airbnb: works once the listing is
+      connected through Channex.
+- [ ] Test on staging with Channex's Booking.com / Airbnb test accounts: guest message → Lana reply,
+      panel reply, new test booking → welcome.

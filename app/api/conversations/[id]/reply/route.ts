@@ -4,6 +4,7 @@ import { sendWhatsAppMessage } from '@/lib/whatsapp-send'
 import { instagramConnection, sendInstagramText } from '@/lib/instagram'
 import { createServiceClient } from '@/lib/supabase/service'
 import { sendTenantEmail } from '@/lib/email'
+import { sendStaffOtaReply } from '@/lib/channex-messages'
 
 const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -174,6 +175,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       igsid && integration?.credentials
         ? await sendInstagramText(instagramConnection(integration.credentials, integration.config), igsid, content.trim())
         : { success: false, error: 'Instagram integration not fully configured' }
+  }
+
+  if (target.channel === 'ota') {
+    deliveryResult = await sendStaffOtaReply(conversation.tenant_id as string, target.id, content.trim(), message.id as string)
   }
 
   return NextResponse.json({ message, deliveryResult })

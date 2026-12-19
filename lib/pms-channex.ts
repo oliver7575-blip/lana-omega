@@ -166,6 +166,35 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
     steps.push('Booking webhook already exists')
   }
 
+  // Guest chat webhook (Booking.com / Airbnb / Expedia messages → Lana). Same secret header; send_data so the
+  // message text arrives in the webhook. Needs the Channex "Messages" app installed on the property.
+  const creds2 = decryptCredentials<{ api_key: string; webhook_secret?: string; webhook_id?: string; message_webhook_id?: string }>(
+    (await db.from('tenant_integrations').select('credentials').eq('id', row.id).single()).data?.credentials as EncryptedPayload
+  )
+  if (!creds2.message_webhook_id && creds2.webhook_secret) {
+    try {
+      const res = await channex<{ data: { id: string } }>(conn, '/webhooks', {
+        method: 'POST',
+        body: JSON.stringify({
+          webhook: {
+            property_id: conn.propertyId,
+            callback_url: `${appOrigin}/api/webhooks/channex/${tenantId}`,
+            event_mask: 'message',
+            headers: { 'x-omega-secret': creds2.webhook_secret },
+            is_active: true,
+            send_data: true,
+          },
+        }),
+      })
+      await db.from('tenant_integrations').update({ credentials: encryptCredentials({ ...creds2, message_webhook_id: res.data.id }) }).eq('id', row.id)
+      steps.push(`Guest chat webhook created → ${appOrigin}`)
+    } catch (e) {
+      steps.push(`Guest chat webhook NOT created: ${(e as Error).message}`)
+    }
+  } else if (creds2.message_webhook_id) {
+    steps.push('Guest chat webhook already exists')
+  }
+
   await logChannex(db, tenantId, 'setup', true, steps.join(' · '))
   return steps
 }
@@ -426,6 +455,7 @@ export async function pullBookings(tenantId: string): Promise<string> {
   const revs = (feed.data ?? []).map(flatten)
   let applied = 0
   let failed = 0
+  const newBookings: string[] = []
   let minDate: string | null = null
   let maxDate: string | null = null
 
@@ -440,6 +470,7 @@ export async function pullBookings(tenantId: string): Promise<string> {
     if (stored?.result !== 'applied') {
       try {
         const ids = await applyRevision(db, tenantId, rev)
+        if (rev.status === 'new') newBookings.push(...ids)
         await db.from('pms_channex_revisions').update({ result: 'applied', error: null, reservation_ids: ids, processed_at: new Date().toISOString() })
           .eq('tenant_id', tenantId).eq('revision_id', rev.id)
         applied++
@@ -458,6 +489,17 @@ export async function pullBookings(tenantId: string): Promise<string> {
 
   // Bookings change availability on every channel: push the affected dates back out.
   if (minDate && maxDate) await pushAriSafe(tenantId, addDays(minDate, -31), addDays(maxDate, 31))
+  // New OTA bookings: Lana welcomes the guest in the Booking.com / Airbnb chat (once per booking).
+  if (newBookings.length) {
+    const { sendOtaWelcome } = await import('./channex-messages')
+    for (const id of newBookings) {
+      try {
+        await sendOtaWelcome(tenantId, id)
+      } catch (e) {
+        await logChannex(db, tenantId, 'message', false, `Welcome failed: ${(e as Error).message}`)
+      }
+    }
+  }
   const summary = `${revs.length} revision${revs.length === 1 ? '' : 's'} · ${applied} applied · ${failed} failed`
   if (revs.length) await logChannex(db, tenantId, 'pull', failed === 0, summary)
   return summary

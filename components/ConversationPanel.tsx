@@ -20,7 +20,7 @@ import WhatsAppText from '@/components/WhatsAppText'
 import LocalTime from '@/components/LocalTime'
 
 const SENDER: Record<string, string> = { guest: 'Guest', lana: 'Lana', staff: 'Staff' }
-const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Email', instagram: 'Instagram', widget: 'Website chat' }
+const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Email', instagram: 'Instagram', widget: 'Website chat', ota: 'Booking.com / Airbnb chat' }
 
 export default async function ConversationPanel({ id, embedded = false }: { id: string; embedded?: boolean }) {
   const { supabase, staff } = await requireStaff()

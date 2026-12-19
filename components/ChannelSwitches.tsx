@@ -6,14 +6,16 @@ const ROWS = [
   { key: 'whatsapp', label: 'WhatsApp', help: 'Lana replies to guest WhatsApp messages. When off, messages still arrive in the Inbox for staff.' },
   { key: 'widget', label: 'Website chat', help: 'Lana answers in the chat on your website. When off, visitors are told the chat is offline.' },
   { key: 'instagram', label: 'Instagram', help: 'Lana replies to Instagram direct messages. When off, messages still arrive in the Inbox for staff.' },
+  { key: 'ota', label: 'Booking.com / Airbnb chat', help: 'Lana answers guests in the Booking.com, Airbnb and Expedia chat (through Channex). When off, messages still arrive in the Inbox for staff.', channex: true },
+  { key: 'ota_welcome', label: 'Welcome in Booking.com / Airbnb chat', help: 'When a new Booking.com, Airbnb or Expedia booking arrives, Lana sends the guest a short welcome in that platform’s chat.', channex: true },
   { key: 'email_replies', label: 'Email replies', help: 'Lana answers guest emails she can answer from the knowledge base (arrival times, questions about the stay, directions…); anything else is left for staff. When off, arrival times are still saved to Cloudbeds but no email is sent.' },
-] as const
+] as { key: 'whatsapp' | 'widget' | 'instagram' | 'ota' | 'ota_welcome' | 'email_replies'; label: string; help: string; channex?: boolean }[]
 
 type ChannelKey = (typeof ROWS)[number]['key']
 
 /** Beta-style on/off switches per guest messaging channel. */
 export default function ChannelSwitches() {
-  const [state, setState] = useState<(Record<ChannelKey, boolean> & { canEdit: boolean }) | null>(null)
+  const [state, setState] = useState<(Record<ChannelKey, boolean> & { canEdit: boolean; hasChannex?: boolean }) | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export default function ChannelSwitches() {
   async function toggle(key: ChannelKey) {
     if (!state) return
     const enabled = !state[key]
-    if (!enabled && !confirm(`Turn off Lana on ${key === 'whatsapp' ? 'WhatsApp' : key === 'instagram' ? 'Instagram' : key === 'email_replies' ? 'email replies' : 'the website chat'}?`)) return
+    if (!enabled && !confirm(`Turn off Lana on ${key === 'whatsapp' ? 'WhatsApp' : key === 'instagram' ? 'Instagram' : key === 'email_replies' ? 'email replies' : key === 'ota' ? 'the Booking.com / Airbnb chat' : key === 'ota_welcome' ? 'the Booking.com / Airbnb welcome' : 'the website chat'}?`)) return
     setState({ ...state, [key]: enabled })
     const res = await fetch('/api/channels', {
       method: 'PATCH',
@@ -42,7 +44,7 @@ export default function ChannelSwitches() {
       <p className="mb-2.5 text-[12px] text-navy/55">Turn Lana on or off for each guest messaging channel.</p>
       {error && <p className="mb-2 text-[12px] text-red-300">{error}</p>}
       <div className="space-y-2">
-        {ROWS.map((r) => {
+        {ROWS.filter((r) => !r.channex || state?.hasChannex).map((r) => {
           const on = Boolean(state?.[r.key])
           const disabled = !state?.canEdit
           return (
