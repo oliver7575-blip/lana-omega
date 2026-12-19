@@ -24,6 +24,17 @@ function NewReservation() {
   const [f, setF] = useState({ guest_name: '', guest_phone: '', guest_email: '', guest_country: '', adults: '2', children: '0', estimated_arrival: '', channel_booking_id: '', notes: '', total: '' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // "New reservation for this guest" from a guest profile: fill in their details.
+  const profileId = sp.get('guest')
+  const [profileName, setProfileName] = useState<string | null>(null)
+  useEffect(() => {
+    if (!profileId) return
+    api<{ guest: { name: string; phone: string | null; email: string | null; country: string | null } }>(`/api/pms/guests/${profileId}`)
+      .then(({ guest: g }) => {
+        setProfileName(g.name)
+        setF((x) => ({ ...x, guest_name: g.name, guest_phone: g.phone ?? '', guest_email: g.email ?? '', guest_country: g.country ?? '' }))
+      }).catch(() => {})
+  }, [profileId])
 
   useEffect(() => {
     if (!checkIn || !checkOut || checkOut <= checkIn) { setQuote(null); setQuoteErr('Check-out must be after check-in'); return }
@@ -50,7 +61,7 @@ function NewReservation() {
     try {
       const r = await api<{ id: string }>('/api/pms/reservations', {
         method: 'POST',
-        body: JSON.stringify({ ...f, check_in: checkIn, check_out: checkOut, room_type_id: typeId, room_id: roomId || undefined, rate_plan: plan, source, total: f.total || undefined }),
+        body: JSON.stringify({ ...f, check_in: checkIn, check_out: checkOut, room_type_id: typeId, room_id: roomId || undefined, rate_plan: plan, source, total: f.total || undefined, profile_id: profileId || undefined }),
       })
       window.location.href = `/pms/reservations/${r.id}`
     } catch (e) {
@@ -125,7 +136,7 @@ function NewReservation() {
           </section>
 
           <section className="grid gap-2 rounded-lg border border-line bg-surface/40 p-3 text-[12px] text-navy/60 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 sm:col-span-2">Guest name *<input className={input} value={f.guest_name} onChange={set('guest_name')} /></label>
+            <label className="flex flex-col gap-1 sm:col-span-2">Guest name *<input className={input} value={f.guest_name} onChange={set('guest_name')} />{profileName && <span className="text-[11px] text-emerald-300">Linked to guest profile: {profileName}</span>}</label>
             <label className="flex flex-col gap-1">Phone (WhatsApp)<input className={input} value={f.guest_phone} onChange={set('guest_phone')} placeholder="+52 …" /></label>
             <label className="flex flex-col gap-1">Email<input className={input} value={f.guest_email} onChange={set('guest_email')} /></label>
             <label className="flex flex-col gap-1">Country<input className={input} value={f.guest_country} onChange={set('guest_country')} /></label>

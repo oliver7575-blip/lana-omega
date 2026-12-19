@@ -72,10 +72,11 @@ export const input =
 export const btn = 'rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50'
 export const btnGhost = 'rounded-md border border-line px-3 py-1 text-[13px] text-navy hover:bg-white/5 disabled:opacity-50'
 
-export function PmsTabs({ active }: { active: 'calendar' | 'reservations' | 'rates' | 'rooms' | 'channels' }) {
+export function PmsTabs({ active }: { active: 'calendar' | 'reservations' | 'guests' | 'rates' | 'rooms' | 'channels' }) {
   const tabs: [string, string, string][] = [
     ['calendar', '/pms', 'Calendar'],
     ['reservations', '/pms/reservations', 'Reservations'],
+    ['guests', '/pms/guests', 'Guests'],
     ['rates', '/pms/rates', 'Rates'],
     ['rooms', '/pms/rooms', 'Rooms & rate plans'],
     ['channels', '/pms/channels', 'Channels'],

@@ -15,6 +15,7 @@ interface Detail {
   folio: { id: string; kind: string; description: string; amount: number; iva_amount: number; ish_amount: number; stripe_payment_intent: string | null; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
   events: { event_type: string; detail: string | null; by_whom: string | null; created_at: string }[]
   totals: { charges: number; paid: number; balance: number; iva: number; ish: number }
+  profile: { id: string; name: string; language: string | null; preferences: string | null; notes: string | null; tags: string[]; vip: boolean; do_not_rebook: boolean; other_stays: number } | null
 }
 
 export default function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -105,8 +106,22 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
       <h1 className="mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
       <PmsTabs active="reservations" />
 
+      {d.profile && (d.profile.preferences || d.profile.notes || d.profile.do_not_rebook || d.profile.language || d.profile.tags.length > 0) && (
+        <div className="mb-3 rounded-lg border border-[#8fb4ff]/25 bg-white/[0.04] px-3 py-2 text-[12.5px] text-navy/85">
+          <span className="mr-2 text-[11px] uppercase tracking-wide text-navy/50">Guest profile</span>
+          {d.profile.do_not_rebook && <span className="mr-2 font-semibold text-red-300">Do not rebook.</span>}
+          {d.profile.language && <span className="mr-2">Speaks {d.profile.language.toUpperCase()}.</span>}
+          {d.profile.tags.map((t) => <span key={t} className="mr-1 rounded bg-white/10 px-1 text-[11px]">{t}</span>)}
+          {d.profile.preferences && <p className="mt-0.5"><span className="text-navy/50">Preferences:</span> {d.profile.preferences}</p>}
+          {d.profile.notes && <p className="mt-0.5"><span className="text-navy/50">Staff notes:</span> {d.profile.notes}</p>}
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-[18px] font-semibold text-white">{r.guest_name}</h2>
+        <h2 className="text-[18px] font-semibold text-white">
+          {d.profile ? <a href={`/pms/guests/${d.profile.id}`} className="hover:underline" title="Open guest profile">{r.guest_name}</a> : r.guest_name}
+        </h2>
+        {d.profile?.vip && <span className="rounded bg-amber-400/20 px-1.5 text-[11px] font-semibold text-amber-200">VIP</span>}
+        {d.profile && d.profile.other_stays > 0 && <span className="rounded bg-emerald-400/15 px-1.5 text-[11px] text-emerald-200">Returning · {d.profile.other_stays} other stay{d.profile.other_stays > 1 ? 's' : ''}</span>}
         <span className="font-mono text-[13px] text-navy/60">{r.code}</span>
         <StatusPill status={r.status} />
         <span className="text-[12px] text-navy/55">{SOURCES[r.source] ?? r.source}{r.channel_booking_id ? ` · ${r.channel_booking_id}` : ''}</span>

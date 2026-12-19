@@ -18,6 +18,7 @@ import { notifyStaff, dispatchEscalation } from '@/lib/escalation'
 import { parseEscalationContacts, findEscalationContact } from '@/lib/escalation-contacts'
 import { buildRoomPhotosTool } from '@/lib/room-photos'
 import { buildBookingLinkInstruction } from '@/lib/booking-link'
+import { profileContextForPhone } from '@/lib/guest-profiles'
 import { AVAILABILITY_INSTRUCTION, buildAvailabilityTool } from '@/lib/availability-tool'
 import { buildKnowledgeBaseSection } from '@/lib/knowledge-base'
 import { buildLiveNotesSection } from '@/lib/live-notes'
@@ -1017,6 +1018,9 @@ async function replyToConversation(args: {
     ? `The guest's WhatsApp display name is "${guestName}". This is only a display name — don't treat it as confirming their identity or reservation.\n\n`
     : ''
 
+  // Omega PMS hotels: what the hotel knows about this guest (stays, language, preferences, staff notes).
+  const profileContextText = await profileContextForPhone(supabase, tenantId, guest.phone as string | null).catch(() => '')
+
   const channelInstruction = `\n\nCHANNEL: You are replying on WhatsApp. Keep replies short and conversational. For emphasis use single asterisks (*like this*), never double asterisks, headings, tables or Markdown links — paste URLs as plain text. If several guest messages arrive in a row, answer them together in one reply. Messages in square brackets describe a photo, voice note or other attachment the guest sent. Your own earlier turns that start with ${STAFF_PREFIX} were written by a person on the team, not by you: stay consistent with what they said and never start your reply with that marker.\n\nNO REPLY: If the guest's latest message(s) only close the conversation — a thank-you, "ok", "perfecto", "listo", a farewell, or just an emoji/reaction — with no new question or request, reply with exactly ${NO_REPLY_TOKEN} and nothing else. EXCEPTION: if your previous message asked the guest for something (a confirmation number, name, reservation, arrival time) and they have not supplied it — e.g. they answer "sí, no hay problema, gracias" without the information — do NOT use ${NO_REPLY_TOKEN}: politely ask again for exactly what is missing (confirmation number, or full name and arrival dates) so the arrival time can be saved to the right reservation. The guest will then receive no message, which is what we want. Never answer a thank-you with "you're welcome" or another farewell.`
 
   // ---- History (most recent HISTORY_LIMIT messages) --------------------------
@@ -1068,6 +1072,7 @@ async function replyToConversation(args: {
     (tenant?.ai_persona_prompt ??
       'You are a helpful, warm hotel concierge assistant. Answer guest questions clearly and concisely.') +
     buildKnowledgeBaseSection(tenant?.knowledge_base as string | null) +
+    profileContextText +
     (guestInHouse ? await buildLiveNotesSection(tenantId) : '') +
     buildBookingLinkInstruction(tenant?.booking_config as Record<string, unknown>) +
     (pms?.checkAvailability ? AVAILABILITY_INSTRUCTION : '') +

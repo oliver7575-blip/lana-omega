@@ -23,12 +23,20 @@ export async function GET(_req: Request, ctx: Ctx) {
   const { data, error } = await load(c, id)
   if (error) return dbError(error, 500)
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const [lines, events] = await Promise.all([
+  const profileId = (data as { profile_id?: string | null }).profile_id ?? null
+  const [lines, events, profile] = await Promise.all([
     c.db.from('pms_folio_lines').select('id, kind, description, amount, tax_amount, iva_amount, ish_amount, method, night, voided, created_by, created_at, stripe_payment_intent')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at'),
     c.db.from('pms_reservation_events').select('event_type, detail, by_whom, created_at')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at', { ascending: false }),
+    profileId
+      ? c.db.from('guest_profiles').select('id, name, language, preferences, notes, tags, vip, do_not_rebook, pms_reservations(id, status)').eq('id', profileId).maybeSingle()
+      : Promise.resolve({ data: null }),
   ])
+  const pr = profile.data as (Record<string, unknown> & { pms_reservations?: { id: string; status: string }[] }) | null
+  const guestProfile = pr
+    ? { ...pr, pms_reservations: undefined, other_stays: (pr.pms_reservations ?? []).filter((r) => r.id !== id && r.status !== 'cancelled').length }
+    : null
   const active = (lines.data ?? []).filter((l) => !l.voided)
   const charges = active.filter((l) => Number(l.amount) > 0).reduce((s, l) => s + Number(l.amount), 0)
   const paid = -active.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount), 0)
@@ -36,6 +44,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   const ish = active.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0)
   return NextResponse.json({
     reservation: data,
+    profile: guestProfile,
     folio: lines.data ?? [],
     events: events.data ?? [],
     totals: { iva: Math.round(iva * 100) / 100, ish: Math.round(ish * 100) / 100, charges: Math.round(charges * 100) / 100, paid: Math.round(paid * 100) / 100, balance: Math.round((charges - paid) * 100) / 100 },

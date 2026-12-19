@@ -22,6 +22,7 @@ import { dispatchEscalation } from './escalation'
 import { parseEscalationContacts, findEscalationContact } from './escalation-contacts'
 import { buildKnowledgeBaseSection } from './knowledge-base'
 import { buildBookingLinkInstruction } from './booking-link'
+import { profileContextForReservation } from './guest-profiles'
 import { AVAILABILITY_INSTRUCTION, buildAvailabilityTool } from './availability-tool'
 import { RESERVATION_CHANGES } from './non-guest'
 import { isPlaceholderPhone } from './phone'
@@ -400,6 +401,7 @@ async function lanaReply(
     bookingContext(c.res, c.label) +
     (tenant?.ai_persona_prompt ?? 'You are a helpful, warm hotel concierge assistant.') +
     buildKnowledgeBaseSection(tenant?.knowledge_base) +
+    (await profileContextForReservation(db, tenantId, c.res?.id).catch(() => '')) +
     buildBookingLinkInstruction(tenant?.booking_config ?? {}) +
     (pms?.checkAvailability ? AVAILABILITY_INSTRUCTION : '') +
     otaChannelInstruction(c.label) +

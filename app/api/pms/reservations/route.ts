@@ -52,6 +52,12 @@ export async function POST(req: Request) {
   }
   const { data, error } = await c.db.rpc('pms_create_reservation', { p_tenant: c.tenantId, p: payload })
   if (error) return dbError(error)
+  // Booked from a guest's profile: keep it on that profile, whatever the trigger matched.
+  const resId = (data as { id?: string } | null)?.id
+  if (resId && typeof b.profile_id === 'string' && /^[0-9a-f-]{36}$/i.test(b.profile_id)) {
+    const { data: prof } = await c.db.from('guest_profiles').select('id').eq('id', b.profile_id).eq('tenant_id', c.tenantId).is('merged_into', null).maybeSingle()
+    if (prof) await c.db.from('pms_reservations').update({ profile_id: prof.id }).eq('id', resId).eq('tenant_id', c.tenantId)
+  }
   after(() => pushAriSafe(c.tenantId, String(payload.check_in), String(payload.check_out)))
   return NextResponse.json(data)
 }
