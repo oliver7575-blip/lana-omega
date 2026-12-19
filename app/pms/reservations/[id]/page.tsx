@@ -12,9 +12,9 @@ interface Detail {
     pms_reservation_rooms: { id: string; room_type_id: string; room_id: string | null; pms_room_types: { name: string } | null; pms_rooms: { name: string } | null }[]
     pms_rate_plans: { name: string; kind: string; refundable: boolean; free_cancel_days: number | null; deposit_nights: number; prepay_full: boolean } | null
   }
-  folio: { id: string; kind: string; description: string; amount: number; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
+  folio: { id: string; kind: string; description: string; amount: number; iva_amount: number; ish_amount: number; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
   events: { event_type: string; detail: string | null; by_whom: string | null; created_at: string }[]
-  totals: { charges: number; paid: number; balance: number }
+  totals: { charges: number; paid: number; balance: number; iva: number; ish: number }
 }
 
 export default function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -169,7 +169,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
           <div className="mb-2 flex flex-wrap items-center gap-3">
             <p className="font-semibold text-white">Guest bill</p>
-            <span className="text-navy/60">Charges <span className="text-white">{money(d.totals.charges)}</span></span>
+            <span className="text-navy/60">Charges <span className="text-white">{money(d.totals.charges)}</span>
+              <span className="text-[11px] text-navy/45"> (net {money(Math.round((d.totals.charges - d.totals.iva - d.totals.ish) * 100) / 100)} · IVA {money(d.totals.iva)} · ISH {money(d.totals.ish)})</span></span>
             <span className="text-navy/60">Paid <span className="text-white">{money(d.totals.paid)}</span></span>
             <span className="text-navy/60">Balance <span className={`font-semibold ${!isOta && d.totals.balance > 0 ? 'text-amber-200' : 'text-white'}`}>{isOta ? `${money(d.totals.balance)} (paid via ${SOURCES[r.source]})` : money(d.totals.balance)}</span></span>
           </div>
@@ -178,7 +179,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               {d.folio.map((l) => (
                 <tr key={l.id} className={`border-t border-line/60 ${l.voided ? 'text-navy/35 line-through' : 'text-navy/80'}`}>
                   <td className="py-1 pr-2 text-navy/50">{new Date(l.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
-                  <td className="pr-2">{l.description}</td>
+                  <td className="pr-2">{l.description}{Number(l.iva_amount) > 0 && <span className="text-[10px] text-navy/45"> · IVA {money(l.iva_amount)}{Number(l.ish_amount) > 0 ? ` · ISH ${money(l.ish_amount)}` : ''}</span>}</td>
                   <td className="pr-2 text-navy/50">{l.kind}{l.method ? ` · ${l.method}` : ''}</td>
                   <td className={`pr-2 text-right ${l.amount < 0 ? 'text-emerald-300' : 'text-white'}`}>{money(l.amount)}</td>
                   <td className="w-12 text-right">

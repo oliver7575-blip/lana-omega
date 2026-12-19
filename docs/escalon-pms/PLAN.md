@@ -101,4 +101,5 @@ and guest bills. Channex only relays prices/availability out and bookings in.
       OTA notice, guest bill with payments/charges/void, history), /pms/rates (28-day grid + bulk by period/weekday),
       /pms/rooms (rename types/rooms, guests, rate-plan discounts/policies). Sidebar shows PMS for pms_omega hotels;
       login/home open /pms for them.
-- [ ] Room-night tax (IVA/ISH) split on folio lines — rates are tax-included; split not yet decided
+- [x] Tax split (Oliver 2026-12-19): prices tax-included; room nights IVA 16% + ISH 3%, extras IVA only
+      (trigger pms_folio_tax, rates in tenants.booking_config tax_iva_pct / tax_ish_pct). Shown per line and as bill totals.

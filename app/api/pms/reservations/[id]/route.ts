@@ -21,7 +21,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (error) return dbError(error, 500)
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const [lines, events] = await Promise.all([
-    c.db.from('pms_folio_lines').select('id, kind, description, amount, tax_amount, method, night, voided, created_by, created_at')
+    c.db.from('pms_folio_lines').select('id, kind, description, amount, tax_amount, iva_amount, ish_amount, method, night, voided, created_by, created_at')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at'),
     c.db.from('pms_reservation_events').select('event_type, detail, by_whom, created_at')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at', { ascending: false }),
@@ -29,11 +29,13 @@ export async function GET(_req: Request, ctx: Ctx) {
   const active = (lines.data ?? []).filter((l) => !l.voided)
   const charges = active.filter((l) => Number(l.amount) > 0).reduce((s, l) => s + Number(l.amount), 0)
   const paid = -active.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount), 0)
+  const iva = active.reduce((s, l) => s + Number(l.iva_amount ?? 0), 0)
+  const ish = active.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0)
   return NextResponse.json({
     reservation: data,
     folio: lines.data ?? [],
     events: events.data ?? [],
-    totals: { charges: Math.round(charges * 100) / 100, paid: Math.round(paid * 100) / 100, balance: Math.round((charges - paid) * 100) / 100 },
+    totals: { iva: Math.round(iva * 100) / 100, ish: Math.round(ish * 100) / 100, charges: Math.round(charges * 100) / 100, paid: Math.round(paid * 100) / 100, balance: Math.round((charges - paid) * 100) / 100 },
   })
 }
 
