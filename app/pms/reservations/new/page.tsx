@@ -129,7 +129,7 @@ function NewReservation() {
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-navy/60">
                 Room
                 <select className={input} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-                  <option value="">Assign later</option>
+                  <option value="">First free room (automatic)</option>
                   {selected.freeRooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
               </div>

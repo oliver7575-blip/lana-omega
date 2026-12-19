@@ -110,6 +110,10 @@ begin
 
   -- Rates are BEFORE tax: the folio trigger (pms_folio_tax) adds IVA + ISH to each night, so the
   -- reservation total is what the guest pays = the sum of the taxed room lines.
+  -- No room chosen: take the first room of the type that is free for the whole stay (Oliver 2026-12-19).
+  if v_room is null then
+    perform pms_auto_assign_room(p_tenant, v_rr, coalesce(nullif(p->>'created_by', ''), 'system'));
+  end if;
   update pms_reservations set total = (select coalesce(sum(amount), 0) from pms_folio_lines where reservation_id = v_res and kind = 'room')
    where id = v_res returning total into v_total;
 
@@ -171,3 +175,36 @@ end $$;
 revoke all on function public.pms_create_reservation(uuid, jsonb) from public, anon, authenticated;
 revoke all on function public.pms_cancel_reservation(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.pms_assign_room(uuid, uuid, uuid, text) from public, anon, authenticated;
+
+-- Automatic room assignment (applied as migration pms_auto_assign_room): first room of the type, in room order,
+-- free on every night of the stay. Null when no single room is free for the whole stay (staff assign by hand).
+create or replace function public.pms_auto_assign_room(p_tenant uuid, p_rr uuid, p_by text default 'system')
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_type uuid; v_res uuid; v_in date; v_out date; v_room uuid; v_room_name text; v_status text;
+begin
+  select rr.room_type_id, rr.reservation_id, r.check_in, r.check_out, r.status
+    into v_type, v_res, v_in, v_out, v_status
+    from pms_reservation_rooms rr join pms_reservations r on r.id = rr.reservation_id
+   where rr.id = p_rr and rr.tenant_id = p_tenant and rr.room_id is null;
+  if v_type is null or v_status in ('cancelled', 'no_show') then return null; end if;
+  perform pg_advisory_xact_lock(hashtext('pms:' || v_type::text));
+  select ro.id, ro.name into v_room, v_room_name
+    from pms_rooms ro
+   where ro.tenant_id = p_tenant and ro.room_type_id = v_type and ro.active
+     and not exists (select 1 from pms_room_assignments a where a.room_id = ro.id and a.night >= v_in and a.night < v_out)
+   order by ro.sort_order, ro.name
+   limit 1;
+  if v_room is null then return null; end if;
+  begin
+    insert into pms_room_assignments (tenant_id, room_id, night, reservation_room_id)
+    select p_tenant, v_room, d::date, p_rr from generate_series(v_in, v_out - 1, interval '1 day') d;
+  exception when unique_violation then
+    return null;
+  end;
+  update pms_reservation_rooms set room_id = v_room where id = p_rr;
+  insert into pms_reservation_events (tenant_id, reservation_id, event_type, detail, by_whom)
+  values (p_tenant, v_res, 'room_assigned', v_room_name || ' (assigned automatically)', p_by);
+  return v_room;
+end $$;
+revoke all on function public.pms_auto_assign_room(uuid, uuid, text) from public, anon, authenticated;
