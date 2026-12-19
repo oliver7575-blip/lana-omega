@@ -103,4 +103,7 @@ and guest bills. Channex only relays prices/availability out and bookings in.
       login/home open /pms for them.
 - [x] Taxes (Oliver 2026-12-19): rates are BEFORE tax. Room nights + IVA 16% + ISH 3%, extras + IVA 16%
       (trigger pms_folio_tax adds them; folio amount = gross; reservation total = what the guest pays).
-      Walk-in reservations: no taxes (Oliver). Lana quotes prices incl. taxes. Bar POS prices stay tax-included (separate rule).
+      Walk-in reservations: no taxes (Oliver).
+- [x] Calendar drag & drop (Oliver 2026-12-19): drag a booking to another room / room type / day; dialog asks
+      keep price, recalculate from the new type's rates (same rate plan) or enter a new price (before tax).
+      DB function pms_move_reservation (20261219_escalon_pms_move.sql). Checked-in guests: room only, not dates. Lana quotes prices incl. taxes. Bar POS prices stay tax-included (separate rule).

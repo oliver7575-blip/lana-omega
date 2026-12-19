@@ -107,6 +107,22 @@ export async function PATCH(req: Request, ctx: Ctx) {
       await event('check_in_undone')
       break
     }
+    case 'move': {
+      // Calendar drag & drop: new room type / room / first night; price 'keep' | 'recalc' | 'custom' (net = before tax).
+      const mode = String(b.mode ?? '')
+      const { data: moved, error } = await c.db.rpc('pms_move_reservation', {
+        p_tenant: c.tenantId,
+        p_res: id,
+        p_type: String(b.room_type_id ?? ''),
+        p_room: b.room_id ? String(b.room_id) : null,
+        p_check_in: b.check_in ? String(b.check_in) : null,
+        p_mode: mode,
+        p_net: mode === 'custom' ? Number(b.net) : null,
+        p_by: c.who,
+      })
+      if (error) return dbError(error)
+      return NextResponse.json({ ok: true, ...(moved as object) })
+    }
     case 'cancel': {
       const { error } = await c.db.rpc('pms_cancel_reservation', { p_tenant: c.tenantId, p_res: id, p_by: c.who })
       if (error) return dbError(error)

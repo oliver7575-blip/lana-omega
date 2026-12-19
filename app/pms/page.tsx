@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PmsTabs, SOURCE_BAR, SOURCES, addDays, api, btnGhost, fmtDate, hotelToday, weekday } from '@/components/pms/shared'
+import { PmsTabs, SOURCE_BAR, SOURCES, addDays, api, btnGhost, fmtDate, hotelToday, nightsBetween, weekday } from '@/components/pms/shared'
+import MoveDialog, { type MoveTarget } from '@/components/pms/MoveDialog'
 
 interface Booking {
   reservationId: string; reservationRoomId: string; code: string; status: string; source: string
@@ -33,6 +34,10 @@ export default function PmsCalendarPage() {
   const [from, setFrom] = useState(addDays(today, -2))
   const [data, setData] = useState<CalData | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Drag & drop: the booking being dragged and which of its nights was grabbed.
+  const [drag, setDrag] = useState<{ b: Booking; offset: number } | null>(null)
+  const [dropAt, setDropAt] = useState<string | null>(null)
+  const [move, setMove] = useState<MoveTarget | null>(null)
 
   const load = useCallback(() => {
     setError(null)
@@ -47,22 +52,52 @@ export default function PmsCalendarPage() {
     const start = b.checkIn < from ? 0 : dates.indexOf(b.checkIn)
     const endIdx = b.checkOut > dates[DAYS - 1] ? DAYS : dates.indexOf(b.checkOut)
     if (start < 0 || endIdx <= start) return null
+    const movable = b.status === 'confirmed' || b.status === 'checked_in'
     return (
       <a key={key} href={`/pms/reservations/${b.reservationId}`}
+        draggable={movable}
+        onDragStart={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect()
+          const span = endIdx - start
+          const grabbed = Math.min(span - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * span)))
+          const hidden = b.checkIn < from ? nightsBetween(b.checkIn, from) : 0
+          e.dataTransfer.effectAllowed = 'move'
+          e.dataTransfer.setData('text/plain', b.reservationId)
+          setDrag({ b, offset: grabbed + hidden })
+        }}
+        onDragEnd={() => { setDrag(null); setDropAt(null) }}
         title={`${b.guestName} · ${b.code} · ${SOURCES[b.source] ?? b.source} · ${fmtDate(b.checkIn)}–${fmtDate(b.checkOut)}`}
         style={{ gridColumn: `${start + 2} / ${endIdx + 2}`, gridRow: 1 }}
-        className={`z-10 mx-[2px] my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''}`}>
+        className={`z-10 mx-[2px] my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${drag ? 'pointer-events-none' : ''} ${drag?.b.reservationRoomId === b.reservationRoomId ? 'opacity-40' : ''} ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''}`}>
         {b.guestName}
       </a>
     )
   }
 
   function cells(roomTypeId: string, roomId: string | null) {
-    return dates.map((d, i) => (
-      <a key={d} href={`/pms/reservations/new?check_in=${d}&check_out=${addDays(d, 1)}&room_type_id=${roomTypeId}${roomId ? `&room_id=${roomId}` : ''}`}
-        style={{ gridColumn: i + 2, gridRow: 1 }}
-        className={`h-[26px] border-l border-line/60 hover:bg-white/5 ${d === today ? 'bg-clay/10' : ''} ${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? 'bg-white/[0.02]' : ''}`} />
-    ))
+    const rowKey = `${roomTypeId}|${roomId ?? ''}`
+    return dates.map((d, i) => {
+      // Highlight the nights the dragged booking would land on.
+      const target = drag && dropAt?.startsWith(rowKey + '|') ? addDays(dropAt.split('|')[2], -drag.offset) : null
+      const nights = drag ? nightsBetween(drag.b.checkIn, drag.b.checkOut) : 0
+      const lit = target != null && d >= target && d < addDays(target, nights)
+      return (
+        <a key={d} href={`/pms/reservations/new?check_in=${d}&check_out=${addDays(d, 1)}&room_type_id=${roomTypeId}${roomId ? `&room_id=${roomId}` : ''}`}
+          style={{ gridColumn: i + 2, gridRow: 1 }}
+          onDragOver={(e) => { if (drag) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dropAt !== `${rowKey}|${d}`) setDropAt(`${rowKey}|${d}`) } }}
+          onDrop={(e) => {
+            e.preventDefault()
+            if (!drag) return
+            const b = drag.b
+            // A checked-in guest can change room but not dates.
+            const checkIn = b.status === 'checked_in' ? b.checkIn : addDays(d, -drag.offset)
+            setDrag(null); setDropAt(null)
+            if (checkIn === b.checkIn && roomTypeId === b.roomTypeId && (roomId ?? null) === (b.roomId ?? null)) return
+            setMove({ booking: b, roomTypeId, roomId, checkIn })
+          }}
+          className={`h-[26px] border-l border-line/60 hover:bg-white/5 ${lit ? 'bg-clay/30' : d === today ? 'bg-clay/10' : ''} ${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? 'bg-white/[0.02]' : ''}`} />
+      )
+    })
   }
 
   return (
@@ -142,7 +177,11 @@ export default function PmsCalendarPage() {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-navy/45">Click an empty day to start a booking there. Green outline = checked in; faded = checked out.</p>
+      <p className="mt-2 text-[11px] text-navy/45">Click an empty day to start a booking there. Drag a booking to another room, room type or day to move it. Green outline = checked in; faded = checked out.</p>
+      {move && data && (
+        <MoveDialog target={move} roomTypes={data.roomTypes} rooms={data.rooms}
+          onClose={() => setMove(null)} onDone={() => { setMove(null); load() }} />
+      )}
     </div>
   )
 }
