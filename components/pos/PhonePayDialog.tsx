@@ -60,8 +60,11 @@ export default function PhonePayDialog({ pay, onPaid, onReturned, onClose }: {
         <p className="mb-3 text-3xl font-semibold">{money(pay.amount)}</p>
         {status === 'waiting' && (
           <>
-            <div className="mx-auto mb-3 aspect-square w-full max-w-[280px] overflow-hidden rounded-2xl bg-white p-2">
-              {qr ? <img src={qr} alt="Scan to pay" className="h-full w-full" /> : <div className="flex h-full items-center justify-center text-sm text-stone-500">Loading…</div>}
+            {/* Fixed square, image centred inside it (the QR image already has its own white margin). */}
+            <div className="mx-auto mb-3 flex h-[260px] w-[260px] items-center justify-center overflow-hidden rounded-2xl bg-white">
+              {qr
+                ? <img src={qr} alt="Scan to pay" width={244} height={244} className="block h-[244px] w-[244px] max-w-none object-contain" style={{ imageRendering: 'pixelated' }} />
+                : <span className="text-sm text-stone-500">Loading…</span>}
             </div>
             <p className="text-base font-semibold">Scan with your phone camera to pay — or send the link</p>
             <p className="mb-1 text-sm" style={{ color: C.mute }}>Card · Apple Pay · Google Pay · Link</p>
