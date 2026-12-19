@@ -52,13 +52,25 @@ function Booking({ slug }: { slug: string }) {
   const [accept, setAccept] = useState(false)
   const [paying, setPaying] = useState(false)
 
+  // Links from Lana / the website can carry the stay: ?check_in=2027-01-10 or 20270110, &check_out=…, &adults=2, &children=0, &lang=es
+  const [autoSearch, setAutoSearch] = useState(false)
   useEffect(() => {
+    const day = (v: string | null) => {
+      const d = (v ?? '').replace(/-/g, '')
+      return /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : null
+    }
     fetch(`/api/book/${slug}`).then(async (r) => {
       if (r.status === 404) return setNotFound(true)
       const j = (await r.json()) as Avail
       setHotel(j.hotel)
-      setCheckIn(sp.get('check_in') || j.hotel.today)
-      setCheckOut(sp.get('check_out') || addDays(sp.get('check_in') || j.hotel.today, 2))
+      const ci = day(sp.get('check_in'))
+      const co = day(sp.get('check_out'))
+      const validIn = ci && ci >= j.hotel.today ? ci : null
+      setCheckIn(validIn || j.hotel.today)
+      setCheckOut(validIn && co && co > validIn ? co : addDays(validIn || j.hotel.today, 2))
+      const a = Number(sp.get('adults')); if (a >= 1 && a <= 8) setAdults(Math.floor(a))
+      const c = Number(sp.get('children')); if (c >= 0 && c <= 6) setChildren(Math.floor(c))
+      if (validIn && co && co > validIn) setAutoSearch(true)
     }).catch(() => setNotFound(true))
   }, [slug, sp])
 
@@ -71,6 +83,12 @@ function Booking({ slug }: { slug: string }) {
       setAvail(j)
     } catch (e) { setError((e as Error).message); setAvail(null) } finally { setLoading(false) }
   }
+
+  // Dates came with the link: show the rooms straight away.
+  useEffect(() => {
+    if (autoSearch && checkIn && checkOut) { setAutoSearch(false); search() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSearch, checkIn, checkOut])
 
   async function pay() {
     if (!cart.length || !avail || !split) return
