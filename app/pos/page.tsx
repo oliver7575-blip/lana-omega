@@ -18,6 +18,7 @@ type Sel = { kind: 'table' | 'room'; slot: number }
 
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+const m2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const tabTotal = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.price * i.quantity, 0)
 const tabCount = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.quantity, 0)
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}${Math.random().toString(36).slice(2, 10)}`)
@@ -49,6 +50,7 @@ export default function PosPage() {
   const [lastSized, setLastSized] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
   const [testMode, setTestMode] = useState(true)
+  const [taxRate, setTaxRate] = useState(16)
   const [sel, setSel] = useState<Sel | null>(null)
   const [category, setCategory] = useState<string | null>(null)
   const [manual, setManual] = useState<Record<number, Guest>>({})
@@ -85,7 +87,7 @@ export default function PosPage() {
 
   useEffect(() => {
     fetch('/api/pos/menu').then((r) => r.json()).then((j) => setItems((j.items ?? []).filter((i: Item) => i.active)))
-    fetch('/api/pos/settings').then((r) => r.json()).then((j) => setTestMode(j.testMode !== false))
+    fetch('/api/pos/settings').then((r) => r.json()).then((j) => { setTestMode(j.testMode !== false); if (typeof j.taxRate === 'number') setTaxRate(j.taxRate) })
     fetch('/api/pos/tables').then((r) => r.json()).then((j) => { setTables(j.tables ?? []); setRoomSpots(j.rooms ?? {}); if (Array.isArray(j.areas)) setAreas(j.areas) })
     loadTabs(); loadGuests()
     const t = setInterval(loadTabs, 8000) // other devices' changes show up
@@ -313,21 +315,50 @@ export default function PosPage() {
           {selGuest ? <><span style={{ color: C.mute }}>Guest </span><b>{selGuest.guestName}</b></> : <span style={{ color: C.mute }}>Choose the guest in this room…</span>}
         </button>
       )}
-      <ul className="space-y-2">
-        {(cur?.items ?? []).length === 0 && <li className="text-sm" style={{ color: C.mute }}>Tap items to add them to the tab.</li>}
-        {(cur?.items ?? []).map((i) => (
-          <li key={i.itemId} className="flex items-center justify-between gap-2">
-            <span className="min-w-0 flex-1 truncate text-base">{i.name}<span className="ml-2 text-sm" style={{ color: C.mute }}>{money(i.price * i.quantity)}</span></span>
-            <span className="flex items-center gap-2">
-              <RoundBtn onClick={() => adjust({ id: i.itemId, name: i.name, category: i.category, price: i.price }, -1)} label="−" />
-              <span className="w-6 text-center text-base">{i.quantity}</span>
-              <RoundBtn onClick={() => adjust({ id: i.itemId, name: i.name, category: i.category, price: i.price }, 1)} label="+" />
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex items-center justify-between pt-3 text-xl font-semibold" style={{ borderTop: `1px solid ${C.line}` }}>
-        <span>Total</span><span>{money(total)}</span>
+      {/* The bill: printed-receipt look with the breakdown. Menu prices already include IVA. */}
+      <div className="rounded-2xl px-4 pb-4 pt-3 shadow-lg" style={{ background: '#f4f1e4', color: '#1d2014', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+        <div className="text-center">
+          <p className="text-[11px] font-bold uppercase tracking-[0.3em]">Escalón · Bar</p>
+          <p className="mt-0.5 text-base font-bold">{title}</p>
+          <p className="text-[11px]" style={{ color: '#6b6a58' }}>
+            {cur?.opened_at && cur.id !== 'pending' ? `Opened ${new Date(cur.opened_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' })}` : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City' })}
+            {cur && cur.id !== 'pending' ? ` · Bill ${cur.id.slice(0, 6).toUpperCase()}` : ''}
+          </p>
+          {sel.kind === 'room' && selGuest && <p className="text-[11px]" style={{ color: '#6b6a58' }}>Guest: {selGuest.guestName}</p>}
+        </div>
+        <div className="my-2 border-t border-dashed" style={{ borderColor: '#9c9a84' }} />
+        <div className="grid grid-cols-[auto_1fr_auto] gap-x-3 text-[11px] font-bold uppercase" style={{ color: '#6b6a58' }}>
+          <span>Qty</span><span>Item</span><span className="text-right">Amount</span>
+        </div>
+        <ul className="mt-1 space-y-1.5">
+          {(cur?.items ?? []).length === 0 && <li className="py-3 text-center text-sm" style={{ color: '#6b6a58' }}>No items yet — tap the menu to add.</li>}
+          {(cur?.items ?? []).map((i) => (
+            <li key={i.itemId} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 text-sm">
+              <span className="flex items-center gap-1">
+                <button onClick={() => adjust({ id: i.itemId, name: i.name, category: i.category, price: i.price }, -1)} className="h-7 w-7 rounded-full text-base leading-none" style={{ background: '#e3dfcb' }} aria-label={`One less ${i.name}`}>−</button>
+                <span className="w-5 text-center font-bold">{i.quantity}</span>
+                <button onClick={() => adjust({ id: i.itemId, name: i.name, category: i.category, price: i.price }, 1)} className="h-7 w-7 rounded-full text-base leading-none" style={{ background: '#e3dfcb' }} aria-label={`One more ${i.name}`}>+</button>
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate">{i.name}</span>
+                <span className="block text-[11px]" style={{ color: '#6b6a58' }}>{i.quantity} × {m2(i.price)}</span>
+              </span>
+              <span className="text-right font-semibold tabular-nums">{m2(i.price * i.quantity)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="my-2 border-t border-dashed" style={{ borderColor: '#9c9a84' }} />
+        <dl className="space-y-0.5 text-sm tabular-nums">
+          <div className="flex justify-between"><dt>Items</dt><dd>{count}</dd></div>
+          <div className="flex justify-between"><dt>Subtotal (before IVA)</dt><dd>{m2(total / (1 + taxRate / 100))}</dd></div>
+          <div className="flex justify-between"><dt>IVA {taxRate}%</dt><dd>{m2(total - total / (1 + taxRate / 100))}</dd></div>
+        </dl>
+        <div className="mt-2 flex items-baseline justify-between border-t-2 pt-2 text-xl font-bold" style={{ borderColor: '#1d2014' }}>
+          <span>TOTAL</span><span className="tabular-nums">{m2(total)} <span className="text-xs font-normal">MXN</span></span>
+        </div>
+        <p className="mt-2 text-center text-[10px]" style={{ color: '#6b6a58' }}>
+          {sel.kind === 'room' ? `Charged to Room ${sel.slot}'s bill · prices include IVA` : 'Prices include IVA · ¡Gracias!'}
+        </p>
       </div>
       {error && <p className="text-sm text-red-300">{error}</p>}
       {sel.kind === 'table' ? (
@@ -698,6 +729,3 @@ function Btn({ children, solid, disabled, onClick }: { children: React.ReactNode
   )
 }
 
-function RoundBtn({ label, onClick }: { label: string; onClick: () => void }) {
-  return <button onClick={onClick} className="h-10 w-10 rounded-full text-xl" style={{ background: C.card, border: `1px solid ${C.line}` }}>{label}</button>
-}

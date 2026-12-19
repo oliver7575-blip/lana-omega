@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server'
-import { posCaller, posLockedReservation, posTestMode } from '@/lib/pos-auth'
+import { posCaller, posLockedReservation, posTaxRate, posTestMode } from '@/lib/pos-auth'
 import { usesOmegaPms } from '@/lib/pos-omega'
 
 export async function GET() {
   const c = await posCaller()
   if ('error' in c) return c.error
   // Omega's own PMS: charges go onto the hotel's own guest bills — there is no test mode.
-  if (await usesOmegaPms(c.db, c.tenantId)) return NextResponse.json({ testMode: false, omega: true, lockReservationId: null })
-  return NextResponse.json({ testMode: await posTestMode(c.db, c.tenantId), lockReservationId: await posLockedReservation(c.db, c.tenantId) })
+  const taxRate = await posTaxRate(c.db, c.tenantId) // IVA already inside the menu prices (shown on the bill)
+  if (await usesOmegaPms(c.db, c.tenantId)) return NextResponse.json({ testMode: false, omega: true, lockReservationId: null, taxRate })
+  return NextResponse.json({ testMode: await posTestMode(c.db, c.tenantId), lockReservationId: await posLockedReservation(c.db, c.tenantId), taxRate })
 }
 
 /** { lockReservationId: "123" | null } limits live charges to that one reservation. { live: true } sends charges to Cloudbeds for real; { live: false } goes back to test mode. */
