@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import ChannelTaxPanel from '@/components/pms/ChannelTaxPanel'
 import { PmsTabs, api, btn, btnGhost, fmtDate } from '@/components/pms/shared'
 
 interface Status {
@@ -107,6 +108,8 @@ export default function ChannelsPage() {
             )}
             <p className="mt-2 text-[11px] text-navy/45">A failed booking (for example no room free — an overbooking) stays unconfirmed in Channex and is retried on the next pull. Fix it here in the PMS, then pull again.</p>
           </section>
+
+          <ChannelTaxPanel />
 
           <section className="rounded-lg border border-line bg-surface/40 p-3">
             <p className="mb-2 text-[13px] font-semibold text-white">Sync log</p>

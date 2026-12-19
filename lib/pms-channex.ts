@@ -11,6 +11,7 @@
  *
  * Everything runs with the service client and an explicit tenantId (also used by the webhook).
  */
+import { channelTax, netFromChannel } from './pms-channel-tax'
 import { randomBytes } from 'crypto'
 import { createServiceClient } from './supabase/service'
 import { decryptCredentials, encryptCredentials, type EncryptedPayload } from './crypto'
@@ -344,7 +345,9 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
   const planOf = (cxId: string) => (plans ?? []).find((p) => Object.values((p.channex_rate_plan_ids ?? {}) as Record<string, string>).includes(cxId))?.kind ?? 'standard'
   const { data: tenant } = await db.from('tenants').select('booking_config').eq('id', tenantId).single()
   const cfg = (tenant?.booking_config ?? {}) as { tax_iva_pct?: number; tax_ish_pct?: number }
-  const taxFactor = 1 + (Number(cfg.tax_iva_pct ?? 16) + Number(cfg.tax_ish_pct ?? 3)) / 100
+  const ivaPct = Number(cfg.tax_iva_pct ?? 16), ishPct = Number(cfg.tax_ish_pct ?? 3)
+  // Per channel: does the platform's amount include taxes, and who pays ISH (PMS → Channels → Taxes per channel).
+  const tax = channelTax(cfg as Record<string, unknown>, sourceOf(rev.ota_name))
 
   const { data: existing } = await db.from('pms_reservations').select('id, status, channex_booking_id')
     .eq('tenant_id', tenantId).like('channex_booking_id', `${rev.booking_id}%`)
@@ -367,9 +370,9 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
     const room = rooms[i]
     const typeId = typeOf(room.room_type_id)
     if (!typeId) throw new Error(`Unknown Channex room type ${room.room_type_id}`)
-    // The OTA amount already includes taxes: store the net so that net + IVA + ISH = the OTA amount.
+    // The platform's amount → our net price (the bill then adds IVA, and ISH when we pay it).
     const gross = Number(room.amount ?? (rooms.length === 1 ? rev.amount : 0) ?? 0)
-    const net = Math.round((gross / taxFactor) * 100) / 100
+    const net = netFromChannel(gross, tax, ivaPct, ishPct)
     const cxKey = rooms.length > 1 ? `${rev.booking_id}:${i}` : rev.booking_id
     const current = mine.find((r) => r.channex_booking_id === cxKey)
     const checkIn = room.checkin_date ?? rev.arrival_date
