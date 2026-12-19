@@ -92,4 +92,13 @@ and guest bills. Channex only relays prices/availability out and bookings in.
 - [x] Vercel Preview env vars for branch `escalon-pms` only: NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY.
 - [ ] SUPABASE_SECRET_KEY for branch `escalon-pms` (Oliver: secret key can't be read via API)
 - [ ] Oliver signs up on the preview, then link his login as Escalón owner
-- [ ] Panel pages: room types/rooms, rate calendar, reservations, Dashview/Calendar, check-in/out
+- [x] Booking functions in the DB (`20261219_escalon_pms_booking.sql`, applied to escalon-pms): pms_create_reservation
+      (per-type lock, slot per night, room assignment, rate-plan discount + min nights, folio lines),
+      pms_cancel_reservation, pms_assign_room. Tested (3rd booking on a full night refused, weekly 7×1000 = 6125, clash refused).
+- [x] Panel: /pms calendar (rooms × 21 days, unassigned lanes, today's arrivals/departures/in house),
+      /pms/reservations (views + search), /pms/reservations/new (live availability + price per rate plan),
+      /pms/reservations/[id] (edit, assign room, check in/out with one-checked-in-per-room rule, no-show, cancel with
+      OTA notice, guest bill with payments/charges/void, history), /pms/rates (28-day grid + bulk by period/weekday),
+      /pms/rooms (rename types/rooms, guests, rate-plan discounts/policies). Sidebar shows PMS for pms_omega hotels;
+      login/home open /pms for them.
+- [ ] Room-night tax (IVA/ISH) split on folio lines — rates are tax-included; split not yet decided

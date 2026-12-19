@@ -35,7 +35,7 @@ interface ShellInfo {
   tenantName: string
   tenantId?: string
   tenants?: { id: string; name: string }[]
-  pms?: 'cloudbeds' | 'lodgify' | null
+  pms?: 'cloudbeds' | 'lodgify' | 'omega' | null
   brand?: string
   pos?: boolean
   unreadReservations: number
@@ -244,12 +244,26 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="space-y-1">
-        {item('/cloudbeds', info?.pms === 'lodgify' ? 'Lodgify' : 'Cloudbeds', BedIcon, pathname.startsWith('/cloudbeds'))}
-        <div className="ml-8 border-l border-line pl-2">
-          {sub('/cloudbeds', 'Dashboard', pathname === '/cloudbeds')}
-          {sub('/cloudbeds/calendar', 'Calendar', pathname.startsWith('/cloudbeds/calendar'))}
-          {sub('/reservations', 'Reservations', isReservations, info?.unreadReservations)}
-        </div>
+        {info?.pms === 'omega' ? (
+          <>
+            {item('/pms', 'PMS', BedIcon, pathname === '/pms')}
+            <div className="ml-8 border-l border-line pl-2">
+              {sub('/pms/reservations', 'Reservations', pathname.startsWith('/pms/reservations'))}
+              {sub('/pms/rates', 'Rates', pathname.startsWith('/pms/rates'))}
+              {sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
+              {sub('/reservations', 'Guest messages', isReservations, info?.unreadReservations)}
+            </div>
+          </>
+        ) : (
+          <>
+            {item('/cloudbeds', info?.pms === 'lodgify' ? 'Lodgify' : 'Cloudbeds', BedIcon, pathname.startsWith('/cloudbeds'))}
+            <div className="ml-8 border-l border-line pl-2">
+              {sub('/cloudbeds', 'Dashboard', pathname === '/cloudbeds')}
+              {sub('/cloudbeds/calendar', 'Calendar', pathname.startsWith('/cloudbeds/calendar'))}
+              {sub('/reservations', 'Reservations', isReservations, info?.unreadReservations)}
+            </div>
+          </>
+        )}
         {item('/inbox', 'Messages', MailIcon, isInbox)}
         {!info?.readOnly && <div className="ml-8 border-l border-line pl-2">
           {sub('/email-inquiries', 'Email Inquiries', pathname.startsWith('/email-inquiries'), info?.unreadEmails)}

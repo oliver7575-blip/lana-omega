@@ -41,7 +41,7 @@ function LoginForm() {
       setError(/invalid login|credentials/i.test(error.message) ? 'Usuario o contraseña incorrectos · Wrong username or password' : error.message)
       return
     }
-    router.push('/cloudbeds')
+    router.push('/')
     router.refresh()
   }
 

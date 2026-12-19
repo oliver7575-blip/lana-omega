@@ -1,0 +1,224 @@
+'use client'
+
+import { use, useCallback, useEffect, useMemo, useState } from 'react'
+import { PmsTabs, SOURCES, StatusPill, api, btn, btnGhost, fmtDate, hotelToday, input, money, nightsBetween } from '@/components/pms/shared'
+
+interface Detail {
+  reservation: {
+    id: string; code: string; status: string; source: string; channel_booking_id: string | null
+    check_in: string; check_out: string; adults: number; children: number
+    guest_name: string; guest_email: string | null; guest_phone: string | null; guest_country: string | null
+    estimated_arrival: string | null; notes: string | null; total: number; ota_collects: boolean; created_at: string
+    pms_reservation_rooms: { id: string; room_type_id: string; room_id: string | null; pms_room_types: { name: string } | null; pms_rooms: { name: string } | null }[]
+    pms_rate_plans: { name: string; kind: string; refundable: boolean; free_cancel_days: number | null; deposit_nights: number; prepay_full: boolean } | null
+  }
+  folio: { id: string; kind: string; description: string; amount: number; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
+  events: { event_type: string; detail: string | null; by_whom: string | null; created_at: string }[]
+  totals: { charges: number; paid: number; balance: number }
+}
+
+export default function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params)
+  const today = useMemo(() => hotelToday(), [])
+  const [d, setD] = useState<Detail | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [edit, setEdit] = useState<Record<string, string> | null>(null)
+  const [freeRooms, setFreeRooms] = useState<{ id: string; name: string }[]>([])
+  const [line, setLine] = useState({ kind: 'payment', amount: '', method: 'cash', description: '' })
+
+  const load = useCallback(() => {
+    api<Detail>(`/api/pms/reservations/${id}`).then((x) => { setD(x); setError(null) }).catch((e) => setError(e.message))
+  }, [id])
+  useEffect(load, [load])
+
+  // Rooms of the booked type that are free for the whole stay (plus the one it already has).
+  useEffect(() => {
+    if (!d) return
+    const r = d.reservation
+    const rr = r.pms_reservation_rooms[0]
+    if (!rr || ['cancelled', 'checked_out', 'no_show'].includes(r.status)) return
+    api<{ options: { roomTypeId: string; freeRooms: { id: string; name: string }[] }[] }>(`/api/pms/quote?check_in=${r.check_in}&check_out=${r.check_out}`)
+      .then((q) => {
+        const list = q.options.find((o) => o.roomTypeId === rr.room_type_id)?.freeRooms ?? []
+        if (rr.room_id && rr.pms_rooms && !list.some((x) => x.id === rr.room_id)) list.unshift({ id: rr.room_id, name: rr.pms_rooms.name })
+        setFreeRooms(list)
+      }).catch(() => setFreeRooms([]))
+  }, [d])
+
+  async function act(body: Record<string, unknown>, confirmText?: string) {
+    if (confirmText && !confirm(confirmText)) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api(`/api/pms/reservations/${id}`, { method: 'PATCH', body: JSON.stringify({ today, ...body }) })
+      setEdit(null)
+      load()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!d) return <div className="text-[13px] text-navy/55">{error ?? 'Loading…'}</div>
+  const r = d.reservation
+  const rr = r.pms_reservation_rooms[0]
+  const nights = nightsBetween(r.check_in, r.check_out)
+  const isOta = r.ota_collects
+  const open = !['cancelled', 'checked_out', 'no_show'].includes(r.status)
+  const plan = r.pms_rate_plans
+  const freeCancelUntil = plan?.free_cancel_days != null
+    ? new Date(new Date(r.check_in + 'T00:00:00Z').getTime() - plan.free_cancel_days * 86400000).toISOString().slice(0, 10) : null
+
+  const field = (k: string, label: string, type = 'text') => (
+    <label className="flex flex-col gap-1 text-[12px] text-navy/60">{label}
+      <input type={type} className={input} value={edit?.[k] ?? ''} onChange={(e) => setEdit({ ...(edit ?? {}), [k]: e.target.value })} />
+    </label>
+  )
+
+  return (
+    <div className="w-full max-w-5xl">
+      <h1 className="mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+      <PmsTabs active="reservations" />
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="text-[18px] font-semibold text-white">{r.guest_name}</h2>
+        <span className="font-mono text-[13px] text-navy/60">{r.code}</span>
+        <StatusPill status={r.status} />
+        <span className="text-[12px] text-navy/55">{SOURCES[r.source] ?? r.source}{r.channel_booking_id ? ` · ${r.channel_booking_id}` : ''}</span>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {r.status === 'confirmed' && <button className={btn} disabled={busy || r.check_in > today} title={r.check_in > today ? 'Check-in date has not arrived yet' : ''} onClick={() => act({ action: 'check_in' })}>Check in</button>}
+          {r.status === 'checked_in' && (
+            <button className={btn} disabled={busy}
+              onClick={() => act({ action: 'check_out' }, !isOta && d.totals.balance > 0 ? `Balance due ${money(d.totals.balance)}. Check out anyway?` : undefined)}>Check out</button>
+          )}
+          {r.status === 'checked_in' && <button className={btnGhost} disabled={busy} onClick={() => act({ action: 'undo_check_in' }, 'Undo the check-in?')}>Undo check-in</button>}
+          {r.status === 'confirmed' && r.check_in <= today && <button className={btnGhost} disabled={busy} onClick={() => act({ action: 'no_show' }, 'Mark as no-show? The room nights are released.')}>No-show</button>}
+          {r.status === 'confirmed' && (
+            <button className="rounded-md border border-red-500/40 px-3 py-1 text-[13px] text-red-300 hover:bg-red-500/10 disabled:opacity-50" disabled={busy}
+              onClick={() => act({ action: 'cancel' }, isOta
+                ? `Cancel in Omega?\n\nThis does NOT cancel it on ${SOURCES[r.source]}. Cancel it there too (or ask the guest to), otherwise the channel still counts it as booked.`
+                : 'Cancel this reservation? The room nights are released.')}>Cancel</button>
+          )}
+        </div>
+      </div>
+      {error && <p className="mb-3 rounded-md bg-red-500/10 px-3 py-2 text-[13px] text-red-300">{error}</p>}
+      {isOta && open && <p className="mb-3 rounded-md bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-200">{SOURCES[r.source]} collects payment for this booking — never ask the guest to pay. Cancelling here does not cancel it on {SOURCES[r.source]}.</p>}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px]">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="font-semibold text-white">Stay</p>
+          </div>
+          <dl className="grid grid-cols-[110px_1fr] gap-y-1 text-navy/80">
+            <dt className="text-navy/50">Dates</dt><dd className="text-white">{fmtDate(r.check_in, { weekday: 'short', day: 'numeric', month: 'short' })} → {fmtDate(r.check_out, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · {nights} night{nights === 1 ? '' : 's'}</dd>
+            <dt className="text-navy/50">Room type</dt><dd>{rr?.pms_room_types?.name ?? '—'}</dd>
+            <dt className="text-navy/50">Room</dt>
+            <dd>
+              {open ? (
+                <select className={input} value={rr?.room_id ?? ''} disabled={busy || r.status === 'checked_in'}
+                  onChange={(e) => act({ action: 'assign_room', reservation_room_id: rr?.id, room_id: e.target.value || null })}>
+                  <option value="">Unassigned</option>
+                  {freeRooms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              ) : (rr?.pms_rooms?.name ?? '—')}
+            </dd>
+            <dt className="text-navy/50">Guests</dt><dd>{r.adults} adult{r.adults === 1 ? '' : 's'}{r.children ? `, ${r.children} child${r.children === 1 ? '' : 'ren'}` : ''}</dd>
+            <dt className="text-navy/50">Rate</dt><dd>{plan?.name ?? '—'} · {money(r.total)}</dd>
+            <dt className="text-navy/50">Policy</dt>
+            <dd className="text-[12px]">{isOta ? `Set by ${SOURCES[r.source]}` : plan?.prepay_full ? 'Non-refundable, paid in full' : `Deposit ${plan?.deposit_nights ?? 1} night · free cancellation until ${freeCancelUntil ? fmtDate(freeCancelUntil, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</dd>
+            <dt className="text-navy/50">Arrival</dt><dd>{r.estimated_arrival?.slice(0, 5) ?? '—'}</dd>
+          </dl>
+        </section>
+
+        <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px]">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="font-semibold text-white">Guest</p>
+            {!edit && <button className={btnGhost} onClick={() => setEdit({
+              guest_name: r.guest_name, guest_phone: r.guest_phone ?? '', guest_email: r.guest_email ?? '', guest_country: r.guest_country ?? '',
+              estimated_arrival: r.estimated_arrival?.slice(0, 5) ?? '', adults: String(r.adults), children: String(r.children),
+              channel_booking_id: r.channel_booking_id ?? '', notes: r.notes ?? '',
+            })}>Edit</button>}
+          </div>
+          {!edit ? (
+            <dl className="grid grid-cols-[110px_1fr] gap-y-1 text-navy/80">
+              <dt className="text-navy/50">Phone</dt><dd>{r.guest_phone ?? '—'}</dd>
+              <dt className="text-navy/50">Email</dt><dd className="break-all">{r.guest_email ?? '—'}</dd>
+              <dt className="text-navy/50">Country</dt><dd>{r.guest_country ?? '—'}</dd>
+              <dt className="text-navy/50">Notes</dt><dd className="whitespace-pre-wrap">{r.notes ?? '—'}</dd>
+            </dl>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="sm:col-span-2">{field('guest_name', 'Name')}</div>
+              {field('guest_phone', 'Phone')}{field('guest_email', 'Email')}
+              {field('guest_country', 'Country')}{field('estimated_arrival', 'Estimated arrival', 'time')}
+              {field('adults', 'Adults', 'number')}{field('children', 'Children', 'number')}
+              {isOta && <div className="sm:col-span-2">{field('channel_booking_id', `${SOURCES[r.source]} number`)}</div>}
+              <label className="flex flex-col gap-1 text-[12px] text-navy/60 sm:col-span-2">Notes
+                <textarea rows={2} className={input} value={edit.notes ?? ''} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} />
+              </label>
+              <div className="flex gap-2 sm:col-span-2">
+                <button className={btn} disabled={busy} onClick={() => act({ action: 'edit', ...edit, adults: Number(edit.adults) || 1, children: Number(edit.children) || 0 })}>Save</button>
+                <button className={btnGhost} onClick={() => setEdit(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
+          <div className="mb-2 flex flex-wrap items-center gap-3">
+            <p className="font-semibold text-white">Guest bill</p>
+            <span className="text-navy/60">Charges <span className="text-white">{money(d.totals.charges)}</span></span>
+            <span className="text-navy/60">Paid <span className="text-white">{money(d.totals.paid)}</span></span>
+            <span className="text-navy/60">Balance <span className={`font-semibold ${!isOta && d.totals.balance > 0 ? 'text-amber-200' : 'text-white'}`}>{isOta ? `${money(d.totals.balance)} (paid via ${SOURCES[r.source]})` : money(d.totals.balance)}</span></span>
+          </div>
+          <table className="w-full text-[12px]">
+            <tbody>
+              {d.folio.map((l) => (
+                <tr key={l.id} className={`border-t border-line/60 ${l.voided ? 'text-navy/35 line-through' : 'text-navy/80'}`}>
+                  <td className="py-1 pr-2 text-navy/50">{new Date(l.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
+                  <td className="pr-2">{l.description}</td>
+                  <td className="pr-2 text-navy/50">{l.kind}{l.method ? ` · ${l.method}` : ''}</td>
+                  <td className={`pr-2 text-right ${l.amount < 0 ? 'text-emerald-300' : 'text-white'}`}>{money(l.amount)}</td>
+                  <td className="w-12 text-right">
+                    {!l.voided && l.kind !== 'room' && <button className="text-[11px] text-red-300 hover:underline" disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {r.status !== 'cancelled' && (
+            <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
+              <select className={input} value={line.kind} onChange={(e) => setLine({ ...line, kind: e.target.value })}>
+                <option value="payment">Payment received</option>
+                <option value="extra">Extra charge</option>
+                <option value="refund">Refund given</option>
+                <option value="adjustment">Adjustment</option>
+              </select>
+              <input type="number" min={0} step="0.01" className={`${input} w-28`} placeholder="Amount" value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
+              {(line.kind === 'payment' || line.kind === 'refund') && (
+                <select className={input} value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value })}>
+                  {['cash', 'card', 'transfer', 'stripe'].map((m) => <option key={m}>{m}</option>)}
+                </select>
+              )}
+              <input className={`${input} min-w-[180px] flex-1`} placeholder="Description (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
+              <button className={btn} disabled={busy || !(Number(line.amount) > 0)}
+                onClick={async () => { await act({ action: 'add_line', ...line, amount: Number(line.amount) }); setLine({ ...line, amount: '', description: '' }) }}>Add</button>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-line bg-surface/40 p-3 text-[12px] lg:col-span-2">
+          <p className="mb-1 font-semibold text-white">History</p>
+          {d.events.map((e, i) => (
+            <p key={i} className="text-navy/70">
+              <span className="text-navy/45">{new Date(e.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>{' '}
+              {e.event_type.replace(/_/g, ' ')}{e.detail ? ` · ${e.detail}` : ''}{e.by_whom ? <span className="text-navy/45"> — {e.by_whom}</span> : null}
+            </p>
+          ))}
+        </section>
+      </div>
+    </div>
+  )
+}

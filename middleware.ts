@@ -135,7 +135,7 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
 
   if (user && (isLoginPage || isSignupPage || isForgotPasswordPage || isResendConfirmationPage)) {
     const url = request.nextUrl.clone()
-    url.pathname = '/cloudbeds' // the Dashview is the start page after signing in
+    url.pathname = '/' // start page after signing in (Dashview, or the Omega PMS calendar)
     return NextResponse.redirect(url)
   }
 
