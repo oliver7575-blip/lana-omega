@@ -4,8 +4,9 @@ import type { createServiceClient } from './supabase/service'
  * mx / my: centre of the table on the property map, 0–1 (left→right, top→bottom); missing = automatic.
  * x / y were positions on the old plain floor plan and are no longer used.
  */
-export interface PosTable { slot: number; name: string; x?: number; y?: number; mx?: number; my?: number }
-export type RoomSpots = Record<string, { x: number; y: number }>
+export interface PosTable { slot: number; name: string; x?: number; y?: number; mx?: number; my?: number; mw?: number; mh?: number }
+/** Room tiles on the map: centre x / y, and w / h (share of the map) once resized. */
+export type RoomSpots = Record<string, { x: number; y: number; w?: number; h?: number }>
 type Db = ReturnType<typeof createServiceClient>
 
 const DEFAULT_TABLES: PosTable[] = Array.from({ length: 8 }, (_, i) => ({ slot: i + 1, name: `Table ${i + 1}` }))
@@ -31,10 +32,12 @@ export async function getRoomSpots(db: Db, tenantId: string): Promise<RoomSpots>
   return v && typeof v === 'object' ? v : {}
 }
 
-export async function saveRoomSpot(db: Db, tenantId: string, slot: number, x: number, y: number): Promise<string | null> {
+export async function saveRoomSpot(db: Db, tenantId: string, slot: number, x: number, y: number, size?: { w: number; h: number }): Promise<string | null> {
   const { data } = await db.from('tenants').select('channel_settings').eq('id', tenantId).single()
   const cs = (data?.channel_settings as Record<string, unknown>) ?? {}
-  const spots = { ...((cs.pos_room_spots as RoomSpots) ?? {}), [String(slot)]: { x, y } }
+  const old = ((cs.pos_room_spots as RoomSpots) ?? {})[String(slot)]
+  const keep = size ?? (old?.w && old?.h ? { w: old.w, h: old.h } : undefined)
+  const spots = { ...((cs.pos_room_spots as RoomSpots) ?? {}), [String(slot)]: { x, y, ...(keep ?? {}) } }
   const { error } = await db.from('tenants').update({ channel_settings: { ...cs, pos_room_spots: spots } }).eq('id', tenantId)
   return error ? error.message : null
 }
@@ -71,4 +74,14 @@ export async function saveMapAreas(db: Db, tenantId: string, areas: unknown): Pr
   else delete cs.pos_map_areas
   const { error } = await db.from('tenants').update({ channel_settings: cs }).eq('id', tenantId)
   return error ? { error: error.message } : { areas: clean }
+}
+
+/** Gives every room tile the same size (rooms keep their place; ones never moved get their default spot). */
+export async function sizeAllRooms(db: Db, tenantId: string, slots: { slot: number; x: number; y: number }[], w: number, h: number): Promise<string | null> {
+  const { data } = await db.from('tenants').select('channel_settings').eq('id', tenantId).single()
+  const cs = (data?.channel_settings as Record<string, unknown>) ?? {}
+  const spots: RoomSpots = { ...((cs.pos_room_spots as RoomSpots) ?? {}) }
+  for (const s of slots) spots[String(s.slot)] = { ...(spots[String(s.slot)] ?? { x: s.x, y: s.y }), w, h }
+  const { error } = await db.from('tenants').update({ channel_settings: { ...cs, pos_room_spots: spots } }).eq('id', tenantId)
+  return error ? error.message : null
 }

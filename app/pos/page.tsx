@@ -9,7 +9,10 @@ import SiteBackdrop, { AREA_KINDS, DEFAULT_AREAS, DEFAULT_ROOM_SPOTS, MAP_ASPECT
 interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
 interface Guest { reservationID: string; guestName: string; room: string }
 interface TabItem { itemId: string; name: string; category: string; price: number; quantity: number }
-interface PosTable { slot: number; name: string; mx?: number; my?: number }
+interface PosTable { slot: number; name: string; mx?: number; my?: number; mw?: number; mh?: number }
+type Geom = { x: number; y: number; w: number; h: number }
+const TABLE_SIZE = { w: 0.09, h: 0.1 }
+const ROOM_SIZE = { w: 0.145, h: 0.155 }
 interface Tab { id: string; kind: 'table' | 'room'; slot: number; items: TabItem[]; opened_at: string }
 type Sel = { kind: 'table' | 'room'; slot: number }
 
@@ -39,10 +42,11 @@ export default function PosPage() {
   const [areaSel, setAreaSel] = useState<string | null>(null)
   const [newKind, setNewKind] = useState<AreaKind>('lounge')
   // Spots on the property map while dragging in Arrange mode, keyed 't3' (table 3) / 'r5' (room 5).
-  const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({})
-  const [roomSpots, setRoomSpots] = useState<Record<string, { x: number; y: number }>>({})
+  const [pos, setPos] = useState<Record<string, Geom>>({})
+  const [roomSpots, setRoomSpots] = useState<Record<string, { x: number; y: number; w?: number; h?: number }>>({})
   const canvasRef = useRef<HTMLDivElement>(null)
-  const arrRef = useRef<{ key: string; offX: number; offY: number } | null>(null)
+  const arrRef = useRef<{ key: string; mode: 'move' | 'resize'; sx: number; sy: number; start: Geom; cw: number; ch: number; moved: boolean } | null>(null)
+  const [lastSized, setLastSized] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
   const [testMode, setTestMode] = useState(true)
   const [sel, setSel] = useState<Sel | null>(null)
@@ -97,37 +101,79 @@ export default function PosPage() {
     if (!res.ok) return setError(j.error ?? 'Could not add the table')
     setTables(j.tables); setAdding(false); setNewName(''); setError(null)
   }
-  // Property map: a dragged spot, else the saved one, else a default spot in the garden / by the pool.
-  const tableSpot = (t: PosTable, i: number) => pos[`t${t.slot}`] ?? (typeof t.mx === 'number' && typeof t.my === 'number' ? { x: t.mx, y: t.my } : defaultTableSpot(i))
-  const roomSpot = (n: number) => pos[`r${n}`] ?? roomSpots[String(n)] ?? DEFAULT_ROOM_SPOTS[n] ?? { x: 0.8, y: 0.5 }
-  function arrDown(e: React.PointerEvent, key: string) {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    // Remember where inside the tile it was grabbed, so the tile doesn't jump under the finger.
-    arrRef.current = { key, offX: e.clientX - (r.left + r.width / 2), offY: e.clientY - (r.top + r.height / 2) }
+  // Property map: a tile being dragged, else its saved spot and size, else a default spot in the garden / by the pool.
+  const tableGeom = (t: PosTable, i: number): Geom => pos[`t${t.slot}`] ?? {
+    ...(typeof t.mx === 'number' && typeof t.my === 'number' ? { x: t.mx, y: t.my } : defaultTableSpot(i)),
+    ...(t.mw && t.mh ? { w: t.mw, h: t.mh } : TABLE_SIZE),
+  }
+  const roomGeom = (n: number): Geom => {
+    if (pos[`r${n}`]) return pos[`r${n}`]
+    const s = roomSpots[String(n)]
+    return { ...(s ?? DEFAULT_ROOM_SPOTS[n] ?? { x: 0.8, y: 0.5 }), ...(s?.w && s?.h ? { w: s.w, h: s.h } : ROOM_SIZE) }
+  }
+  const geomOf = (key: string): Geom => {
+    const n = Number(key.slice(1))
+    if (key[0] === 'r') return roomGeom(n)
+    const i = tables.findIndex((t) => t.slot === n)
+    return tableGeom(tables[i], i)
+  }
+  /** Arrange mode: drag a tile to move it, or pull its corner dot to make it smaller or larger. */
+  function arrDown(e: React.PointerEvent, key: string, mode: 'move' | 'resize' = 'move') {
+    const cv = canvasRef.current
+    if (!cv) return
+    e.stopPropagation()
+    const cr = cv.getBoundingClientRect()
+    arrRef.current = { key, mode, sx: e.clientX, sy: e.clientY, start: geomOf(key), cw: cr.width, ch: cr.height, moved: false }
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
   }
   function arrMove(e: React.PointerEvent) {
-    const a = arrRef.current, cv = canvasRef.current
-    if (!a || !cv) return
-    const cr = cv.getBoundingClientRect()
-    const x = Math.min(0.97, Math.max(0.03, (e.clientX - a.offX - cr.left) / cr.width))
-    const y = Math.min(0.96, Math.max(0.04, (e.clientY - a.offY - cr.top) / cr.height))
-    setPos((p) => ({ ...p, [a.key]: { x, y } }))
+    const a = arrRef.current
+    if (!a) return
+    if (!a.moved && Math.hypot(e.clientX - a.sx, e.clientY - a.sy) < 3) return
+    a.moved = true
+    const dx = (e.clientX - a.sx) / a.cw, dy = (e.clientY - a.sy) / a.ch
+    const s = a.start
+    let g: Geom
+    if (a.mode === 'move') {
+      g = { ...s, x: Math.min(1 - s.w / 2, Math.max(s.w / 2, s.x + dx)), y: Math.min(1 - s.h / 2, Math.max(s.h / 2, s.y + dy)) }
+    } else {
+      // The top-left corner stays put; the tile grows or shrinks from the bottom-right.
+      const left = s.x - s.w / 2, top = s.y - s.h / 2
+      const w = Math.min(0.4, 1 - left, Math.max(0.03, s.w + dx)), h = Math.min(0.4, 1 - top, Math.max(0.03, s.h + dy))
+      g = { x: left + w / 2, y: top + h / 2, w, h }
+    }
+    setPos((p) => ({ ...p, [a.key]: g }))
   }
-  async function arrUp() {
+  function arrUp() {
     const a = arrRef.current
     arrRef.current = null
-    if (!a || !pos[a.key]) return
-    const { x, y } = pos[a.key]
+    if (!a || !a.moved || !pos[a.key]) return
+    const g = pos[a.key]
     const n = Number(a.key.slice(1))
+    const sized = a.mode === 'resize'
+    const body = { x: g.x, y: g.y, ...(sized ? { w: g.w, h: g.h } : {}) }
     if (a.key[0] === 't') {
-      setTables((ts) => ts.map((t) => (t.slot === n ? { ...t, mx: x, my: y } : t)))
-      fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: n, x, y }) })
+      setTables((ts) => ts.map((t) => (t.slot === n ? { ...t, mx: g.x, my: g.y, ...(sized ? { mw: g.w, mh: g.h } : {}) } : t)))
+      fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: n, ...body }) })
     } else {
-      setRoomSpots((r) => ({ ...r, [String(n)]: { x, y } }))
-      fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: n, x, y }) })
+      setRoomSpots((r) => ({ ...r, [String(n)]: { ...(r[String(n)] ?? {}), ...body } }))
+      fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: n, ...body }) })
     }
+    if (sized) setLastSized(a.key)
     setPos((p) => { const q = { ...p }; delete q[a.key]; return q })
+  }
+  /** "Same size for all": every table (or room) gets the size of the one just resized. */
+  async function sizeAll(key: string) {
+    const g = geomOf(key)
+    const kind = key[0] === 't' ? 'tables' : 'rooms'
+    const rooms = SLOTS.map((n) => ({ slot: n, x: roomGeom(n).x, y: roomGeom(n).y }))
+    const res = await fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sizeAll: kind, w: g.w, h: g.h, ...(kind === 'rooms' ? { rooms } : {}) }) })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) return setError(j.error ?? 'Could not resize')
+    if (j.tables) setTables(j.tables)
+    if (j.rooms) setRoomSpots(j.rooms)
+    flash(`All ${kind} are now the same size`)
   }
   async function saveAreas(next: MapArea[] | null) {
     const res = await fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ areas: next }) })
@@ -350,12 +396,13 @@ export default function PosPage() {
             {/* While shaping areas, tables and rooms fade and let the areas underneath be grabbed. */}
             <div className="absolute inset-0" style={{ pointerEvents: shape ? 'none' : undefined, opacity: shape ? 0.35 : 1, zIndex: 2 }}>
             {SLOTS.map((n) => {
-              const t = tabOf('room', n); const g = guestOfRoom(n); const p = roomSpot(n)
-              const box: React.CSSProperties = { position: 'absolute', width: '14.5%', height: '15.5%', left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 2 }
+              const t = tabOf('room', n); const g = guestOfRoom(n); const p = roomGeom(n)
+              const box: React.CSSProperties = { position: 'absolute', width: `${p.w * 100}%`, height: `${p.h * 100}%`, left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 2 }
               return arrange ? (
                 <div key={`r${n}`} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.key === `r${n}` ? 6 : 2 }}
                   onPointerDown={(e) => arrDown(e, `r${n}`)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
                   <Tile compact room label={`Room ${n}`} sub={g ? g.guestName : ''} total={t ? tabTotal(t) : null} count={tabCount(t)} />
+                  <SizeDot onDown={(e) => arrDown(e, `r${n}`, 'resize')} onMove={arrMove} onUp={arrUp} />
                 </div>
               ) : (
                 <div key={`r${n}`} style={box}>
@@ -368,12 +415,13 @@ export default function PosPage() {
             {tables.map((tb, i) => {
               const n = tb.slot
               const t = tabOf('table', n)
-              const p = tableSpot(tb, i)
-              const box: React.CSSProperties = { position: 'absolute', width: '9%', height: '10%', left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 3 }
+              const p = tableGeom(tb, i)
+              const box: React.CSSProperties = { position: 'absolute', width: `${p.w * 100}%`, height: `${p.h * 100}%`, left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 3 }
               return arrange ? (
                 <div key={`t${n}`} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.key === `t${n}` ? 6 : 3 }}
                   onPointerDown={(e) => arrDown(e, `t${n}`)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
                   <Tile small table label={tb.name} sub="" total={t ? tabTotal(t) : null} count={tabCount(t)} />
+                  <SizeDot onDown={(e) => arrDown(e, `t${n}`, 'resize')} onMove={arrMove} onUp={arrUp} />
                 </div>
               ) : (
                 <div key={`t${n}`} className="select-none" style={{ ...box, touchAction: t ? 'none' : 'auto', opacity: drag?.tabId === t?.id ? 0.35 : 1 }}
@@ -385,6 +433,17 @@ export default function PosPage() {
             </div>
           </div>
         </div>
+
+        {arrange && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl p-3 text-sm" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+            <span style={{ color: C.mute }}>Drag to move · pull the green dot at the bottom-right corner to make a table or room smaller or larger.</span>
+            {lastSized && (
+              <button onClick={() => sizeAll(lastSized)} className="ml-auto rounded-lg px-3 py-2 font-semibold" style={{ background: C.olive, color: C.ink }}>
+                Make all {lastSized[0] === 't' ? 'tables' : 'rooms'} this size ({lastSized[0] === 't' ? tableName(Number(lastSized.slice(1))) : `Room ${lastSized.slice(1)}`})
+              </button>
+            )}
+          </div>
+        )}
 
         {shape && (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl p-3 text-sm" style={{ background: C.card, border: `1px solid ${C.line}` }}>
@@ -596,13 +655,20 @@ export default function PosPage() {
   )
 }
 
+function SizeDot({ onDown, onMove, onUp }: { onDown: (e: React.PointerEvent) => void; onMove: (e: React.PointerEvent) => void; onUp: () => void }) {
+  return (
+    <span onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} title="Drag to resize"
+      className="absolute -bottom-2 -right-2 z-10 h-5 w-5 rounded-full" style={{ background: C.oliveHi, border: `2px solid ${C.ink}`, touchAction: 'none', cursor: 'nwse-resize' }} />
+  )
+}
+
 function Tile({ label, sub, total, count, dim, active, table, room, compact, small, onClick, ...rest }: {
   label: string; sub: string; total: number | null; count: number; dim?: boolean; active?: boolean; table?: boolean; room?: boolean; compact?: boolean; small?: boolean; onClick?: () => void
 } & Record<string, unknown>) {
   const open = total !== null
   void table
   return (
-    <button {...(rest as object)} onClick={onClick} className={`relative flex w-full flex-col justify-between text-left transition ${small ? 'h-full rounded-xl p-2' : compact ? 'h-full rounded-2xl p-3' : 'min-h-[112px] rounded-2xl p-4'}`}
+    <button {...(rest as object)} onClick={onClick} className={`relative flex w-full flex-col justify-between overflow-hidden text-left transition ${small ? 'h-full rounded-xl p-2' : compact ? 'h-full rounded-2xl p-3' : 'min-h-[112px] rounded-2xl p-4'}`}
       style={{
         // On the map: tables and rooms sit on top of the drawing, so they are solid (not see-through).
         background: active ? '#5d6a2a' : open ? '#46521f' : small ? '#262c1b' : room ? '#3a3d39' : 'rgba(255,255,255,0.04)',

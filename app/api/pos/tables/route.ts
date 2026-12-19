@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { posCaller } from '@/lib/pos-auth'
-import { getMapAreas, getRoomSpots, getTables, saveMapAreas, saveRoomSpot, saveTables } from '@/lib/pos-tables'
+import { getMapAreas, getRoomSpots, getTables, saveMapAreas, saveRoomSpot, saveTables, sizeAllRooms } from '@/lib/pos-tables'
 
 const MAX_TABLES = 40
+const clamp01 = (v: unknown) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 1000) / 1000
 const cleanName = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 30) : '')
 
 export async function GET() {
@@ -16,7 +17,24 @@ export async function GET() {
 export async function POST(req: Request) {
   const c = await posCaller()
   if ('error' in c) return c.error
-  const b = (await req.json().catch(() => ({}))) as { slot?: number; room?: number; name?: string; x?: number; y?: number; areas?: unknown }
+  const b = (await req.json().catch(() => ({}))) as {
+    slot?: number; room?: number; name?: string; x?: number; y?: number; w?: number; h?: number; areas?: unknown
+    sizeAll?: 'tables' | 'rooms'; rooms?: { slot: number; x: number; y: number }[]
+  }
+  // Tile size on the map: 3–40 % of the width / height.
+  const size = (v: unknown) => Math.round(Math.min(0.4, Math.max(0.03, Number(v) || 0)) * 1000) / 1000
+  const hasSize = typeof b.w === 'number' && typeof b.h === 'number'
+  if (b.sizeAll && hasSize) {
+    const w = size(b.w), h = size(b.h)
+    if (b.sizeAll === 'tables') {
+      const next = (await getTables(c.db, c.tenantId)).map((t) => ({ ...t, mw: w, mh: h }))
+      const err = await saveTables(c.db, c.tenantId, next)
+      return err ? NextResponse.json({ error: err }, { status: 500 }) : NextResponse.json({ tables: next })
+    }
+    const list = (b.rooms ?? []).filter((r) => Number.isInteger(r.slot)).map((r) => ({ slot: r.slot, x: clamp01(r.x), y: clamp01(r.y) }))
+    const err = await sizeAllRooms(c.db, c.tenantId, list, w, h)
+    return err ? NextResponse.json({ error: err }, { status: 500 }) : NextResponse.json({ rooms: await getRoomSpots(c.db, c.tenantId) })
+  }
   // { areas: [...] } saves the shapes of the map's areas; { areas: null } goes back to the built-in layout.
   if ('areas' in b) {
     const r = await saveMapAreas(c.db, c.tenantId, b.areas)
@@ -26,7 +44,7 @@ export async function POST(req: Request) {
   if (b.room) {
     const room = Number(b.room)
     if (!(Number.isInteger(room) && room >= 1 && room <= 99) || typeof b.x !== 'number' || typeof b.y !== 'number') return NextResponse.json({ error: 'Bad room position' }, { status: 400 })
-    const err = await saveRoomSpot(c.db, c.tenantId, room, clamp(b.x), clamp(b.y))
+    const err = await saveRoomSpot(c.db, c.tenantId, room, clamp(b.x), clamp(b.y), hasSize ? { w: size(b.w), h: size(b.h) } : undefined)
     if (err) return NextResponse.json({ error: err }, { status: 500 })
     return NextResponse.json({ rooms: await getRoomSpots(c.db, c.tenantId) })
   }
@@ -37,7 +55,7 @@ export async function POST(req: Request) {
     if (!tables.some((t) => t.slot === b.slot)) return NextResponse.json({ error: 'Table not found' }, { status: 404 })
     const moved = typeof b.x === 'number' && typeof b.y === 'number'
     if (!name && !moved) return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 })
-    next = tables.map((t) => (t.slot === b.slot ? { ...t, ...(name ? { name } : {}), ...(moved ? { mx: clamp(b.x!), my: clamp(b.y!) } : {}) } : t))
+    next = tables.map((t) => (t.slot === b.slot ? { ...t, ...(name ? { name } : {}), ...(moved ? { mx: clamp(b.x!), my: clamp(b.y!) } : {}), ...(hasSize ? { mw: size(b.w), mh: size(b.h) } : {}) } : t))
   } else {
     if (!name) return NextResponse.json({ error: 'Give the table a name.' }, { status: 400 })
     if (tables.length >= MAX_TABLES) return NextResponse.json({ error: `Up to ${MAX_TABLES} tables.` }, { status: 400 })
