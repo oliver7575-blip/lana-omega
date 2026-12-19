@@ -4,6 +4,7 @@ import './brand-lalo.css'
 import { Inter, Playfair_Display } from 'next/font/google'
 import { headers } from 'next/headers'
 import AppFrame from '@/components/AppFrame'
+import { bookingSlugForHost } from '@/lib/booking-domains'
 
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter' })
 const playfair = Playfair_Display({
@@ -20,10 +21,12 @@ export const metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const host = ((await headers()).get('host') ?? '').toLowerCase()
   const icon = host.includes('lalozipo') ? 'lalo' : 'soiree'
+  // The hotel's own booking domain (book.escalon.mx): guests only ever see the booking page, never the staff panel.
+  const bookingDomain = !!bookingSlugForHost(host)
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="manifest" href="/api/manifest" />
+        {!bookingDomain && <link rel="manifest" href="/api/manifest" />}
         <link rel="apple-touch-icon" href={`/icons/${icon}-180.png`} />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
@@ -33,7 +36,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.dataset.theme='light';var b=localStorage.getItem('brand');if(b)document.documentElement.dataset.brand=b}catch(e){}" }} />
       </head>
       <body className={`${inter.variable} ${playfair.variable} font-body`}>
-        <AppFrame>{children}</AppFrame>
+        {bookingDomain ? children : <AppFrame>{children}</AppFrame>}
       </body>
     </html>
   )
