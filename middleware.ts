@@ -43,6 +43,8 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   const isAuthCallback = request.nextUrl.pathname.startsWith('/auth/callback')
   // Guests land here after paying on Stripe (no login).
   const isPayPage = path.startsWith('/pay/')
+  // Public booking engine.
+  const isBookingPage = path.startsWith('/book/')
 
   const isPublicPage =
     isLoginPage ||
@@ -53,7 +55,8 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     isWidgetTestPage ||
     isCleanerLogin ||
     isAuthCallback ||
-    isPayPage
+    isPayPage ||
+    isBookingPage
 
   // Observer: sees everything an Admin sees but can change nothing. Every request that is not a plain read is refused here,
   // before any page or API route runs (a few per-person settings that change no hotel data are allowed).

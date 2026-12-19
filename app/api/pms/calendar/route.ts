@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     c.db.from('pms_rooms').select('id, name, room_type_id, sort_order').eq('tenant_id', c.tenantId).eq('active', true).order('sort_order'),
     c.db.from('pms_reservations')
       .select('id, code, status, source, check_in, check_out, guest_name, adults, children, ota_collects, pms_reservation_rooms(id, room_type_id, room_id)')
-      .eq('tenant_id', c.tenantId).in('status', ['confirmed', 'checked_in', 'checked_out'])
+      .eq('tenant_id', c.tenantId).in('status', ['pending_payment', 'confirmed', 'checked_in', 'checked_out'])
       .lt('check_in', to).gt('check_out', from),
     c.db.from('pms_reservations').select('id, status, check_in, check_out')
       .eq('tenant_id', c.tenantId).in('status', ['confirmed', 'checked_in', 'checked_out'])

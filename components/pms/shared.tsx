@@ -41,6 +41,7 @@ export const SOURCES: Record<string, string> = {
 }
 
 export const STATUS_STYLE: Record<string, string> = {
+  pending_payment: 'bg-amber-500/15 text-amber-200',
   confirmed: 'bg-sky-500/15 text-sky-200',
   checked_in: 'bg-emerald-500/15 text-emerald-200',
   checked_out: 'bg-white/10 text-navy/70',
@@ -61,7 +62,7 @@ export const SOURCE_BAR: Record<string, string> = {
 export function StatusPill({ status }: { status: string }) {
   return (
     <span className={`rounded px-1.5 py-0.5 text-[11px] ${STATUS_STYLE[status] ?? 'bg-white/10 text-navy/70'}`}>
-      {status.replace('_', ' ')}
+      {status.replace(/_/g, ' ')}
     </span>
   )
 }

@@ -129,7 +129,7 @@ export default function PmsCalendarPage() {
         }}
         title={`${b.guestName} · ${b.code} · ${SOURCES[b.source] ?? b.source} · ${fmtDate(b.checkIn)}–${fmtDate(b.checkOut)}`}
         style={{ gridColumn: `${start + 2} / ${endIdx + 2}`, gridRow: 1 }}
-        className={`z-10 mx-[2px] my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${movable ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''} ${drag ? 'pointer-events-none' : ''} ${drag?.b.reservationRoomId === b.reservationRoomId ? 'opacity-40' : ''} ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''}`}>
+        className={`z-10 mx-[2px] my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${movable ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''} ${drag ? 'pointer-events-none' : ''} ${drag?.b.reservationRoomId === b.reservationRoomId ? 'opacity-40' : ''} ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''} ${b.status === 'pending_payment' ? 'opacity-70 ring-1 ring-dashed ring-amber-300' : ''}`}>
         {b.guestName}
       </a>
     )
@@ -247,7 +247,7 @@ export default function PmsCalendarPage() {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-navy/45">Click an empty day to start a booking there. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; faded = checked out.</p>
+      <p className="mt-2 text-[11px] text-navy/45">Click an empty day to start a booking there. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
       {move && data && (
         <MoveDialog target={move} roomTypes={data.roomTypes} rooms={data.rooms}
           onClose={() => setMove(null)} onDone={() => { setMove(null); load() }} />

@@ -18,6 +18,52 @@ type Json = Record<string, unknown>
 const OTA = ['booking_com', 'airbnb', 'expedia']
 const SOURCE_LABEL: Record<string, string> = { direct: 'Website/Booking Engine', walk_in: 'Walk-In', phone: 'Phone', booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia', other: 'Other' }
 
+/** Public address of this deployment (stable branch URL on previews). */
+export function appHost(): string {
+  return process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_BRANCH_URL
+    ? process.env.VERCEL_BRANCH_URL
+    : process.env.VERCEL_PROJECT_PRODUCTION_URL || 'admin.soiree.mx'
+}
+
+/**
+ * Creates a Stripe Checkout Session for a reservation (used by payment links and the booking engine).
+ * Stripe accepts 30 minutes to 24 hours of validity.
+ */
+export async function createStripeCheckout(tenantId: string, o: {
+  reservationUuid: string; code: string; amount: number; kind: 'deposit' | 'balance'; email?: string | null
+  description: string; minutes: number; successUrl?: string; cancelUrl?: string
+}): Promise<CreateLinkResult> {
+  const keys = await stripeFor(tenantId)
+  if (!keys) return { ok: false, status: 400, message: 'Stripe is not connected — add the keys under Integrations → Payments (Stripe).' }
+  const db = createServiceClient()
+  const host = appHost()
+  const { data: tenant } = await db.from('tenants').select('name').eq('id', tenantId).single()
+  const minutes = Math.min(24 * 60, Math.max(31, Math.round(o.minutes)))
+  const meta = { tenant_id: tenantId, reservation_uuid: o.reservationUuid, reservation_code: o.code, kind: o.kind }
+  try {
+    const s = await stripe<{ id: string; url: string; expires_at: number }>(keys, 'POST', '/checkout/sessions', {
+      mode: 'payment',
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: 'mxn',
+          unit_amount: toCents(o.amount),
+          product_data: { name: `${tenant?.name ?? 'Hotel'} · ${o.kind === 'deposit' ? 'Deposit' : 'Payment'} · #${o.code}` },
+        },
+      }],
+      customer_email: o.email || undefined,
+      success_url: o.successUrl ?? `https://${host}/pay/thanks`,
+      cancel_url: o.cancelUrl ?? `https://${host}/pay/thanks?cancelled=1`,
+      expires_at: Math.floor(Date.now() / 1000) + minutes * 60 - 30,
+      metadata: meta,
+      payment_intent_data: { metadata: meta, description: `${o.description} · #${o.code}` },
+    }, `omega-${o.description}`)
+    return { ok: true, id: s.id, url: s.url, expiresAt: new Date(s.expires_at * 1000).toISOString() }
+  } catch (e) {
+    return { ok: false, status: 502, message: (e as Error).message }
+  }
+}
+
 export function omegaPaymentBackend(tenantId: string): PaymentBackend {
   const db = createServiceClient()
 
@@ -68,6 +114,12 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
       description: `Stripe payment (${meta.kind ?? 'payment'})`, amount: -amount,
       external_ref: String(session.id), stripe_payment_intent: String(session.payment_intent ?? '') || null, created_by: 'Stripe',
     }, { onConflict: 'tenant_id,external_ref', ignoreDuplicates: true })
+    // A booking-engine booking holds its rooms until the deposit/prepayment is paid: confirm it now.
+    const { data: confirmed } = await db.from('pms_reservations').update({ status: 'confirmed', updated_at: new Date().toISOString() })
+      .eq('id', resId).eq('tenant_id', tenantId).eq('status', 'pending_payment').select('id')
+    if (confirmed?.length) {
+      await db.from('pms_reservation_events').insert({ tenant_id: tenantId, reservation_id: resId, event_type: 'confirmed', detail: 'Paid on the booking page', by_whom: 'Stripe' })
+    }
   }
 
   return {
@@ -97,7 +149,7 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
       if (OTA.includes(f.sourceId)) return no('third_party', 'Booked through a travel platform: payment is handled by the platform, so no link is created.')
       if (f.sourceId === 'walk_in') return no('walk_in', 'Walk-In reservations are handled manually — no payment link. Billing handles it.')
       if (f.sourceId !== 'direct') return no('manual_source', `Source "${f.source}" is not a direct online booking — handled manually by Billing.`)
-      if (!['confirmed', 'checked_in'].includes(f.status)) return no('inactive', `The reservation is ${f.status.replace('_', ' ')}.`)
+      if (!['pending_payment', 'confirmed', 'checked_in'].includes(f.status)) return no('inactive', `The reservation is ${f.status.replace('_', ' ')}.`)
       if (f.endDate && f.endDate < today) return no('ended', 'The stay has already ended.')
       if (f.balance <= 0) return no('no_balance', 'There is no balance to pay.')
       if (f.balance < settings.minAmount) return no('below_minimum', `The balance is below the minimum payment (${settings.minAmount.toFixed(2)} MXN).`)
@@ -108,37 +160,12 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
     },
 
     async createLink(p): Promise<CreateLinkResult> {
-      const keys = await stripeFor(tenantId)
-      if (!keys) return { ok: false, status: 400, message: 'Stripe is not connected — add the keys under Integrations → Payments (Stripe).' }
       const raw = await load({ code: p.facts.reservationId })
       if (!raw) return { ok: false, status: 404, message: 'Reservation not found' }
-      const host = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_BRANCH_URL ? process.env.VERCEL_BRANCH_URL : process.env.VERCEL_PROJECT_PRODUCTION_URL || 'admin.soiree.mx'
-      const { data: tenant } = await db.from('tenants').select('name').eq('id', tenantId).single()
-      // Stripe Checkout links live between 30 minutes and 24 hours.
-      const expiresAt = Math.floor(Date.now() / 1000) + Math.min(24, Math.max(1, p.expiresAfterDays * 24)) * 3600 - 60
-      const meta = { tenant_id: tenantId, reservation_uuid: String(raw.id), reservation_code: p.facts.reservationId, kind: p.kind }
-      try {
-        const s = await stripe<{ id: string; url: string; expires_at: number }>(keys, 'POST', '/checkout/sessions', {
-          mode: 'payment',
-          line_items: [{
-            quantity: 1,
-            price_data: {
-              currency: 'mxn',
-              unit_amount: toCents(p.amount),
-              product_data: { name: `${tenant?.name ?? 'Hotel'} · ${p.kind === 'deposit' ? 'Deposit' : 'Payment'} · #${p.facts.reservationId}` },
-            },
-          }],
-          customer_email: raw.guest_email ? String(raw.guest_email) : undefined,
-          success_url: `https://${host}/pay/thanks`,
-          cancel_url: `https://${host}/pay/thanks?cancelled=1`,
-          expires_at: expiresAt,
-          metadata: meta,
-          payment_intent_data: { metadata: meta, description: `${p.description} · #${p.facts.reservationId}` },
-        }, `omega-${p.description}`)
-        return { ok: true, id: s.id, url: s.url, expiresAt: new Date(s.expires_at * 1000).toISOString() }
-      } catch (e) {
-        return { ok: false, status: 502, message: (e as Error).message }
-      }
+      return createStripeCheckout(tenantId, {
+        reservationUuid: String(raw.id), code: p.facts.reservationId, amount: p.amount, kind: p.kind,
+        email: raw.guest_email ? String(raw.guest_email) : null, description: p.description, minutes: p.expiresAfterDays * 24 * 60,
+      })
     },
 
     async linkState(sessionId): Promise<LinkState> {

@@ -121,7 +121,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <button className={btn} disabled={busy} onClick={() => act({ action: 'check_back_in' }, 'Check the guest back in?')}>Check back in</button>
           )}
           {r.status === 'confirmed' && r.check_in <= today && <button className={btnGhost} disabled={busy} onClick={() => act({ action: 'no_show' }, 'Mark as no-show? The room nights are released.')}>No-show</button>}
-          {r.status === 'confirmed' && (
+          {['confirmed', 'pending_payment'].includes(r.status) && (
             <button className="rounded-md border border-red-500/40 px-3 py-1 text-[13px] text-red-300 hover:bg-red-500/10 disabled:opacity-50" disabled={busy}
               onClick={() => act({ action: 'cancel' }, isOta
                 ? `Cancel in Omega?\n\nThis does NOT cancel it on ${SOURCES[r.source]}. Cancel it there too (or ask the guest to), otherwise the channel still counts it as booked.`
@@ -130,6 +130,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         </div>
       </div>
       {error && <p className="mb-3 rounded-md bg-red-500/10 px-3 py-2 text-[13px] text-red-300">{error}</p>}
+      {r.status === 'pending_payment' && <p className="mb-3 rounded-md bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-200">Booked on the booking page — waiting for the online payment. Confirmed automatically when paid; released after 40 minutes if not.</p>}
       {isOta && open && <p className="mb-3 rounded-md bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-200">{SOURCES[r.source]} collects payment for this booking — never ask the guest to pay. Cancelling here does not cancel it on {SOURCES[r.source]}.</p>}
 
       <div className="grid gap-4 lg:grid-cols-2">

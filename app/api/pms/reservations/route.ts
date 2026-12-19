@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const today = url.searchParams.get('today') || new Date().toISOString().slice(0, 10)
 
   let query = c.db.from('pms_reservations').select(SELECT).eq('tenant_id', c.tenantId)
-  if (view === 'upcoming') query = query.in('status', ['confirmed', 'checked_in']).gte('check_out', today).order('check_in')
+  if (view === 'upcoming') query = query.in('status', ['pending_payment', 'confirmed', 'checked_in']).gte('check_out', today).order('check_in')
   else if (view === 'in_house') query = query.eq('status', 'checked_in').order('check_out')
   else if (view === 'arrivals') query = query.in('status', ['confirmed', 'checked_in']).eq('check_in', today).order('guest_name')
   else if (view === 'departures') query = query.in('status', ['confirmed', 'checked_in', 'checked_out']).eq('check_out', today).order('guest_name')
