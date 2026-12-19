@@ -12,12 +12,14 @@ const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigi
  *  - By items: pick what one person pays, then "Paid cash", "Paid card" or put it on a room's tab. Repeat.
  *  - Equally: shows what each of N people pays; "All paid" closes the table.
  */
-export default function SplitDialog({ title, items, rooms, busy, onTake, onPaidAll, onClose }: {
+export default function SplitDialog({ title, items, rooms, busy, onTake, onPhone, onPaidAll, onClose }: {
   title: string
   items: TabItem[]
   rooms: { slot: number; label: string }[]
   busy: boolean
   onTake: (lines: { itemId: string; quantity: number }[], then: 'paid' | 'room', opts: { method?: string; toSlot?: number }) => Promise<boolean>
+  /** Pay this part by phone (QR code). */
+  onPhone?: (lines: { itemId: string; quantity: number }[]) => Promise<boolean>
   onPaidAll: (note: string) => Promise<boolean>
   onClose: () => void
 }) {
@@ -89,6 +91,10 @@ export default function SplitDialog({ title, items, rooms, busy, onTake, onPaidA
                 <button {...btn(true)} disabled={busy || !lines.length} onClick={() => take('paid', { method: 'cash' })}>Paid cash</button>
                 <button {...btn(true)} disabled={busy || !lines.length} onClick={() => take('paid', { method: 'card' })}>Paid card</button>
                 <button {...btn()} disabled={busy || !lines.length} onClick={() => setRoomPicker(true)}>To room →</button>
+                {onPhone && (
+                  <button {...btn()} className="col-span-3 rounded-xl px-4 py-3 text-base font-bold disabled:opacity-30" disabled={busy || !lines.length}
+                    onClick={async () => { if (await onPhone(lines)) setPick({}) }}>Pay by phone (QR) · {money(partTotal)}</button>
+                )}
               </div>
             ) : (
               <div className="mt-3 grid grid-cols-2 gap-2">

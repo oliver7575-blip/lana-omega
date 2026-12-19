@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { stripe, stripeFor, verifyStripeSignature } from '@/lib/stripe'
+import { checkPhonePayment } from '@/lib/pos-phone-pay'
 import { pmsForTenant } from '@/lib/pms'
 import { paymentBackendFor } from '@/lib/payments/backend'
 import { loadPaymentContext, pollPayment, type PaymentRequestRow } from '@/lib/payments/service'
@@ -40,6 +41,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ tenantId: stri
   }
   if (obj?.object !== 'checkout.session' || !obj.id) return NextResponse.json({ ok: true, ignored: event.type })
 
+  // Bar POS "Pay by phone": settle the table (state read fresh from Stripe).
+  if (obj.metadata?.kind === 'pos_tab' && obj.metadata.pos_tab_id) {
+    const state = await checkPhonePayment(db, tenantId, obj.metadata.pos_tab_id)
+    return NextResponse.json({ ok: true, pos: state })
+  }
   const { data: row } = await db.from('payment_requests').select('*').eq('tenant_id', tenantId).eq('link_id', obj.id).maybeSingle()
   if (!row) {
     // Ours (our metadata) but not saved yet — the event beat our own save: let Stripe retry shortly.

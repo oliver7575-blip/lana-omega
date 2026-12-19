@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SplitDialog from '@/components/pos/SplitDialog'
+import PhonePayDialog, { type PhonePay } from '@/components/pos/PhonePayDialog'
 
 interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
 interface Guest { reservationID: string; guestName: string; room: string }
@@ -45,6 +46,7 @@ export default function PosPage() {
   const [search, setSearch] = useState('')
   const [confirmCharge, setConfirmCharge] = useState(false)
   const [splitOpen, setSplitOpen] = useState(false)
+  const [phonePay, setPhonePay] = useState<PhonePay | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -161,6 +163,24 @@ export default function PosPage() {
     }
   }
 
+  // Pay by phone: the whole table (no lines) or one person's part. Shows a QR code for a Stripe payment page.
+  async function payByPhone(tabId: string, slot: number, lines?: { itemId: string; quantity: number }[]): Promise<boolean> {
+    setBusy(true); setError(null)
+    try {
+      const res = await fetch(`/api/pos/tabs/${tabId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'phone', lines }) })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(j.error ?? 'Could not start the phone payment')
+      setPhonePay({ payTabId: j.payTabId, url: j.url, amount: j.amount, expiresAt: j.expiresAt, label: `${tableName(slot)}${lines ? ' · part' : ''}` })
+      await loadTabs()
+      return true
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function slide(tabId: string, fromSlot: number, toSlot: number) {
     if (await act(tabId, { action: 'move', toSlot })) {
       flash(`${tableName(fromSlot)} → Room ${toSlot}`)
@@ -235,7 +255,8 @@ export default function PosPage() {
         <div className="grid grid-cols-2 gap-2">
           <Btn solid disabled={!cur || busy} onClick={() => cur && setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
           <Btn disabled={!cur || busy} onClick={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
-          <div className="col-span-2"><Btn disabled={!cur || busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn></div>
+          <Btn disabled={!cur || busy} onClick={() => cur && payByPhone(cur.id, sel.slot)}>Pay by phone (QR)</Btn>
+          <Btn disabled={!cur || busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn>
         </div>
       ) : (
         <Btn solid disabled={!cur || busy || !selGuest} onClick={() => { setError(null); setConfirmCharge(true) }}>Charge to room</Btn>
@@ -358,7 +379,8 @@ export default function PosPage() {
               <div className="mt-3 grid grid-cols-2 gap-2 lg:hidden">
                 <Btn solid disabled={busy} onClick={() => setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
                 <Btn disabled={busy} onClick={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
-                <div className="col-span-2"><Btn disabled={busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn></div>
+                <Btn disabled={busy} onClick={() => payByPhone(cur.id, sel.slot)}>Pay by phone (QR)</Btn>
+                <Btn disabled={busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn>
               </div>
             )}
             <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_360px]">
@@ -417,6 +439,7 @@ export default function PosPage() {
             if (ok) flash(then === 'room' ? `Part moved to Room ${opts.toSlot}` : `Part paid (${opts.method})`)
             return ok
           }}
+          onPhone={async (lines) => (cur ? payByPhone(cur.id, sel.slot, lines) : false)}
           onPaidAll={async (note) => {
             if (!cur) return false
             const ok = await act(cur.id, { action: 'paid', method: note })
@@ -424,6 +447,14 @@ export default function PosPage() {
             return ok
           }}
           onClose={() => setSplitOpen(false)}
+        />
+      )}
+      {phonePay && (
+        <PhonePayDialog
+          pay={phonePay}
+          onPaid={() => { flash(`${phonePay.label} paid by phone · ${money(phonePay.amount)}`); loadTabs() }}
+          onReturned={() => loadTabs()}
+          onClose={() => setPhonePay(null)}
         />
       )}
       {splitOpen && error && <div className="fixed left-1/2 top-4 z-[97] -translate-x-1/2 rounded-xl bg-red-900/90 px-4 py-2 text-sm text-white">{error}</div>}

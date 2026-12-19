@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createCharge } from '@/lib/pos-charge'
 import { posCaller } from '@/lib/pos-auth'
+import { startPhonePayment } from '@/lib/pos-phone-pay'
 import type { TabItem } from '../route'
 
 export const maxDuration = 30
@@ -10,6 +11,7 @@ type Action =
   | { action: 'paid'; method?: string }
   | { action: 'take'; lines: { itemId: string; quantity: number }[]; then: 'paid' | 'room'; method?: string; toSlot?: number }
   | { action: 'void' }
+  | { action: 'phone'; lines?: { itemId: string; quantity: number }[] }
   | { action: 'charge'; reservationId?: string; guestName?: string; room?: string }
 
 /** What can be done with one open tab: slide a table tab onto a room, mark it paid, void it, or charge a room tab to the guest's bill. */
@@ -33,6 +35,36 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (tab.kind !== 'table') return NextResponse.json({ error: 'Room tabs are charged to the room.' }, { status: 400 })
     await close('paid', b.method ? `Paid · ${String(b.method).slice(0, 80)}` : undefined)
     return NextResponse.json({ ok: true })
+  }
+
+  // Pay by phone (QR code → Stripe): the whole table, or the items one person pays (lines). The items wait in their
+  // own tab until Stripe confirms; if the page expires or is cancelled they go back onto the table.
+  if (b.action === 'phone') {
+    if (tab.kind !== 'table') return NextResponse.json({ error: 'Room tabs are charged to the room.' }, { status: 400 })
+    const want = (b.lines ?? []).filter((l) => l.quantity > 0)
+    const remaining: TabItem[] = items.map((i) => ({ ...i }))
+    let paying: TabItem[]
+    if (want.length) {
+      paying = []
+      for (const l of want) {
+        const it = remaining.find((r) => r.itemId === l.itemId)
+        const q = Math.floor(Number(l.quantity))
+        if (!it || !(q >= 1) || q > it.quantity) return NextResponse.json({ error: 'The tab changed — please try again.' }, { status: 409 })
+        it.quantity -= q
+        paying.push({ ...it, quantity: q })
+      }
+    } else {
+      paying = remaining.filter((r) => r.quantity > 0).map((r) => ({ ...r }))
+      remaining.forEach((r) => (r.quantity = 0))
+    }
+    if (!paying.length) return NextResponse.json({ error: 'Nothing to pay on this table.' }, { status: 400 })
+    const rest = remaining.filter((r) => r.quantity > 0)
+    // Take the items off the table first, so nobody can charge them twice while the guest pays.
+    if (rest.length) await c.db.from('pos_tabs').update({ items: rest }).eq('id', id)
+    else await close('moved', 'Pay by phone')
+    const r = await startPhonePayment(c.db, c.tenantId, tab.slot as number, paying)
+    if (!r.ok) return NextResponse.json({ error: r.message }, { status: r.status })
+    return NextResponse.json({ ok: true, payTabId: r.tabId, url: r.url, amount: r.amount, expiresAt: r.expiresAt, remaining: rest.length })
   }
 
   // Split bill: take some items off a table tab and either mark them paid (cash/card) or put them on a room's tab.
