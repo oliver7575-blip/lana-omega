@@ -144,3 +144,4 @@ number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.
       panel reply, new test booking → welcome.
 
 - [x] POS · Closed bills (/pos/closed): bills by date (today / yesterday / 7 / 30 days / custom), totals by method, refund a whole bill or one line (phone payments go back to the card via Stripe; cash / card terminal / transfer are recorded), reopen a bill onto its table (Stripe refunds first), room charges refundable from the same list. Migration 20261220_pos_closed_bills.sql.
+- [x] POS · Property map: bar board drawn as Escalón from above (palapa, pool + deck, garden, Building A/B with rooms); tables and rooms dragged in Arrange (tables → pos_tables mx/my, rooms → channel_settings.pos_room_spots).

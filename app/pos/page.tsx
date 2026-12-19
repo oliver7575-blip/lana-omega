@@ -4,16 +4,16 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SplitDialog from '@/components/pos/SplitDialog'
 import PhonePayDialog, { type PhonePay } from '@/components/pos/PhonePayDialog'
+import SiteBackdrop, { DEFAULT_ROOM_SPOTS, MAP_ASPECT, MAP_LABELS, defaultTableSpot } from '@/components/pos/SiteBackdrop'
 
 interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
 interface Guest { reservationID: string; guestName: string; room: string }
 interface TabItem { itemId: string; name: string; category: string; price: number; quantity: number }
-interface PosTable { slot: number; name: string; x?: number; y?: number }
+interface PosTable { slot: number; name: string; mx?: number; my?: number }
 interface Tab { id: string; kind: 'table' | 'room'; slot: number; items: TabItem[]; opened_at: string }
 type Sel = { kind: 'table' | 'room'; slot: number }
 
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8]
-const TILE_H = 68
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 const tabTotal = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.price * i.quantity, 0)
 const tabCount = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.quantity, 0)
@@ -33,9 +33,11 @@ export default function PosPage() {
   const [tables, setTables] = useState<PosTable[]>([])
   const [adding, setAdding] = useState(false)
   const [arrange, setArrange] = useState(false)
-  const [pos, setPos] = useState<Record<number, { x: number; y: number }>>({})
+  // Spots on the property map while dragging in Arrange mode, keyed 't3' (table 3) / 'r5' (room 5).
+  const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({})
+  const [roomSpots, setRoomSpots] = useState<Record<string, { x: number; y: number }>>({})
   const canvasRef = useRef<HTMLDivElement>(null)
-  const arrRef = useRef<{ slot: number; offX: number; offY: number; tw: number; th: number } | null>(null)
+  const arrRef = useRef<{ key: string; offX: number; offY: number } | null>(null)
   const [newName, setNewName] = useState('')
   const [testMode, setTestMode] = useState(true)
   const [sel, setSel] = useState<Sel | null>(null)
@@ -75,7 +77,7 @@ export default function PosPage() {
   useEffect(() => {
     fetch('/api/pos/menu').then((r) => r.json()).then((j) => setItems((j.items ?? []).filter((i: Item) => i.active)))
     fetch('/api/pos/settings').then((r) => r.json()).then((j) => setTestMode(j.testMode !== false))
-    fetch('/api/pos/tables').then((r) => r.json()).then((j) => setTables(j.tables ?? []))
+    fetch('/api/pos/tables').then((r) => r.json()).then((j) => { setTables(j.tables ?? []); setRoomSpots(j.rooms ?? {}) })
     loadTabs(); loadGuests()
     const t = setInterval(loadTabs, 8000) // other devices' changes show up
     return () => clearInterval(t)
@@ -90,34 +92,37 @@ export default function PosPage() {
     if (!res.ok) return setError(j.error ?? 'Could not add the table')
     setTables(j.tables); setAdding(false); setNewName(''); setError(null)
   }
-  // Floor plan: saved position, else an automatic 3-across grid.
-  const canvasH = Math.max(440, Math.ceil(tables.length / 4) * (TILE_H + 14) + 260)
-  const posOf = (t: PosTable, i: number) => {
-    if (pos[t.slot]) return pos[t.slot]
-    if (typeof t.x === 'number' && typeof t.y === 'number') return { x: t.x, y: t.y }
-    const cols = 4
-    return { x: (i % cols) / (cols - 1), y: (Math.floor(i / cols) * (TILE_H + 14)) / Math.max(1, canvasH - TILE_H) }
-  }
-  function arrDown(e: React.PointerEvent, slot: number) {
+  // Property map: a dragged spot, else the saved one, else a default spot in the garden / by the pool.
+  const tableSpot = (t: PosTable, i: number) => pos[`t${t.slot}`] ?? (typeof t.mx === 'number' && typeof t.my === 'number' ? { x: t.mx, y: t.my } : defaultTableSpot(i))
+  const roomSpot = (n: number) => pos[`r${n}`] ?? roomSpots[String(n)] ?? DEFAULT_ROOM_SPOTS[n] ?? { x: 0.8, y: 0.5 }
+  function arrDown(e: React.PointerEvent, key: string) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    arrRef.current = { slot, offX: e.clientX - r.left, offY: e.clientY - r.top, tw: r.width, th: r.height }
+    // Remember where inside the tile it was grabbed, so the tile doesn't jump under the finger.
+    arrRef.current = { key, offX: e.clientX - (r.left + r.width / 2), offY: e.clientY - (r.top + r.height / 2) }
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
   }
   function arrMove(e: React.PointerEvent) {
     const a = arrRef.current, cv = canvasRef.current
     if (!a || !cv) return
     const cr = cv.getBoundingClientRect()
-    const x = Math.min(1, Math.max(0, (e.clientX - cr.left - a.offX) / Math.max(1, cr.width - a.tw)))
-    const y = Math.min(1, Math.max(0, (e.clientY - cr.top - a.offY) / Math.max(1, cr.height - a.th)))
-    setPos((p) => ({ ...p, [a.slot]: { x, y } }))
+    const x = Math.min(0.97, Math.max(0.03, (e.clientX - a.offX - cr.left) / cr.width))
+    const y = Math.min(0.96, Math.max(0.04, (e.clientY - a.offY - cr.top) / cr.height))
+    setPos((p) => ({ ...p, [a.key]: { x, y } }))
   }
   async function arrUp() {
     const a = arrRef.current
     arrRef.current = null
-    if (!a || !pos[a.slot]) return
-    const { x, y } = pos[a.slot]
-    setTables((ts) => ts.map((t) => (t.slot === a.slot ? { ...t, x, y } : t)))
-    fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: a.slot, x, y }) })
+    if (!a || !pos[a.key]) return
+    const { x, y } = pos[a.key]
+    const n = Number(a.key.slice(1))
+    if (a.key[0] === 't') {
+      setTables((ts) => ts.map((t) => (t.slot === n ? { ...t, mx: x, my: y } : t)))
+      fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: n, x, y }) })
+    } else {
+      setRoomSpots((r) => ({ ...r, [String(n)]: { x, y } }))
+      fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: n, x, y }) })
+    }
+    setPos((p) => { const q = { ...p }; delete q[a.key]; return q })
   }
   const tabOf = (kind: 'table' | 'room', slot: number) => tabs.find((t) => t.kind === kind && t.slot === slot)
   const guestOfRoom = (slot: number): Guest | null =>
@@ -285,48 +290,63 @@ export default function PosPage() {
       {toast && <p className="mt-3 rounded-xl px-4 py-3 text-base" style={{ background: 'rgba(140,154,63,.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
       {guestError && <p className="mt-3 text-sm text-red-300">Could not load checked-in guests: {guestError} <button className="underline" onClick={loadGuests}>Retry</button></p>}
 
-      <Section title="Rooms" hint="Tap a room to add to its tab · drag a table onto a room to move it over" cols="grid-cols-4">
-        {SLOTS.map((n) => {
-          const t = tabOf('room', n); const g = guestOfRoom(n)
-          return (
-            <div key={n} className="h-24 sm:h-28">
-              <Tile compact data-room-slot={n} active={drag?.over === n} onClick={() => { setSel({ kind: 'room', slot: n }); setError(null) }}
-                label={`Room ${n}`} sub={g ? g.guestName : 'No guest'} dim={!g && !t} total={t ? tabTotal(t) : null} count={tabCount(t)} />
-            </div>
-          )
-        })}
-      </Section>
-
-      <section className="mt-7">
+      <section className="mt-6">
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.25em]" style={{ color: C.oliveHi }}>Tables</h2>
-          <span className="text-xs" style={{ color: C.mute }}>{arrange ? 'Drag a table to where it sits, then tap Done' : 'Start a tab at a table, then slide it onto a room'}</span>
+          <h2 className="text-sm font-semibold uppercase tracking-[0.25em]" style={{ color: C.oliveHi }}>Escalón</h2>
+          <span className="text-xs" style={{ color: C.mute }}>
+            {arrange ? 'Drag tables and rooms to where they are, then tap Done' : 'Tap a table or room to open its tab · drag a table with a tab onto a room to move it over'}
+          </span>
           <span className="ml-auto flex gap-2">
             <button onClick={() => setArrange((v) => !v)} className="rounded-full px-4 py-2 text-sm font-semibold"
               style={arrange ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}` }}>{arrange ? 'Done' : 'Arrange'}</button>
             <button onClick={() => { setAdding(true); setError(null) }} className="rounded-full px-4 py-2 text-sm font-semibold" style={{ background: C.card, border: `1px solid ${C.line}` }}>+ Add table</button>
           </span>
         </div>
-        <div ref={canvasRef} className="relative w-full rounded-3xl [--tw:23%] sm:[--tw:15%] lg:[--tw:9%]"
-          style={{ height: canvasH, border: `1px ${arrange ? 'dashed' : 'solid'} ${arrange ? C.oliveHi : C.line}`, background: 'rgba(255,255,255,0.02)',
-            backgroundImage: arrange ? 'radial-gradient(rgba(179,194,95,.25) 1px, transparent 1px)' : undefined, backgroundSize: '24px 24px' }}>
-          {tables.map((tb, i) => {
-            const n = tb.slot
-            const t = tabOf('table', n)
-            const p = posOf(tb, i)
-            const box: React.CSSProperties = { position: 'absolute', width: 'var(--tw)', height: TILE_H, left: `calc((100% - var(--tw)) * ${p.x})`, top: `calc((100% - ${TILE_H}px) * ${p.y})` }
-            return arrange ? (
-              <div key={n} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.slot === n ? 5 : 1 }}
-                onPointerDown={(e) => arrDown(e, n)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
-                <Tile small label={tb.name} sub="" total={t ? tabTotal(t) : null} count={tabCount(t)} table />
-              </div>
-            ) : (
-              <div key={n} className="select-none" style={{ ...box, touchAction: t ? 'none' : 'auto', opacity: drag?.tabId === t?.id ? 0.35 : 1 }}
-                onPointerDown={t ? (e) => onDown(e, t) : undefined} onPointerMove={t ? onMove : undefined} onPointerUp={t ? onUp : undefined} onPointerCancel={() => { dragRef.current = null; setDrag(null) }}>
-                <Tile small label={tb.name} sub="" total={t ? tabTotal(t) : null} count={tabCount(t)} table onClick={t ? undefined : () => { setSel({ kind: 'table', slot: n }); setError(null) }} />
-              </div>
-            )
-          })}
+        {/* On a phone the map keeps its shape and scrolls sideways; on an iPad or computer it fits the width. */}
+        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+          <div ref={canvasRef} className="relative min-w-[760px] overflow-hidden rounded-3xl"
+            style={{ aspectRatio: String(MAP_ASPECT), border: `1px ${arrange ? 'dashed' : 'solid'} ${arrange ? C.oliveHi : C.line}` }}>
+            <SiteBackdrop />
+            {arrange && <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: 'radial-gradient(rgba(179,194,95,.28) 1px, transparent 1px)', backgroundSize: '24px 24px' }} />}
+            {MAP_LABELS.map((l) => (
+              <span key={l.text} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-[10px] font-semibold uppercase tracking-[0.25em]"
+                style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, color: 'rgba(239,238,222,.55)' }}>{l.text}</span>
+            ))}
+
+            {SLOTS.map((n) => {
+              const t = tabOf('room', n); const g = guestOfRoom(n); const p = roomSpot(n)
+              const box: React.CSSProperties = { position: 'absolute', width: '14.5%', height: '15.5%', left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 2 }
+              return arrange ? (
+                <div key={`r${n}`} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.key === `r${n}` ? 6 : 2 }}
+                  onPointerDown={(e) => arrDown(e, `r${n}`)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
+                  <Tile compact room label={`Room ${n}`} sub={g ? g.guestName : ''} total={t ? tabTotal(t) : null} count={tabCount(t)} />
+                </div>
+              ) : (
+                <div key={`r${n}`} style={box}>
+                  <Tile compact room data-room-slot={n} active={drag?.over === n} onClick={() => { setSel({ kind: 'room', slot: n }); setError(null) }}
+                    label={`Room ${n}`} sub={g ? g.guestName : 'No guest'} dim={!g && !t} total={t ? tabTotal(t) : null} count={tabCount(t)} />
+                </div>
+              )
+            })}
+
+            {tables.map((tb, i) => {
+              const n = tb.slot
+              const t = tabOf('table', n)
+              const p = tableSpot(tb, i)
+              const box: React.CSSProperties = { position: 'absolute', width: '10%', height: '11%', left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 3 }
+              return arrange ? (
+                <div key={`t${n}`} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.key === `t${n}` ? 6 : 3 }}
+                  onPointerDown={(e) => arrDown(e, `t${n}`)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
+                  <Tile small table label={tb.name} sub="" total={t ? tabTotal(t) : null} count={tabCount(t)} />
+                </div>
+              ) : (
+                <div key={`t${n}`} className="select-none" style={{ ...box, touchAction: t ? 'none' : 'auto', opacity: drag?.tabId === t?.id ? 0.35 : 1 }}
+                  onPointerDown={t ? (e) => onDown(e, t) : undefined} onPointerMove={t ? onMove : undefined} onPointerUp={t ? onUp : undefined} onPointerCancel={() => { dragRef.current = null; setDrag(null) }}>
+                  <Tile small table label={tb.name} sub="" total={t ? tabTotal(t) : null} count={tabCount(t)} onClick={t ? undefined : () => { setSel({ kind: 'table', slot: n }); setError(null) }} />
+                </div>
+              )
+            })}
+          </div>
         </div>
       </section>
 
@@ -512,28 +532,19 @@ export default function PosPage() {
   )
 }
 
-function Section({ title, hint, children, cols = 'grid-cols-2 sm:grid-cols-4' }: { title: string; hint: string; children: React.ReactNode; cols?: string }) {
-  return (
-    <section className="mt-7">
-      <div className="mb-3 flex flex-wrap items-baseline gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-[0.25em]" style={{ color: C.oliveHi }}>{title}</h2>
-        <span className="text-xs" style={{ color: C.mute }}>{hint}</span>
-      </div>
-      <div className={`grid gap-3 ${cols}`}>{children}</div>
-    </section>
-  )
-}
-
-function Tile({ label, sub, total, count, dim, active, table, compact, small, onClick, ...rest }: {
-  label: string; sub: string; total: number | null; count: number; dim?: boolean; active?: boolean; table?: boolean; compact?: boolean; small?: boolean; onClick?: () => void
+function Tile({ label, sub, total, count, dim, active, table, room, compact, small, onClick, ...rest }: {
+  label: string; sub: string; total: number | null; count: number; dim?: boolean; active?: boolean; table?: boolean; room?: boolean; compact?: boolean; small?: boolean; onClick?: () => void
 } & Record<string, unknown>) {
   const open = total !== null
+  void table
   return (
     <button {...(rest as object)} onClick={onClick} className={`relative flex w-full flex-col justify-between text-left transition ${small ? 'h-full rounded-xl p-2' : compact ? 'h-full rounded-2xl p-3' : 'min-h-[112px] rounded-2xl p-4'}`}
       style={{
-        background: active ? 'rgba(179,194,95,.28)' : open ? 'rgba(140,154,63,.28)' : small ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.04)',
-        border: `1px solid ${active ? '#b3c25f' : open ? 'rgba(179,194,95,.7)' : small ? 'rgba(210,220,160,.38)' : 'rgba(210,220,160,.14)'}`,
-        opacity: dim && !small ? 0.6 : 1,
+        // On the map: tables and rooms sit on top of the drawing, so they are solid (not see-through).
+        background: active ? '#5d6a2a' : open ? '#46521f' : small ? '#262c1b' : room ? '#3a3d39' : 'rgba(255,255,255,0.04)',
+        border: `1px solid ${active ? '#b3c25f' : open ? 'rgba(179,194,95,.85)' : room ? 'rgba(196,138,74,.75)' : small ? 'rgba(210,220,160,.45)' : 'rgba(210,220,160,.14)'}`,
+        boxShadow: small || room ? '0 4px 14px rgba(0,0,0,.45)' : undefined,
+        opacity: dim && !small && !room ? 0.6 : 1,
         transform: active ? 'scale(1.03)' : undefined,
       }}>
       <span className="flex items-center justify-between">
