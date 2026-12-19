@@ -2,14 +2,15 @@ import { NextResponse } from 'next/server'
 import { createCharge } from '@/lib/pos-charge'
 import { posCaller } from '@/lib/pos-auth'
 import { startPhonePayment } from '@/lib/pos-phone-pay'
+import { omegaInHouseGuests, usesOmegaPms } from '@/lib/pos-omega'
 import type { TabItem } from '../route'
 
 export const maxDuration = 30
 
 type Action =
-  | { action: 'move'; toSlot: number }
+  | { action: 'move'; toSlot: number; reservationId?: string }
   | { action: 'paid'; method?: string }
-  | { action: 'take'; lines: { itemId: string; quantity: number }[]; then: 'paid' | 'room'; method?: string; toSlot?: number }
+  | { action: 'take'; lines: { itemId: string; quantity: number }[]; then: 'paid' | 'room'; method?: string; toSlot?: number; reservationId?: string }
   | { action: 'void' }
   | { action: 'phone'; lines?: { itemId: string; quantity: number }[] }
   | { action: 'charge'; reservationId?: string; guestName?: string; room?: string }
@@ -27,6 +28,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     c.db.from('pos_tabs').update({ status, closed_at: new Date().toISOString(), note: note ?? null, closed_by: c.email || null, ...extra }).eq('id', id)
   // How a bill was settled at the bar (shown and refunded under Closed bills).
   const method = (m?: string) => { const v = String(m ?? '').toLowerCase(); return v.includes('card') ? 'card' : v.includes('transfer') ? 'transfer' : 'cash' }
+  /** A table bill may only go onto a room whose guest is checked in right now (Omega PMS checks the reservation). */
+  const roomGuestError = async (toSlot: number, reservationId?: string): Promise<string | null> => {
+    if (!reservationId) return `Room ${toSlot} has no checked-in guest.`
+    if (!(await usesOmegaPms(c.db, c.tenantId))) return null
+    const inHouse = await omegaInHouseGuests(c.db, c.tenantId)
+    return inHouse.some((g) => g.reservationID === reservationId) ? null : `Room ${toSlot}'s guest is not checked in.`
+  }
   const sum = (list: TabItem[]) => Math.round(list.reduce((s, i) => s + Number(i.price) * i.quantity, 0) * 100) / 100
 
   if (b.action === 'void') {
@@ -90,6 +98,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (b.then === 'room') {
       const toSlot = Number(b.toSlot)
       if (!(toSlot >= 1 && toSlot <= 8)) return NextResponse.json({ error: 'Pick a room.' }, { status: 400 })
+      const gErr = await roomGuestError(toSlot, b.reservationId)
+      if (gErr) return NextResponse.json({ error: gErr }, { status: 409 })
       const { data: room } = await c.db.from('pos_tabs').select('id, items').eq('tenant_id', c.tenantId).eq('kind', 'room').eq('slot', toSlot).eq('status', 'open').maybeSingle()
       const merged: TabItem[] = ((room?.items as TabItem[] | undefined) ?? []).map((i) => ({ ...i }))
       for (const it of taken) {
@@ -118,6 +128,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (b.action === 'move') {
     const toSlot = Number(b.toSlot)
     if (tab.kind !== 'table' || !(toSlot >= 1 && toSlot <= 8)) return NextResponse.json({ error: 'Only a table tab can slide onto a room.' }, { status: 400 })
+    const gErr = await roomGuestError(toSlot, b.reservationId)
+    if (gErr) return NextResponse.json({ error: gErr }, { status: 409 })
     const { data: room } = await c.db.from('pos_tabs').select('id, items').eq('tenant_id', c.tenantId).eq('kind', 'room').eq('slot', toSlot).eq('status', 'open').maybeSingle()
     const merged: TabItem[] = ((room?.items as TabItem[] | undefined) ?? []).map((i) => ({ ...i }))
     for (const it of items) {

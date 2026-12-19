@@ -15,7 +15,7 @@ const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigi
 export default function SplitDialog({ title, items, rooms, busy, onTake, onPhone, onPaidAll, onClose }: {
   title: string
   items: TabItem[]
-  rooms: { slot: number; label: string }[]
+  rooms: { slot: number; label: string; disabled?: boolean }[]
   busy: boolean
   onTake: (lines: { itemId: string; quantity: number }[], then: 'paid' | 'room', opts: { method?: string; toSlot?: number }) => Promise<boolean>
   /** Pay this part by phone (QR code). */
@@ -99,8 +99,8 @@ export default function SplitDialog({ title, items, rooms, busy, onTake, onPhone
             ) : (
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {rooms.map((r) => (
-                  <button key={r.slot} className="rounded-xl p-3 text-left text-sm" style={{ background: C.card, border: `1px solid ${C.line}` }}
-                    disabled={busy} onClick={() => take('room', { toSlot: r.slot })}>{r.label}</button>
+                  <button key={r.slot} className="rounded-xl p-3 text-left text-sm disabled:opacity-35" style={{ background: C.card, border: `1px solid ${C.line}` }}
+                    disabled={busy || r.disabled} onClick={() => take('room', { toSlot: r.slot })}>{r.label}</button>
                 ))}
                 <button className="col-span-2 py-1 text-sm" style={{ color: C.mute }} onClick={() => setRoomPicker(false)}>Back</button>
               </div>

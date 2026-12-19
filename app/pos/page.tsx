@@ -63,7 +63,7 @@ export default function PosPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [drag, setDrag] = useState<{ tabId: string; slot: number; x: number; y: number; over: number | null } | null>(null)
+  const [drag, setDrag] = useState<{ tabId: string; slot: number; x: number; y: number; over: number | null; blocked?: number | null } | null>(null)
   const dragRef = useRef<{ tabId: string; slot: number; sx: number; sy: number; moved: boolean } | null>(null)
 
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500) }
@@ -263,7 +263,10 @@ export default function PosPage() {
   }
 
   async function slide(tabId: string, fromSlot: number, toSlot: number) {
-    if (await act(tabId, { action: 'move', toSlot })) {
+    // A table bill can only go onto a room with a checked-in guest (it ends up on that guest's bill).
+    const g = guestOfRoom(toSlot)
+    if (!g) { setError(null); flash(`Room ${toSlot} has no checked-in guest — the bill stays on ${tableName(fromSlot)}`); return }
+    if (await act(tabId, { action: 'move', toSlot, reservationId: g.reservationID })) {
       flash(`${tableName(fromSlot)} → Room ${toSlot}`)
       setPicker(null); setSel(null); setSheet(false)
     }
@@ -290,7 +293,9 @@ export default function PosPage() {
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 10) return
     d.moved = true
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-room-slot]') as HTMLElement | null
-    setDrag({ tabId: d.tabId, slot: d.slot, x: e.clientX, y: e.clientY, over: el ? Number(el.dataset.roomSlot) : null })
+    const n = el ? Number(el.dataset.roomSlot) : null
+    // Rooms without a checked-in guest don't light up as a place to drop.
+    setDrag({ tabId: d.tabId, slot: d.slot, x: e.clientX, y: e.clientY, over: n && guestOfRoom(n) ? n : null, blocked: n && !guestOfRoom(n) ? n : null })
   }
   function onUp(e: React.PointerEvent) {
     const d = dragRef.current
@@ -522,12 +527,12 @@ export default function PosPage() {
 
       {drag && (
         <div className="fixed inset-x-0 top-0 z-[89] p-2" style={{ background: 'rgba(18,21,13,.96)', borderBottom: `1px solid ${C.line}`, paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
-          <p className="mb-1 text-center text-xs" style={{ color: C.mute }}>Drop on a room</p>
+          <p className="mb-1 text-center text-xs" style={{ color: C.mute }}>Drop on a room with a checked-in guest</p>
           <div className="grid grid-cols-4 gap-2">
             {SLOTS.map((n) => (
               <div key={n} data-room-slot={n} className="flex h-14 flex-col items-center justify-center rounded-xl text-sm font-semibold"
-                style={{ background: drag.over === n ? C.olive : C.card, color: drag.over === n ? C.ink : C.cream, border: `1px solid ${drag.over === n ? C.oliveHi : C.line}` }}>
-                Room {n}<span className="max-w-full truncate px-1 text-[10px] font-normal" style={{ opacity: .7 }}>{guestOfRoom(n)?.guestName ?? ''}</span>
+                style={{ background: drag.over === n ? C.olive : C.card, color: drag.over === n ? C.ink : C.cream, border: `1px solid ${drag.over === n ? C.oliveHi : C.line}`, opacity: guestOfRoom(n) ? 1 : 0.35 }}>
+                Room {n}<span className="max-w-full truncate px-1 text-[10px] font-normal" style={{ opacity: .7 }}>{guestOfRoom(n)?.guestName ?? 'No guest'}</span>
               </div>
             ))}
           </div>
@@ -536,7 +541,7 @@ export default function PosPage() {
 
       {drag && (
         <div className="pointer-events-none fixed z-[90] rounded-2xl px-4 py-3 text-base font-semibold shadow-2xl" style={{ left: drag.x - 60, top: drag.y - 30, background: C.olive, color: C.ink }}>
-          {tableName(drag.slot)}{drag.over ? ` → Room ${drag.over}` : ''}
+          {tableName(drag.slot)}{drag.over ? ` → Room ${drag.over}` : drag.blocked ? ` · Room ${drag.blocked} has no guest` : ''}
         </div>
       )}
 
@@ -605,11 +610,11 @@ export default function PosPage() {
         <SplitDialog
           title={tableName(sel.slot)}
           items={cur?.items ?? []}
-          rooms={SLOTS.map((n) => ({ slot: n, label: `Room ${n}${guestOfRoom(n) ? ` · ${guestOfRoom(n)!.guestName}` : ''}` }))}
+          rooms={SLOTS.map((n) => ({ slot: n, label: `Room ${n} · ${guestOfRoom(n)?.guestName ?? 'no guest'}`, disabled: !guestOfRoom(n) }))}
           busy={busy}
           onTake={async (lines, then, opts) => {
             if (!cur) return false
-            const ok = await act(cur.id, { action: 'take', lines, then, ...opts })
+            const ok = await act(cur.id, { action: 'take', lines, then, ...opts, ...(then === 'room' && opts.toSlot ? { reservationId: guestOfRoom(opts.toSlot)?.reservationID } : {}) })
             if (ok) flash(then === 'room' ? `Part moved to Room ${opts.toSlot}` : `Part paid (${opts.method})`)
             return ok
           }}
@@ -642,8 +647,8 @@ export default function PosPage() {
                 <h3 className="mb-3 text-lg font-semibold">Slide this tab to which room?</h3>
                 <div className="grid grid-cols-2 gap-2">
                   {SLOTS.map((n) => { const g = guestOfRoom(n); const t = tabOf('room', n); return (
-                    <button key={n} onClick={() => sel && slide(picker.tabId, sel.slot, n)} className="rounded-xl p-3 text-left" style={{ background: C.card, border: `1px solid ${C.line}` }}>
-                      <b>Room {n}</b><br /><span className="text-sm" style={{ color: C.mute }}>{g ? g.guestName : 'no guest'}{t ? ` · tab ${money(tabTotal(t))}` : ''}</span>
+                    <button key={n} disabled={!g} onClick={() => sel && slide(picker.tabId, sel.slot, n)} className="rounded-xl p-3 text-left disabled:opacity-35" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+                      <b>Room {n}</b><br /><span className="text-sm" style={{ color: C.mute }}>{g ? g.guestName : 'No checked-in guest'}{t ? ` · tab ${money(tabTotal(t))}` : ''}</span>
                     </button>) })}
                 </div>
               </>
