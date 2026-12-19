@@ -368,12 +368,11 @@ export default function PosPage() {
       </div>
       {error && <p className="text-sm text-red-300">{error}</p>}
       {sel.kind === 'table' ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Btn solid disabled={!cur || busy} onClick={() => cur && setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
-          <Btn disabled={!cur || busy} onClick={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
-          <Btn disabled={!cur || busy} onClick={() => cur && payByPhone(cur.id, sel.slot)}>Pay by phone (QR / link)</Btn>
-          <Btn disabled={!cur || busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn>
-        </div>
+        <TableActions disabled={!cur || busy} canSplit={count >= 2}
+          onSlide={() => cur && setPicker({ for: 'slide', tabId: cur.id })}
+          onPaid={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}
+          onPhone={() => cur && payByPhone(cur.id, sel.slot)}
+          onSplit={() => { setError(null); setSplitOpen(true) }} />
       ) : (
         <Btn solid disabled={!cur || busy || !selGuest} onClick={() => { setError(null); setConfirmCharge(true) }}>Charge to room</Btn>
       )}
@@ -556,11 +555,12 @@ export default function PosPage() {
               <span className="w-20" />
             </div>
             {sel.kind === 'table' && cur && (
-              <div className="mt-3 grid grid-cols-2 gap-2 lg:hidden">
-                <Btn solid disabled={busy} onClick={() => setPicker({ for: 'slide', tabId: cur.id })}>Slide to room →</Btn>
-                <Btn disabled={busy} onClick={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}>Paid</Btn>
-                <Btn disabled={busy} onClick={() => payByPhone(cur.id, sel.slot)}>Pay by phone (QR / link)</Btn>
-                <Btn disabled={busy || count < 2} onClick={() => { setError(null); setSplitOpen(true) }}>Split bill</Btn>
+              <div className="mt-3 lg:hidden">
+                <TableActions disabled={busy} canSplit={count >= 2}
+                  onSlide={() => setPicker({ for: 'slide', tabId: cur.id })}
+                  onPaid={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}
+                  onPhone={() => payByPhone(cur.id, sel.slot)}
+                  onSplit={() => { setError(null); setSplitOpen(true) }} />
               </div>
             )}
             <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_360px]">
@@ -748,10 +748,59 @@ function Tile({ label, sub, total, count, dim, active, table, room, compact, sma
 
 function Btn({ children, solid, disabled, onClick }: { children: React.ReactNode; solid?: boolean; disabled?: boolean; onClick?: () => void }) {
   return (
-    <button disabled={disabled} onClick={onClick} className="rounded-xl py-4 text-lg font-bold disabled:opacity-30"
-      style={solid ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>
+    <button disabled={disabled} onClick={onClick}
+      className="rounded-2xl px-4 py-3.5 text-base font-semibold tracking-tight transition hover:brightness-110 active:scale-[0.98] disabled:opacity-30 disabled:active:scale-100"
+      style={solid
+        ? { background: 'linear-gradient(180deg, #a3b24a, #8c9a3f)', color: C.ink, boxShadow: '0 6px 18px rgba(140,154,63,.28), inset 0 1px 0 rgba(255,255,255,.25)' }
+        : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.09)', color: C.cream, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.05)' }}>
       {children}
     </button>
+  )
+}
+
+const ICON = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+
+/** A table's actions: one main button (to a room), and three quick tiles with icons. */
+function TableActions({ disabled, canSplit, onSlide, onPaid, onPhone, onSplit }: {
+  disabled: boolean; canSplit: boolean; onSlide: () => void; onPaid: () => void; onPhone: () => void; onSplit: () => void
+}) {
+  const tile = 'group flex flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-3 text-sm font-semibold transition hover:brightness-125 active:scale-[0.97] disabled:opacity-30 disabled:active:scale-100'
+  const tileStyle: React.CSSProperties = { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.09)', color: C.cream, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.05)' }
+  const iconWrap = 'flex h-9 w-9 items-center justify-center rounded-full'
+  return (
+    <div className="flex flex-col gap-2">
+      <button disabled={disabled} onClick={onSlide}
+        className="flex items-center justify-between rounded-2xl py-3.5 pl-4 pr-3 text-base font-semibold transition hover:brightness-110 active:scale-[0.98] disabled:opacity-30"
+        style={{ background: 'linear-gradient(180deg, #a3b24a, #8c9a3f)', color: C.ink, boxShadow: '0 6px 18px rgba(140,154,63,.28), inset 0 1px 0 rgba(255,255,255,.25)' }}>
+        <span className="flex items-center gap-2.5">
+          <svg width="20" height="20" viewBox="0 0 24 24" {...ICON}><path d="M3 20h18M5 20V9l7-5 7 5v11" /><path d="M10 20v-5h4v5" /></svg>
+          Slide to room
+        </span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full" style={{ background: 'rgba(18,21,13,.14)' }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" {...ICON} strokeWidth={2.2}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </span>
+      </button>
+      <div className="grid grid-cols-3 gap-2">
+        <button disabled={disabled} onClick={onPaid} className={tile} style={tileStyle}>
+          <span className={iconWrap} style={{ background: 'rgba(179,194,95,.16)', color: C.oliveHi }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" {...ICON} strokeWidth={2.2}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </span>
+          Paid
+        </button>
+        <button disabled={disabled} onClick={onPhone} className={tile} style={tileStyle}>
+          <span className={iconWrap} style={{ background: 'rgba(120,190,200,.14)', color: '#9fd3da' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" {...ICON}><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2M20 14v.01M14 20h6v-3M17 17v.01" /></svg>
+          </span>
+          <span className="leading-tight">Pay by phone<span className="block text-[11px] font-normal" style={{ color: C.mute }}>QR · link</span></span>
+        </button>
+        <button disabled={disabled || !canSplit} onClick={onSplit} className={tile} style={tileStyle}>
+          <span className={iconWrap} style={{ background: 'rgba(230,190,120,.14)', color: '#e8c98f' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" {...ICON}><path d="M12 4v6M12 10l-6 10M12 10l6 10" /><circle cx="12" cy="4" r="1.2" /></svg>
+          </span>
+          Split bill
+        </button>
+      </div>
+    </div>
   )
 }
 
