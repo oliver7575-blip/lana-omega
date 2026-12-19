@@ -103,4 +103,4 @@ and guest bills. Channex only relays prices/availability out and bookings in.
       login/home open /pms for them.
 - [x] Taxes (Oliver 2026-12-19): rates are BEFORE tax. Room nights + IVA 16% + ISH 3%, extras + IVA 16%
       (trigger pms_folio_tax adds them; folio amount = gross; reservation total = what the guest pays).
-      Lana quotes prices incl. taxes. Bar POS prices stay tax-included (separate rule).
+      Walk-in reservations: no taxes (Oliver). Lana quotes prices incl. taxes. Bar POS prices stay tax-included (separate rule).

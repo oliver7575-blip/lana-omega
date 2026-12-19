@@ -2,6 +2,7 @@
 -- Applied to the escalon-pms database 2026-12-19 (revised same day: prices are BEFORE tax — Oliver).
 -- Room nights: IVA 16% + ISH 3% (Oaxaca lodging tax) added on top of the rate.
 -- Extra charges: IVA 16% added on top. Payments/refunds: no tax.
+-- Walk-in reservations: no taxes at all (Oliver, 2026-12-19).
 -- On insert, `amount` is the net price; the trigger adds the taxes, so the stored
 -- amount is what the guest pays (gross), with iva_amount / ish_amount / tax_amount as parts.
 -- Rates per hotel in tenants.booking_config (tax_iva_pct, tax_ish_pct), default 16 / 3.
@@ -19,6 +20,10 @@ declare
   v_ish numeric;
 begin
   if new.kind not in ('room', 'extra') or new.amount <= 0 or coalesce(new.tax_amount, 0) <> 0 then
+    return new;
+  end if;
+  -- Walk-in reservations are charged without taxes (Oliver, 2026-12-19).
+  if exists (select 1 from pms_reservations where id = new.reservation_id and source = 'walk_in') then
     return new;
   end if;
   select booking_config into cfg from tenants where id = new.tenant_id;

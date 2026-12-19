@@ -125,7 +125,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               ) : (rr?.pms_rooms?.name ?? '—')}
             </dd>
             <dt className="text-navy/50">Guests</dt><dd>{r.adults} adult{r.adults === 1 ? '' : 's'}{r.children ? `, ${r.children} child${r.children === 1 ? '' : 'ren'}` : ''}</dd>
-            <dt className="text-navy/50">Rate</dt><dd>{plan?.name ?? '—'} · {money(r.total)} <span className="text-[11px] text-navy/45">incl. IVA + ISH</span></dd>
+            <dt className="text-navy/50">Rate</dt><dd>{plan?.name ?? '—'} · {money(r.total)} <span className="text-[11px] text-navy/45">{r.source === 'walk_in' ? 'walk-in, no taxes' : 'incl. IVA + ISH'}</span></dd>
             <dt className="text-navy/50">Policy</dt>
             <dd className="text-[12px]">{isOta ? `Set by ${SOURCES[r.source]}` : plan?.prepay_full ? 'Non-refundable, paid in full' : `Deposit ${plan?.deposit_nights ?? 1} night · free cancellation until ${freeCancelUntil ? fmtDate(freeCancelUntil, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</dd>
             <dt className="text-navy/50">Arrival</dt><dd>{r.estimated_arrival?.slice(0, 5) ?? '—'}</dd>
@@ -197,13 +197,13 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                 <option value="refund">Refund given</option>
                 <option value="adjustment">Adjustment</option>
               </select>
-              <input type="number" min={0} step="0.01" className={`${input} w-36`} placeholder={line.kind === 'extra' ? 'Amount before IVA' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
+              <input type="number" min={0} step="0.01" className={`${input} w-36`} placeholder={line.kind === 'extra' && r.source !== 'walk_in' ? 'Amount before IVA' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
               {(line.kind === 'payment' || line.kind === 'refund') && (
                 <select className={input} value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value })}>
                   {['cash', 'card', 'transfer', 'stripe'].map((m) => <option key={m}>{m}</option>)}
                 </select>
               )}
-              {line.kind === 'extra' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
+              {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
               <input className={`${input} min-w-[180px] flex-1`} placeholder="Description (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
               <button className={btn} disabled={busy || !(Number(line.amount) > 0)}
                 onClick={async () => { await act({ action: 'add_line', ...line, amount: Number(line.amount) }); setLine({ ...line, amount: '', description: '' }) }}>Add</button>

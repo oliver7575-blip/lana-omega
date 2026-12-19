@@ -80,7 +80,7 @@ function NewReservation() {
               </label>
             </div>
             {quoteErr && <p className="mt-2 text-[12px] text-red-300">{quoteErr}</p>}
-            <p className="mt-2 text-[11px] text-navy/45">Prices below are for the whole stay, before tax (IVA 16% + ISH 3% are added).</p>
+            <p className="mt-2 text-[11px] text-navy/45">Prices below are for the whole stay, before tax (IVA 16% + ISH 3% are added — not for walk-ins).</p>
 
             <table className="mt-3 w-full text-[12px]">
               <thead><tr className="text-left text-navy/55">
@@ -144,13 +144,16 @@ function NewReservation() {
           <p className="text-navy/70">{selectedPlan?.name ?? '—'}</p>
           {selectedPlan && (() => {
             const net = f.total ? Number(f.total) : selectedPlan.net
-            const iva = Math.round(net * 16) / 100
-            const ish = Math.round(net * 3) / 100
+            const taxed = source !== 'walk_in' // walk-ins are charged without taxes
+            const iva = taxed ? Math.round(net * 16) / 100 : 0
+            const ish = taxed ? Math.round(net * 3) / 100 : 0
             return (
               <div className="space-y-0.5 text-[12px] text-navy/70">
                 <div className="flex justify-between"><span>Room ({nights} night{nights === 1 ? '' : 's'})</span><span>{money(net)}</span></div>
-                <div className="flex justify-between"><span>IVA 16%</span><span>{money(iva)}</span></div>
-                <div className="flex justify-between"><span>ISH 3%</span><span>{money(ish)}</span></div>
+                {taxed ? (<>
+                  <div className="flex justify-between"><span>IVA 16%</span><span>{money(iva)}</span></div>
+                  <div className="flex justify-between"><span>ISH 3%</span><span>{money(ish)}</span></div>
+                </>) : <div className="text-[11px] text-navy/55">Walk-in: no taxes</div>}
                 <div className="flex justify-between border-t border-line pt-1 text-[16px] font-semibold text-white"><span>Total</span><span>{money(net + iva + ish)}</span></div>
               </div>
             )
