@@ -121,11 +121,13 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <button className={btn} disabled={busy} onClick={() => act({ action: 'check_back_in' }, 'Check the guest back in?')}>Check back in</button>
           )}
           {r.status === 'confirmed' && r.check_in <= today && <button className={btnGhost} disabled={busy} onClick={() => act({ action: 'no_show' }, 'Mark as no-show? The room nights are released.')}>No-show</button>}
-          {['confirmed', 'pending_payment'].includes(r.status) && (
+          {r.status !== 'cancelled' && (
             <button className="rounded-md border border-red-500/40 px-3 py-1 text-[13px] text-red-300 hover:bg-red-500/10 disabled:opacity-50" disabled={busy}
-              onClick={() => act({ action: 'cancel' }, isOta
-                ? `Cancel in Omega?\n\nThis does NOT cancel it on ${SOURCES[r.source]}. Cancel it there too (or ask the guest to), otherwise the channel still counts it as booked.`
-                : 'Cancel this reservation? The room nights are released.')}>Cancel</button>
+              onClick={() => act({ action: 'cancel' }, [
+                'Cancel this reservation? The room nights are released and the room charges on the bill are voided.',
+                ['checked_in', 'checked_out'].includes(r.status) ? `The guest is ${r.status.replace('_', ' ')} — payments and other charges on the bill stay; refund them separately if needed.` : '',
+                isOta ? `This does NOT cancel it on ${SOURCES[r.source]}. Cancel it there too, otherwise the channel still counts it as booked.` : '',
+              ].filter(Boolean).join('\n\n'))}>Cancel</button>
           )}
         </div>
       </div>

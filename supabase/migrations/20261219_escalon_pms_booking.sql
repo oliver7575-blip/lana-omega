@@ -125,13 +125,14 @@ declare v_status text;
 begin
   select status into v_status from pms_reservations where id = p_res and tenant_id = p_tenant for update;
   if v_status is null then raise exception 'Reservation not found'; end if;
-  if v_status in ('cancelled', 'checked_out') then raise exception 'Reservation is already %', replace(v_status, '_', ' '); end if;
-  if v_status = 'checked_in' then raise exception 'Check the guest out instead of cancelling'; end if;
+  if v_status = 'cancelled' then raise exception 'Reservation is already cancelled'; end if;
+  -- Any other status can be cancelled, also after the stay (Oliver 2026-12-19): nights released, room charges voided.
   delete from pms_room_nights where reservation_room_id in (select id from pms_reservation_rooms where reservation_id = p_res);
   delete from pms_room_assignments where reservation_room_id in (select id from pms_reservation_rooms where reservation_id = p_res);
   update pms_folio_lines set voided = true where reservation_id = p_res and kind = 'room';
   update pms_reservations set status = 'cancelled', cancelled_at = now(), updated_at = now() where id = p_res;
-  insert into pms_reservation_events (tenant_id, reservation_id, event_type, by_whom) values (p_tenant, p_res, 'cancelled', p_by);
+  insert into pms_reservation_events (tenant_id, reservation_id, event_type, detail, by_whom)
+  values (p_tenant, p_res, 'cancelled', case when v_status <> 'confirmed' then 'was ' || replace(v_status, '_', ' ') end, p_by);
 end $$;
 
 -- Puts a booked room on a physical room (or clears it with p_room null) for all its nights.
