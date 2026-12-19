@@ -26,6 +26,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
   const { data: res } = await db.from('pms_reservations')
     .select('code, status, check_in, check_out, guest_name, total, pms_reservation_rooms(pms_room_types(name)), pms_rate_plans(name, free_cancel_days, prepay_full)')
     .eq('tenant_id', tenant.id).eq('code', current.reservation_id).maybeSingle()
+  // Group booking: every room booked together.
+  const { data: group } = await db.from('pms_reservations')
+    .select('code, status, total, adults, children, pms_reservation_rooms(pms_room_types(name)), pms_rate_plans(name)')
+    .eq('tenant_id', tenant.id).eq('group_code', current.reservation_id).order('created_at')
   return NextResponse.json({
     hotel: tenant.name,
     payment: { status: current.status, amount: Number(current.amount) },
@@ -34,6 +38,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
       firstName: String(res.guest_name ?? '').split(/\s+/)[0], total: Number(res.total),
       roomType: (res.pms_reservation_rooms as unknown as { pms_room_types: { name: string } | null }[])?.[0]?.pms_room_types?.name ?? null,
       rate: (res.pms_rate_plans as unknown as { name: string } | null)?.name ?? null,
+      rooms: (group ?? []).map((g) => ({
+        code: g.code, total: Number(g.total), guests: Number(g.adults) + Number(g.children),
+        roomType: (g.pms_reservation_rooms as unknown as { pms_room_types: { name: string } | null }[])?.[0]?.pms_room_types?.name ?? null,
+        rate: (g.pms_rate_plans as unknown as { name: string } | null)?.name ?? null,
+      })),
+      groupTotal: (group ?? []).length > 1 ? (group ?? []).reduce((t, g) => t + Number(g.total), 0) : Number(res.total),
     } : null,
   })
 }

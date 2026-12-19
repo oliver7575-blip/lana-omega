@@ -15,6 +15,10 @@ export const T = {
     doneTitle: 'Booking confirmed', doneWait: 'Confirming your payment…', doneCode: 'Confirmation number', doneFail: 'We could not confirm the payment yet. If you paid, you will receive an email shortly; otherwise please try again or contact us.',
     doneThanks: (n: string) => `Thank you${n ? `, ${n}` : ''}! We look forward to welcoming you.`, newSearch: 'Make another booking',
     notFound: 'This booking page does not exist.',
+    needRooms: (g: number, n: number) => `For ${g} guests you need at least ${n} rooms. Add the rooms you want below.`,
+    addRoom: 'Add room', yourRooms: 'Your rooms', remove: 'Remove', placed: (a: number, b: number) => `${a} of ${b} guests placed`,
+    continue: 'Continue', roomN: (n: number) => `Room ${n}`, oneAdultEach: 'Each room needs at least one adult.',
+    left: (n: number) => `${n} left`, groupCodes: 'Rooms',
   },
   es: {
     book: 'Reserva tu estancia', checkIn: 'Llegada', checkOut: 'Salida', adults: 'Adultos', children: 'Niños', search: 'Ver disponibilidad',
@@ -30,6 +34,10 @@ export const T = {
     doneTitle: 'Reserva confirmada', doneWait: 'Confirmando tu pago…', doneCode: 'Número de confirmación', doneFail: 'Aún no pudimos confirmar el pago. Si pagaste, recibirás un correo en breve; si no, inténtalo de nuevo o contáctanos.',
     doneThanks: (n: string) => `¡Gracias${n ? `, ${n}` : ''}! Te esperamos.`, newSearch: 'Hacer otra reserva',
     notFound: 'Esta página de reservas no existe.',
+    needRooms: (g: number, n: number) => `Para ${g} huéspedes necesitas al menos ${n} habitaciones. Agrega abajo las que quieras.`,
+    addRoom: 'Agregar habitación', yourRooms: 'Tus habitaciones', remove: 'Quitar', placed: (a: number, b: number) => `${a} de ${b} huéspedes acomodados`,
+    continue: 'Continuar', roomN: (n: number) => `Habitación ${n}`, oneAdultEach: 'Cada habitación necesita al menos un adulto.',
+    left: (n: number) => `quedan ${n}`, groupCodes: 'Habitaciones',
   },
 }
 

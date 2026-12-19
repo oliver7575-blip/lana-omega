@@ -32,6 +32,8 @@ export function appHost(): string {
 export async function createStripeCheckout(tenantId: string, o: {
   reservationUuid: string; code: string; amount: number; kind: 'deposit' | 'balance'; email?: string | null
   description: string; minutes: number; successUrl?: string; cancelUrl?: string
+  /** Group booking: how the payment is split over the rooms. */
+  group?: { reservationUuid: string; amount: number }[]
 }): Promise<CreateLinkResult> {
   const keys = await stripeFor(tenantId)
   if (!keys) return { ok: false, status: 400, message: 'Stripe is not connected — add the keys under Integrations → Payments (Stripe).' }
@@ -39,7 +41,8 @@ export async function createStripeCheckout(tenantId: string, o: {
   const host = appHost()
   const { data: tenant } = await db.from('tenants').select('name').eq('id', tenantId).single()
   const minutes = Math.min(24 * 60, Math.max(31, Math.round(o.minutes)))
-  const meta = { tenant_id: tenantId, reservation_uuid: o.reservationUuid, reservation_code: o.code, kind: o.kind }
+  const meta: Record<string, string> = { tenant_id: tenantId, reservation_uuid: o.reservationUuid, reservation_code: o.code, kind: o.kind }
+  if (o.group && o.group.length > 1) meta.group = o.group.map((g) => `${g.reservationUuid}:${g.amount.toFixed(2)}`).join('|')
   try {
     const s = await stripe<{ id: string; url: string; expires_at: number }>(keys, 'POST', '/checkout/sessions', {
       mode: 'payment',
@@ -48,7 +51,7 @@ export async function createStripeCheckout(tenantId: string, o: {
         price_data: {
           currency: 'mxn',
           unit_amount: toCents(o.amount),
-          product_data: { name: `${tenant?.name ?? 'Hotel'} · ${o.kind === 'deposit' ? 'Deposit' : 'Payment'} · #${o.code}` },
+          product_data: { name: `${tenant?.name ?? 'Hotel'} · ${o.kind === 'deposit' ? 'Deposit' : 'Payment'} · #${o.code}${o.group && o.group.length > 1 ? ` · ${o.group.length} rooms` : ''}` },
         },
       }],
       customer_email: o.email || undefined,
@@ -103,22 +106,29 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
   })
 
   async function sessionPaid(session: Json): Promise<void> {
-    // Write the payment to the guest bill once (external_ref = session id).
+    // Write the payment to the guest bill once (external_ref = session id; per room for group bookings).
     const meta = (session.metadata ?? {}) as Record<string, string>
-    const resId = meta.reservation_uuid
-    if (!resId || meta.tenant_id !== tenantId) return
-    const amount = Number(session.amount_total ?? 0) / 100
-    if (!(amount > 0)) return
-    await db.from('pms_folio_lines').upsert({
-      tenant_id: tenantId, reservation_id: resId, kind: 'payment', method: 'stripe',
-      description: `Stripe payment (${meta.kind ?? 'payment'})`, amount: -amount,
-      external_ref: String(session.id), stripe_payment_intent: String(session.payment_intent ?? '') || null, created_by: 'Stripe',
-    }, { onConflict: 'tenant_id,external_ref', ignoreDuplicates: true })
-    // A booking-engine booking holds its rooms until the deposit/prepayment is paid: confirm it now.
-    const { data: confirmed } = await db.from('pms_reservations').update({ status: 'confirmed', updated_at: new Date().toISOString() })
-      .eq('id', resId).eq('tenant_id', tenantId).eq('status', 'pending_payment').select('id')
-    if (confirmed?.length) {
-      await db.from('pms_reservation_events').insert({ tenant_id: tenantId, reservation_id: resId, event_type: 'confirmed', detail: 'Paid on the booking page', by_whom: 'Stripe' })
+    if (meta.tenant_id !== tenantId) return
+    const total = Number(session.amount_total ?? 0) / 100
+    if (!(total > 0)) return
+    // Group booking: "uuid:amount|uuid:amount" splits one payment over the rooms.
+    const parts = meta.group
+      ? meta.group.split('|').map((x) => { const [id, amt] = x.split(':'); return { id, amount: Number(amt) } }).filter((x) => x.id && x.amount > 0)
+      : meta.reservation_uuid ? [{ id: meta.reservation_uuid, amount: total }] : []
+    for (let i = 0; i < parts.length; i++) {
+      const { id: resId, amount } = parts[i]
+      await db.from('pms_folio_lines').upsert({
+        tenant_id: tenantId, reservation_id: resId, kind: 'payment', method: 'stripe',
+        description: `Stripe payment (${meta.kind ?? 'payment'})${parts.length > 1 ? ` · room ${i + 1}/${parts.length}` : ''}`, amount: -amount,
+        external_ref: parts.length > 1 ? `${String(session.id)}:${i}` : String(session.id),
+        stripe_payment_intent: String(session.payment_intent ?? '') || null, created_by: 'Stripe',
+      }, { onConflict: 'tenant_id,external_ref', ignoreDuplicates: true })
+      // A booking-engine booking holds its rooms until the deposit/prepayment is paid: confirm it now.
+      const { data: confirmed } = await db.from('pms_reservations').update({ status: 'confirmed', updated_at: new Date().toISOString() })
+        .eq('id', resId).eq('tenant_id', tenantId).eq('status', 'pending_payment').select('id')
+      if (confirmed?.length) {
+        await db.from('pms_reservation_events').insert({ tenant_id: tenantId, reservation_id: resId, event_type: 'confirmed', detail: 'Paid on the booking page', by_whom: 'Stripe' })
+      }
     }
   }
 
@@ -186,7 +196,13 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
 
     async paidNow(code) {
       const raw = await load({ code })
-      return raw ? Number(raw._paid) : null
+      if (!raw) return null
+      // A group booking is paid as one: count every room of the group.
+      const { data: group } = await db.from('pms_reservations').select('id').eq('tenant_id', tenantId).eq('group_code', code)
+      const ids = (group ?? []).map((g) => g.id as string)
+      if (ids.length <= 1) return Number(raw._paid)
+      const { data: lines } = await db.from('pms_folio_lines').select('amount').eq('tenant_id', tenantId).in('reservation_id', ids).eq('kind', 'payment').eq('voided', false)
+      return round2(-(lines ?? []).reduce((t, l) => t + Number(l.amount), 0))
     },
   }
 }

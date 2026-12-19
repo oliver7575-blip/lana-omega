@@ -7,7 +7,7 @@ import { T, money, pickLang } from '../i18n'
 interface Status {
   hotel: string
   payment: { status: string; amount: number }
-  reservation: { code: string; status: string; checkIn: string; checkOut: string; firstName: string; total: number; roomType: string | null; rate: string | null } | null
+  reservation: { code: string; status: string; checkIn: string; checkOut: string; firstName: string; total: number; roomType: string | null; rate: string | null; groupTotal?: number; rooms?: { code: string; total: number; guests: number; roomType: string | null; rate: string | null }[] } | null
 }
 
 const OLIVE = '#5c6b3c'
@@ -47,9 +47,16 @@ function Done({ slug }: { slug: string }) {
           <p className="mt-4 text-[13px] uppercase tracking-[0.15em] text-stone-500">{t.doneCode}</p>
           <p className="font-mono text-[26px]" style={{ color: OLIVE }}>{s.reservation.code}</p>
           <div className="mt-4 space-y-1 text-[14px] text-stone-700">
-            <p>{s.hotel}{s.reservation.roomType ? ` · ${s.reservation.roomType}` : ''}{s.reservation.rate ? ` · ${s.reservation.rate}` : ''}</p>
+            {(s.reservation.rooms?.length ?? 0) > 1 ? (
+              <>
+                <p>{s.hotel}</p>
+                {s.reservation.rooms!.map((r) => <p key={r.code} className="text-[13px]">{r.roomType} · {r.rate} · <span className="font-mono">{r.code}</span></p>)}
+              </>
+            ) : (
+              <p>{s.hotel}{s.reservation.roomType ? ` · ${s.reservation.roomType}` : ''}{s.reservation.rate ? ` · ${s.reservation.rate}` : ''}</p>
+            )}
             <p>{s.reservation.checkIn} → {s.reservation.checkOut}</p>
-            <p>{t.total}: {money(s.reservation.total)} · {t.payNow}: {money(s.payment.amount)} ✓</p>
+            <p>{t.total}: {money(s.reservation.groupTotal ?? s.reservation.total)} · {t.payNow}: {money(s.payment.amount)} ✓</p>
           </div>
           <a href={`/book/${slug}`} className="mt-6 inline-block text-[14px] underline" style={{ color: OLIVE }}>{t.newSearch}</a>
         </div>

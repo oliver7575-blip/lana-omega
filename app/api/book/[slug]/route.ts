@@ -20,13 +20,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
   const q = await quoteStay(h.db, h.tenant.id, checkIn, checkOut)
   if ('error' in q) return NextResponse.json({ hotel, error: q.error }, { status: 400 })
 
+  // Party bigger than any single room → the page lets the guest combine rooms.
+  const biggest = Math.max(0, ...q.options.map((o) => o.maxGuests))
+  const multiRoom = adults + children > biggest
+  const roomsNeeded = biggest > 0 ? Math.ceil((adults + children) / biggest) : 0
   const rooms = q.options
-    .filter((o) => adults <= o.maxAdults && adults + children <= o.maxGuests)
+    .filter((o) => multiRoom || (adults <= o.maxAdults && adults + children <= o.maxGuests))
     .map((o) => {
       const problem = o.free <= 0 ? 'Sold out' : friendlyProblem(o.problems)
       return {
-        roomTypeId: o.roomTypeId, name: o.name, description: o.description, photos: o.photos, maxGuests: o.maxGuests,
-        available: !problem, reason: problem,
+        roomTypeId: o.roomTypeId, name: o.name, description: o.description, photos: o.photos, maxGuests: o.maxGuests, maxAdults: o.maxAdults,
+        free: problem ? 0 : o.free, available: !problem, reason: problem,
         // Only rates the stay qualifies for; prices only when bookable.
         rates: problem ? [] : o.plans.filter((p) => p.eligible).map((p) => ({
           kind: p.kind, name: p.name, total: p.total, net: p.net,
@@ -34,5 +38,5 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
         })),
       }
     })
-  return NextResponse.json({ hotel, checkIn: q.checkIn, checkOut: q.checkOut, nights: q.nights, ivaPct: q.ivaPct, ishPct: q.ishPct, rooms })
+  return NextResponse.json({ hotel, checkIn: q.checkIn, checkOut: q.checkOut, nights: q.nights, ivaPct: q.ivaPct, ishPct: q.ishPct, multiRoom, roomsNeeded, rooms })
 }
