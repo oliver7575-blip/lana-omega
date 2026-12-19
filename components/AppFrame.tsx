@@ -254,6 +254,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
               {sub('/pms/rates', 'Rates', pathname.startsWith('/pms/rates'))}
               {sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
               {sub('/pms/channels', 'Channels', pathname.startsWith('/pms/channels'))}
+              {sub('/pms/reports', 'Reports', pathname.startsWith('/pms/reports'))}
             </div>
           </>
         ) : (
