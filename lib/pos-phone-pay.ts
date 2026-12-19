@@ -88,6 +88,7 @@ export async function checkPhonePayment(db: DB, tenantId: string, payTabId: stri
     await db.from('pos_tabs').update({
       status: 'paid', closed_at: new Date().toISOString(),
       note: `Paid · phone (Stripe${s.payment_intent ? ` ${s.payment_intent}` : ''})`,
+      paid_method: 'stripe', paid_amount: Number(tab.pay_amount), pay_intent: s.payment_intent,
     }).eq('id', tab.id).eq('status', 'awaiting_payment')
     return 'paid'
   }

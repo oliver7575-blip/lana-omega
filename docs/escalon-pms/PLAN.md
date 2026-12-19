@@ -142,3 +142,5 @@ number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.
       connected through Channex.
 - [ ] Test on staging with Channex's Booking.com / Airbnb test accounts: guest message → Lana reply,
       panel reply, new test booking → welcome.
+
+- [x] POS · Closed bills (/pos/closed): bills by date (today / yesterday / 7 / 30 days / custom), totals by method, refund a whole bill or one line (phone payments go back to the card via Stripe; cash / card terminal / transfer are recorded), reopen a bill onto its table (Stripe refunds first), room charges refundable from the same list. Migration 20261220_pos_closed_bills.sql.

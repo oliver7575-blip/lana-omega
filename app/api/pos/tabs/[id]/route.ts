@@ -23,8 +23,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { data: tab } = await c.db.from('pos_tabs').select('*').eq('id', id).eq('tenant_id', c.tenantId).eq('status', 'open').maybeSingle()
   if (!tab) return NextResponse.json({ error: 'This tab is already closed.' }, { status: 404 })
   const items = (tab.items as TabItem[]) ?? []
-  const close = (status: string, note?: string) =>
-    c.db.from('pos_tabs').update({ status, closed_at: new Date().toISOString(), note: note ?? null }).eq('id', id)
+  const close = (status: string, note?: string, extra: Record<string, unknown> = {}) =>
+    c.db.from('pos_tabs').update({ status, closed_at: new Date().toISOString(), note: note ?? null, closed_by: c.email || null, ...extra }).eq('id', id)
+  // How a bill was settled at the bar (shown and refunded under Closed bills).
+  const method = (m?: string) => { const v = String(m ?? '').toLowerCase(); return v.includes('card') ? 'card' : v.includes('transfer') ? 'transfer' : 'cash' }
+  const sum = (list: TabItem[]) => Math.round(list.reduce((s, i) => s + Number(i.price) * i.quantity, 0) * 100) / 100
 
   if (b.action === 'void') {
     await close('void')
@@ -33,7 +36,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   if (b.action === 'paid') {
     if (tab.kind !== 'table') return NextResponse.json({ error: 'Room tabs are charged to the room.' }, { status: 400 })
-    await close('paid', b.method ? `Paid · ${String(b.method).slice(0, 80)}` : undefined)
+    await close('paid', b.method ? `Paid · ${String(b.method).slice(0, 80)}` : undefined, { paid_method: method(b.method), paid_amount: sum(items) })
     return NextResponse.json({ ok: true })
   }
 
@@ -102,11 +105,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const { error } = await c.db.from('pos_tabs').insert({
         tenant_id: c.tenantId, kind: 'table', slot: tab.slot, items: taken, status: 'paid',
         note: `Split · paid${b.method ? ` · ${String(b.method).slice(0, 20)}` : ''}`, closed_at: new Date().toISOString(),
+        paid_method: method(b.method), paid_amount: sum(taken), closed_by: c.email || null,
       })
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
     if (rest.length) await c.db.from('pos_tabs').update({ items: rest }).eq('id', id)
-    else await close(b.then === 'room' ? 'moved' : 'paid', 'Split — last part')
+    // The last part was taken off the table: the now-empty table tab is just closed (the part has its own bill).
+    else await close('moved', 'Split — last part')
     return NextResponse.json({ ok: true, remaining: rest.length })
   }
 
