@@ -115,6 +115,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   const { base } = bookingBase(slug, req.headers.get('host'), appHost())
   const link = await createStripeCheckout(tenant.id, {
     reservationUuid: made[0].id, code: groupCode, amount: dueNow, kind, email, description: `Booking ${groupCode}`, minutes: 35, group: split,
+    instantOnly: true, locale: lang === 'es' ? 'es' : 'en',
     successUrl: `${base}/done?session_id={CHECKOUT_SESSION_ID}&lang=${lang}`,
     cancelUrl: `${base}?lang=${lang}&cancelled=${groupCode}`,
   })

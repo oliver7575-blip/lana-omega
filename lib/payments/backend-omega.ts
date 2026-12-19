@@ -34,6 +34,13 @@ export async function createStripeCheckout(tenantId: string, o: {
   description: string; minutes: number; successUrl?: string; cancelUrl?: string
   /** Group booking: how the payment is split over the rooms. */
   group?: { reservationUuid: string; amount: number }[]
+  /**
+   * Booking-page holds last ~40 minutes: only instantly confirmed methods (cards incl. Apple/Google Pay, Link),
+   * never OXXO or bank transfers that settle days later, after the rooms were released.
+   */
+  instantOnly?: boolean
+  /** Checkout page language ('es' / 'en'); Stripe picks from the browser when left out. */
+  locale?: 'es' | 'en'
 }): Promise<CreateLinkResult> {
   const keys = await stripeFor(tenantId)
   if (!keys) return { ok: false, status: 400, message: 'Stripe is not connected — add the keys under Integrations → Payments (Stripe).' }
@@ -41,6 +48,8 @@ export async function createStripeCheckout(tenantId: string, o: {
   const host = appHost()
   const { data: tenant } = await db.from('tenants').select('name').eq('id', tenantId).single()
   const minutes = Math.min(24 * 60, Math.max(31, Math.round(o.minutes)))
+  // Computed once per call, so a retry of this exact request reuses it (Stripe requires identical parameters per key).
+  const expiresAt = Math.floor(Date.now() / 1000) + minutes * 60 - 30
   const meta: Record<string, string> = { tenant_id: tenantId, reservation_uuid: o.reservationUuid, reservation_code: o.code, kind: o.kind }
   if (o.group && o.group.length > 1) meta.group = o.group.map((g) => `${g.reservationUuid}:${g.amount.toFixed(2)}`).join('|')
   try {
@@ -57,10 +66,12 @@ export async function createStripeCheckout(tenantId: string, o: {
       customer_email: o.email || undefined,
       success_url: o.successUrl ?? `https://${host}/pay/thanks`,
       cancel_url: o.cancelUrl ?? `https://${host}/pay/thanks?cancelled=1`,
-      expires_at: Math.floor(Date.now() / 1000) + minutes * 60 - 30,
+      expires_at: expiresAt,
+      ...(o.instantOnly ? { payment_method_types: ['card', 'link'] } : {}),
+      ...(o.locale ? { locale: o.locale } : {}),
       metadata: meta,
       payment_intent_data: { metadata: meta, description: `${o.description} · #${o.code}` },
-    }, `omega-${o.description}`)
+    }, `omega-${tenantId}-${o.reservationUuid}-${o.kind}-${toCents(o.amount)}-${expiresAt}`)
     return { ok: true, id: s.id, url: s.url, expiresAt: new Date(s.expires_at * 1000).toISOString() }
   } catch (e) {
     return { ok: false, status: 502, message: (e as Error).message }
