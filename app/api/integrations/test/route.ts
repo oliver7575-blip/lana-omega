@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { channex, channexConn } from '@/lib/channex'
 import { createClient } from '@/lib/supabase/server'
 import { decryptCredentials, type EncryptedPayload } from '@/lib/crypto'
 import { pmsFromIntegration } from '@/lib/pms'
@@ -111,7 +112,18 @@ async function checkAnthropicAdmin(credentials: EncryptedPayload): Promise<Check
   return { ok: true, detail: 'Admin key accepted — Claude costs will show on the Costs page' }
 }
 
-const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram']
+async function checkChannex(row: { credentials: unknown; config: unknown }): Promise<CheckResult> {
+  const conn = channexConn(row.credentials, row.config)
+  const data = await channex<{ data?: { id: string; attributes?: { title?: string } }[] }>(conn, '/properties')
+  const props = data.data ?? []
+  const env = conn.base.includes('staging') ? 'staging' : 'production'
+  return {
+    ok: true,
+    detail: `Key accepted (${env}) · ${props.length} propert${props.length === 1 ? 'y' : 'ies'}${props.length ? ': ' + props.map((p) => p.attributes?.title ?? p.id).slice(0, 5).join(', ') : ''}`,
+  }
+}
+
+const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram', 'channel_channex']
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -156,6 +168,8 @@ export async function POST(request: Request) {
               ? await checkInstagram(instagramConnection(row.credentials, row.config))
             : integrationType === 'pms_lodgify'
               ? await checkLodgify(row)
+            : integrationType === 'channel_channex'
+              ? await checkChannex(row)
             : await checkCloudbeds(row.credentials, row.config as Record<string, string> | null)
   } catch (err) {
     result = { ok: false, error: err instanceof Error ? err.message : 'Check failed unexpectedly' }

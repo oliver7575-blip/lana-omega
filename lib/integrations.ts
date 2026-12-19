@@ -6,6 +6,7 @@ export const INTEGRATION_TYPES = [
   'pms_lodgify',
   'transcription_deepgram',
   'costs_anthropic',
+  'channel_channex',
 ] as const
 export type IntegrationType = (typeof INTEGRATION_TYPES)[number]
 
@@ -87,6 +88,17 @@ export const INTEGRATIONS: IntegrationDef[] = [
     label: 'Voice notes (Deepgram)',
     credentialFields: [{ key: 'api_key', label: 'Deepgram API Key', type: 'password' }],
     configFields: [],
+  },
+  {
+    // Channel manager for hotels on Omega's own PMS: connects Booking.com, Airbnb,
+    // Expedia… Key from Channex → Profile → API keys. Staging until certified.
+    type: 'channel_channex',
+    label: 'Channex (channel manager)',
+    credentialFields: [{ key: 'api_key', label: 'Channex API key', type: 'password' }],
+    configFields: [
+      { key: 'environment', label: 'Environment: staging or production (blank = staging)', type: 'text' },
+      { key: 'property_id', label: 'Channex property ID (leave blank — Omega creates it)', type: 'text' },
+    ],
   },
   {
     // Powers the Claude figures on the Costs page. Needs an Admin key
