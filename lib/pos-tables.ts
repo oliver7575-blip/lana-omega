@@ -38,3 +38,37 @@ export async function saveRoomSpot(db: Db, tenantId: string, slot: number, x: nu
   const { error } = await db.from('tenants').update({ channel_settings: { ...cs, pos_room_spots: spots } }).eq('id', tenantId)
   return error ? error.message : null
 }
+
+/** Areas drawn on the bar's property map (palapa, pool, garden, buildings…); null = the built-in Escalón layout. */
+export interface MapAreaRow { id: string; kind: string; label: string; x: number; y: number; w: number; h: number }
+const AREA_KINDS = ['palapa', 'deck', 'pool', 'garden', 'building', 'bar', 'lounge', 'beach']
+
+export async function getMapAreas(db: Db, tenantId: string): Promise<MapAreaRow[] | null> {
+  const { data } = await db.from('tenants').select('channel_settings').eq('id', tenantId).single()
+  const v = (data?.channel_settings as { pos_map_areas?: MapAreaRow[] } | null)?.pos_map_areas
+  return Array.isArray(v) ? v : null
+}
+
+/** Cleans what the page sends (max 30 areas) and saves it; null resets to the built-in layout. */
+export async function saveMapAreas(db: Db, tenantId: string, areas: unknown): Promise<{ areas: MapAreaRow[] | null } | { error: string }> {
+  let clean: MapAreaRow[] | null = null
+  if (areas !== null) {
+    if (!Array.isArray(areas) || areas.length > 30) return { error: 'Up to 30 areas.' }
+    const n = (v: unknown, min: number) => Math.round(Math.min(1, Math.max(min, Number(v) || 0)) * 1000) / 1000
+    clean = areas.map((a: Record<string, unknown>, i) => {
+      const x = n(a.x, 0), y = n(a.y, 0)
+      return {
+        id: String(a.id ?? `area-${i}`).replace(/[^\w-]/g, '').slice(0, 40) || `area-${i}`,
+        kind: AREA_KINDS.includes(String(a.kind)) ? String(a.kind) : 'lounge',
+        label: String(a.label ?? '').trim().slice(0, 30),
+        x, y, w: Math.min(1 - x, n(a.w, 0.03)), h: Math.min(1 - y, n(a.h, 0.03)),
+      }
+    })
+  }
+  const { data } = await db.from('tenants').select('channel_settings').eq('id', tenantId).single()
+  const cs = { ...((data?.channel_settings as Record<string, unknown>) ?? {}) }
+  if (clean) cs.pos_map_areas = clean
+  else delete cs.pos_map_areas
+  const { error } = await db.from('tenants').update({ channel_settings: cs }).eq('id', tenantId)
+  return error ? { error: error.message } : { areas: clean }
+}

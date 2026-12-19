@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { posCaller } from '@/lib/pos-auth'
-import { getRoomSpots, getTables, saveRoomSpot, saveTables } from '@/lib/pos-tables'
+import { getMapAreas, getRoomSpots, getTables, saveMapAreas, saveRoomSpot, saveTables } from '@/lib/pos-tables'
 
 const MAX_TABLES = 40
 const cleanName = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 30) : '')
@@ -8,15 +8,20 @@ const cleanName = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 30)
 export async function GET() {
   const c = await posCaller()
   if ('error' in c) return c.error
-  const [tables, rooms] = await Promise.all([getTables(c.db, c.tenantId), getRoomSpots(c.db, c.tenantId)])
-  return NextResponse.json({ tables, rooms })
+  const [tables, rooms, areas] = await Promise.all([getTables(c.db, c.tenantId), getRoomSpots(c.db, c.tenantId), getMapAreas(c.db, c.tenantId)])
+  return NextResponse.json({ tables, rooms, areas })
 }
 
 /** { name } adds a table (e.g. "Pool 1"); { slot, name } renames one; { slot, x, y } places it on the map; { room, x, y } places a room. */
 export async function POST(req: Request) {
   const c = await posCaller()
   if ('error' in c) return c.error
-  const b = (await req.json().catch(() => ({}))) as { slot?: number; room?: number; name?: string; x?: number; y?: number }
+  const b = (await req.json().catch(() => ({}))) as { slot?: number; room?: number; name?: string; x?: number; y?: number; areas?: unknown }
+  // { areas: [...] } saves the shapes of the map's areas; { areas: null } goes back to the built-in layout.
+  if ('areas' in b) {
+    const r = await saveMapAreas(c.db, c.tenantId, b.areas)
+    return 'error' in r ? NextResponse.json({ error: r.error }, { status: 400 }) : NextResponse.json(r)
+  }
   const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000
   if (b.room) {
     const room = Number(b.room)

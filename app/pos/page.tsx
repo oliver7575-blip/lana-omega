@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SplitDialog from '@/components/pos/SplitDialog'
 import PhonePayDialog, { type PhonePay } from '@/components/pos/PhonePayDialog'
-import SiteBackdrop, { DEFAULT_ROOM_SPOTS, MAP_ASPECT, MAP_LABELS, defaultTableSpot } from '@/components/pos/SiteBackdrop'
+import SiteBackdrop, { AREA_KINDS, DEFAULT_AREAS, DEFAULT_ROOM_SPOTS, MAP_ASPECT, SiteAreas, defaultTableSpot, type AreaKind, type MapArea } from '@/components/pos/SiteBackdrop'
 
 interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
 interface Guest { reservationID: string; guestName: string; room: string }
@@ -33,6 +33,11 @@ export default function PosPage() {
   const [tables, setTables] = useState<PosTable[]>([])
   const [adding, setAdding] = useState(false)
   const [arrange, setArrange] = useState(false)
+  // "Shape areas": move / resize / rename / add / delete the map's areas (palapa, pool, garden…).
+  const [shape, setShape] = useState(false)
+  const [areas, setAreas] = useState<MapArea[]>(DEFAULT_AREAS)
+  const [areaSel, setAreaSel] = useState<string | null>(null)
+  const [newKind, setNewKind] = useState<AreaKind>('lounge')
   // Spots on the property map while dragging in Arrange mode, keyed 't3' (table 3) / 'r5' (room 5).
   const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({})
   const [roomSpots, setRoomSpots] = useState<Record<string, { x: number; y: number }>>({})
@@ -77,7 +82,7 @@ export default function PosPage() {
   useEffect(() => {
     fetch('/api/pos/menu').then((r) => r.json()).then((j) => setItems((j.items ?? []).filter((i: Item) => i.active)))
     fetch('/api/pos/settings').then((r) => r.json()).then((j) => setTestMode(j.testMode !== false))
-    fetch('/api/pos/tables').then((r) => r.json()).then((j) => { setTables(j.tables ?? []); setRoomSpots(j.rooms ?? {}) })
+    fetch('/api/pos/tables').then((r) => r.json()).then((j) => { setTables(j.tables ?? []); setRoomSpots(j.rooms ?? {}); if (Array.isArray(j.areas)) setAreas(j.areas) })
     loadTabs(); loadGuests()
     const t = setInterval(loadTabs, 8000) // other devices' changes show up
     return () => clearInterval(t)
@@ -124,6 +129,29 @@ export default function PosPage() {
     }
     setPos((p) => { const q = { ...p }; delete q[a.key]; return q })
   }
+  async function saveAreas(next: MapArea[] | null) {
+    const res = await fetch('/api/pos/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ areas: next }) })
+    if (!res.ok) setError((await res.json().catch(() => ({}))).error ?? 'Could not save the map')
+  }
+  const changeArea = (id: string, patch: Partial<MapArea>) => {
+    const next = areas.map((a) => (a.id === id ? { ...a, ...patch } : a))
+    setAreas(next); saveAreas(next)
+  }
+  function addArea() {
+    const name = AREA_KINDS.find((k) => k.kind === newKind)?.name ?? 'Area'
+    const a: MapArea = { id: `a${Date.now().toString(36)}`, kind: newKind, label: name.split(' /')[0], x: 0.4, y: 0.4, w: 0.18, h: 0.2 }
+    const next = [...areas, a]
+    setAreas(next); setAreaSel(a.id); saveAreas(next)
+  }
+  function deleteArea(id: string) {
+    const a = areas.find((x) => x.id === id)
+    if (!a || !confirm(`Delete the area "${a.label || 'unnamed'}"? Tables and rooms on it stay where they are.`)) return
+    const next = areas.filter((x) => x.id !== id)
+    setAreas(next); setAreaSel(null); saveAreas(next)
+  }
+  // Areas are drawn in list order (later on top); "Bring to front" moves one to the end.
+  const selArea = areas.find((a) => a.id === areaSel) ?? null
+
   const tabOf = (kind: 'table' | 'room', slot: number) => tabs.find((t) => t.kind === kind && t.slot === slot)
   const guestOfRoom = (slot: number): Guest | null =>
     manual[slot] ?? (guests ?? []).find((g) => new RegExp(`(^|\\D)${slot}(\\D|$)`).test(g.room)) ?? null
@@ -294,25 +322,33 @@ export default function PosPage() {
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <h2 className="text-sm font-semibold uppercase tracking-[0.25em]" style={{ color: C.oliveHi }}>Escalón</h2>
           <span className="text-xs" style={{ color: C.mute }}>
-            {arrange ? 'Drag tables and rooms to where they are, then tap Done' : 'Tap a table or room to open its tab · drag a table with a tab onto a room to move it over'}
+            {shape ? 'Drag an area to move it · tap it and pull the dots to make it smaller or larger'
+              : arrange ? 'Drag tables and rooms to where they are, then tap Done'
+              : 'Tap a table or room to open its tab · drag a table with a tab onto a room to move it over'}
           </span>
-          <span className="ml-auto flex gap-2">
-            <button onClick={() => setArrange((v) => !v)} className="rounded-full px-4 py-2 text-sm font-semibold"
-              style={arrange ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}` }}>{arrange ? 'Done' : 'Arrange'}</button>
-            <button onClick={() => { setAdding(true); setError(null) }} className="rounded-full px-4 py-2 text-sm font-semibold" style={{ background: C.card, border: `1px solid ${C.line}` }}>+ Add table</button>
+          <span className="ml-auto flex flex-wrap gap-2">
+            {!shape && (
+              <button onClick={() => setArrange((v) => !v)} className="rounded-full px-4 py-2 text-sm font-semibold"
+                style={arrange ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}` }}>{arrange ? 'Done' : 'Arrange'}</button>
+            )}
+            {!arrange && (
+              <button onClick={() => { setShape((v) => !v); setAreaSel(null) }} className="rounded-full px-4 py-2 text-sm font-semibold"
+                style={shape ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}` }}>{shape ? 'Done' : 'Shape areas'}</button>
+            )}
+            {!shape && <button onClick={() => { setAdding(true); setError(null) }} className="rounded-full px-4 py-2 text-sm font-semibold" style={{ background: C.card, border: `1px solid ${C.line}` }}>+ Add table</button>}
           </span>
         </div>
         {/* On a phone the map keeps its shape and scrolls sideways; on an iPad or computer it fits the width. */}
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
           <div ref={canvasRef} className="relative min-w-[760px] overflow-hidden rounded-3xl"
-            style={{ aspectRatio: String(MAP_ASPECT), border: `1px ${arrange ? 'dashed' : 'solid'} ${arrange ? C.oliveHi : C.line}` }}>
+            style={{ aspectRatio: String(MAP_ASPECT), border: `1px ${arrange || shape ? 'dashed' : 'solid'} ${arrange || shape ? C.oliveHi : C.line}` }}
+            onPointerDown={shape ? () => setAreaSel(null) : undefined}>
             <SiteBackdrop />
+            <SiteAreas areas={areas} editing={shape} selected={areaSel} canvasRef={canvasRef} onSelect={setAreaSel}
+              onChange={setAreas} onCommit={(next) => saveAreas(next)} />
             {arrange && <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: 'radial-gradient(rgba(179,194,95,.28) 1px, transparent 1px)', backgroundSize: '24px 24px' }} />}
-            {MAP_LABELS.map((l) => (
-              <span key={l.text} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-[10px] font-semibold uppercase tracking-[0.25em]"
-                style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, color: 'rgba(239,238,222,.55)' }}>{l.text}</span>
-            ))}
-
+            {/* While shaping areas, tables and rooms fade and let the areas underneath be grabbed. */}
+            <div className="absolute inset-0" style={{ pointerEvents: shape ? 'none' : undefined, opacity: shape ? 0.35 : 1, zIndex: 2 }}>
             {SLOTS.map((n) => {
               const t = tabOf('room', n); const g = guestOfRoom(n); const p = roomSpot(n)
               const box: React.CSSProperties = { position: 'absolute', width: '14.5%', height: '15.5%', left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 2 }
@@ -346,8 +382,36 @@ export default function PosPage() {
                 </div>
               )
             })}
+            </div>
           </div>
         </div>
+
+        {shape && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl p-3 text-sm" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+            {selArea ? (
+              <>
+                <span style={{ color: C.mute }}>Area</span>
+                <input value={selArea.label} maxLength={30} onChange={(e) => setAreas((as) => as.map((a) => (a.id === selArea.id ? { ...a, label: e.target.value } : a)))}
+                  onBlur={() => saveAreas(areas)} className="w-40 rounded-lg bg-transparent px-3 py-2" style={{ border: `1px solid ${C.line}` }} />
+                <select value={selArea.kind} onChange={(e) => changeArea(selArea.id, { kind: e.target.value as AreaKind })}
+                  className="rounded-lg px-3 py-2" style={{ background: '#1a1f12', border: `1px solid ${C.line}`, color: C.cream }}>
+                  {AREA_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.name}</option>)}
+                </select>
+                <button onClick={() => { const i = areas.findIndex((a) => a.id === selArea.id); const next = [...areas.slice(0, i), ...areas.slice(i + 1), areas[i]]; setAreas(next); saveAreas(next) }}
+                  className="rounded-lg px-3 py-2 font-semibold" style={{ background: 'rgba(255,255,255,.08)' }}>Bring to front</button>
+                <button onClick={() => deleteArea(selArea.id)} className="rounded-lg px-3 py-2 font-semibold text-red-200" style={{ background: 'rgba(200,60,60,.15)' }}>Delete area</button>
+              </>
+            ) : <span style={{ color: C.mute }}>Tap an area to rename, change or delete it.</span>}
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              <select value={newKind} onChange={(e) => setNewKind(e.target.value as AreaKind)} className="rounded-lg px-3 py-2" style={{ background: '#1a1f12', border: `1px solid ${C.line}`, color: C.cream }}>
+                {AREA_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.name}</option>)}
+              </select>
+              <button onClick={addArea} className="rounded-lg px-3 py-2 font-semibold" style={{ background: C.olive, color: C.ink }}>+ Add area</button>
+              <button onClick={() => { if (confirm('Go back to the original Escalón layout? Your area changes are removed (tables and rooms stay put).')) { setAreas(DEFAULT_AREAS); setAreaSel(null); saveAreas(null) } }}
+                className="rounded-lg px-3 py-2" style={{ background: 'rgba(255,255,255,.08)' }}>Reset map</button>
+            </span>
+          </div>
+        )}
       </section>
 
       {adding && (

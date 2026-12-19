@@ -1,9 +1,31 @@
+'use client'
+
+import { useRef } from 'react'
+
 /**
- * Escalón seen from above (drone view): palapa top left, the pool and its deck along the left, the garden in the
- * middle where the tables stand, and the two room buildings on the right. Drawn in a 100 × 62.5 box (16:10) that
- * stretches to the map; table and room tiles are placed on top of it by the bar page.
+ * Escalón seen from above (drone view). The jungle is the background; the areas on it (palapa, pool deck, pool,
+ * garden, buildings…) are boxes the hotel can move, resize, rename, add and delete in "Shape areas" mode.
+ * All positions are fractions 0–1 of the map (left→right, top→bottom); the map is 16:10.
  */
 export const MAP_ASPECT = 100 / 62.5
+
+export type AreaKind = 'palapa' | 'deck' | 'pool' | 'garden' | 'building' | 'bar' | 'lounge' | 'beach'
+export interface MapArea { id: string; kind: AreaKind; label: string; x: number; y: number; w: number; h: number }
+
+export const AREA_KINDS: { kind: AreaKind; name: string }[] = [
+  { kind: 'palapa', name: 'Palapa' }, { kind: 'deck', name: 'Deck / terrace' }, { kind: 'pool', name: 'Pool' },
+  { kind: 'garden', name: 'Garden' }, { kind: 'building', name: 'Building' }, { kind: 'bar', name: 'Bar' },
+  { kind: 'lounge', name: 'Lounge' }, { kind: 'beach', name: 'Sand / beach' },
+]
+
+export const DEFAULT_AREAS: MapArea[] = [
+  { id: 'palapa', kind: 'palapa', label: 'Palapa', x: 0.02, y: 0.048, w: 0.31, h: 0.44 },
+  { id: 'deck', kind: 'deck', label: 'Pool deck', x: 0.02, y: 0.528, w: 0.31, h: 0.44 },
+  { id: 'pool', kind: 'pool', label: 'Pool', x: 0.05, y: 0.568, w: 0.14, h: 0.36 },
+  { id: 'garden', kind: 'garden', label: 'Garden', x: 0.35, y: 0.048, w: 0.265, h: 0.92 },
+  { id: 'bldg-a', kind: 'building', label: 'Building A', x: 0.64, y: 0.048, w: 0.34, h: 0.424 },
+  { id: 'bldg-b', kind: 'building', label: 'Building B', x: 0.64, y: 0.536, w: 0.34, h: 0.432 },
+]
 
 /** Default spots (centre, 0–1) when nothing has been dragged yet. */
 export const DEFAULT_ROOM_SPOTS: Record<number, { x: number; y: number }> = {
@@ -19,59 +41,119 @@ const TABLE_SPOTS = [
 ]
 export const defaultTableSpot = (i: number) => TABLE_SPOTS[i] ?? { x: 0.36 + ((i * 0.07) % 0.26), y: 0.1 + ((Math.floor(i / 4) * 0.2) % 0.8) }
 
+const LOOK: Record<AreaKind, React.CSSProperties> = {
+  palapa: { background: 'repeating-linear-gradient(96deg, #7a5d34 0 7px, #9a7a48 7px 9px)', border: '1px solid #a8874f' },
+  deck: { background: '#3b3e38' },
+  pool: {
+    background: 'repeating-linear-gradient(170deg, rgba(255,255,255,0) 0 14px, rgba(255,255,255,.12) 14px 16px), linear-gradient(135deg, #2aa7a0, #13706d)',
+    border: '1px solid rgba(127,208,201,.55)',
+  },
+  garden: { background: 'linear-gradient(#4a3e2b, #3d3324)' },
+  building: { background: '#4b4e4a', border: '1.5px solid rgba(196,138,74,.75)' },
+  bar: { background: '#3a2e22', border: '1px solid #8c6a44' },
+  lounge: { background: '#2f3a22', border: '1px solid rgba(179,194,95,.5)' },
+  beach: { background: 'linear-gradient(#a8936a, #8f7b55)' },
+}
+
+/** The jungle background with a few trees. */
 export default function SiteBackdrop() {
-  const thatch = Array.from({ length: 29 }, (_, i) => 3 + i * 1.05)
   const leaves = [
-    [1, 2, 3.5], [30, 2, 2.6], [1, 61.5, 2.4], [32, 62, 1.8], [1, 31.7, 1.6], [33, 31.7, 1.4], [62.5, 31, 2.2], [98, 30.5, 2.2], [62, 61, 2.4], [98.5, 61.5, 2.5],
-    [34, 4, 1.0], [34, 18, 0.9], [34, 44, 1.0], [34, 56, 0.9], [61, 10, 1.1], [61, 24, 1.2], [61, 40, 1.1], [61, 54, 1.2],
+    [1, 2, 3.5], [33.5, 1.5, 2.2], [1, 61.5, 2.4], [32, 62, 1.8], [1, 31.7, 1.6], [33, 31.7, 1.4], [62.5, 31, 2.2],
+    [98, 30.5, 2.2], [62, 61, 2.4], [98.5, 61.5, 2.5], [34, 18, 0.9], [34, 44, 1.0], [61.5, 10, 1.1], [61.5, 50, 1.1],
   ]
   return (
     <svg viewBox="0 0 100 62.5" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-      <defs>
-        <linearGradient id="pool" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2aa7a0" /><stop offset="1" stopColor="#13706d" />
-        </linearGradient>
-        <linearGradient id="sand" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#4a3e2b" /><stop offset="1" stopColor="#3d3324" />
-        </linearGradient>
-        <pattern id="ripple" width="6" height="3" patternUnits="userSpaceOnUse">
-          <path d="M0 1.5 Q1.5 0.6 3 1.5 T6 1.5" fill="none" stroke="rgba(255,255,255,.16)" strokeWidth=".18" />
-        </pattern>
-      </defs>
-
-      {/* jungle */}
       <rect width="100" height="62.5" fill="#17220f" />
       {leaves.map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.9} fill={i % 3 ? '#22331a' : '#2a3d1d'} />)}
-
-      {/* palapa (thatched pergola) */}
-      <rect x="2" y="3" width="31" height="27.5" rx="0.6" fill="#7a5d34" />
-      {thatch.map((x) => <line key={x} x1={x} y1="3.4" x2={x - 0.6} y2="30.1" stroke="#9a7a48" strokeWidth=".35" />)}
-      <rect x="2" y="3" width="31" height="27.5" rx="0.6" fill="none" stroke="#a8874f" strokeWidth=".3" />
-
-      {/* pool deck + pool */}
-      <rect x="2" y="33" width="31" height="27.5" rx="0.6" fill="#3b3e38" />
-      <rect x="5" y="35.5" width="14" height="22.5" rx="0.5" fill="url(#pool)" />
-      <rect x="5" y="35.5" width="14" height="22.5" rx="0.5" fill="url(#ripple)" />
-      <rect x="5" y="35.5" width="14" height="22.5" rx="0.5" fill="none" stroke="#7fd0c9" strokeOpacity=".5" strokeWidth=".3" />
-
-      {/* garden */}
-      <rect x="35" y="3" width="26.5" height="57.5" rx="0.6" fill="url(#sand)" />
-      <path d="M33 46 L35 46" stroke="#3b3e38" strokeWidth="3" />
-
-      {/* buildings: grey concrete, wooden window frames */}
-      {[[64, 3, 34, 26.5], [64, 33.5, 34, 27]].map(([x, y, w, h], i) => (
-        <g key={i}>
-          <rect x={x} y={y} width={w} height={h} rx="0.5" fill="#4b4e4a" />
-          <rect x={x} y={y} width={w} height={h} rx="0.5" fill="none" stroke="#c48a4a" strokeWidth=".35" strokeOpacity=".7" />
-          <rect x={x - 0.6} y={y + 2} width="0.6" height={h - 4} fill="#c48a4a" opacity=".55" />
-        </g>
-      ))}
     </svg>
   )
 }
 
-/** Small area names drawn over the map (as HTML so they stay sharp and undistorted). */
-export const MAP_LABELS: { text: string; x: number; y: number }[] = [
-  { text: 'Palapa', x: 0.175, y: 0.035 }, { text: 'Pool', x: 0.12, y: 0.74 }, { text: 'Garden', x: 0.4825, y: 0.035 },
-  { text: 'Building A', x: 0.81, y: 0.035 }, { text: 'Building B', x: 0.81, y: 0.55 },
-]
+type Handle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+const HANDLES: Handle[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+const MIN = 0.03
+const r3 = (v: number) => Math.round(v * 1000) / 1000
+
+/**
+ * The areas on the map. With `editing` on, an area can be dragged to move it and pulled at its edges or corners
+ * to make it smaller or larger; tapping one selects it (for renaming / deleting below the map).
+ */
+export function SiteAreas({ areas, editing, selected, canvasRef, onSelect, onChange, onCommit }: {
+  areas: MapArea[]; editing: boolean; selected: string | null; canvasRef: React.RefObject<HTMLDivElement | null>
+  onSelect: (id: string | null) => void; onChange: (a: MapArea[]) => void; onCommit: (a: MapArea[]) => void
+}) {
+  const drag = useRef<{ id: string; h: Handle; sx: number; sy: number; start: MapArea; cw: number; ch: number; moved: boolean } | null>(null)
+  const latest = useRef(areas)
+  latest.current = areas
+
+  function down(e: React.PointerEvent, a: MapArea, h: Handle) {
+    if (!editing) return
+    e.stopPropagation()
+    const cv = canvasRef.current
+    if (!cv) return
+    const r = cv.getBoundingClientRect()
+    drag.current = { id: a.id, h, sx: e.clientX, sy: e.clientY, start: { ...a }, cw: r.width, ch: r.height, moved: false }
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    onSelect(a.id)
+  }
+  function move(e: React.PointerEvent) {
+    const d = drag.current
+    if (!d) return
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return
+    d.moved = true
+    const dx = (e.clientX - d.sx) / d.cw, dy = (e.clientY - d.sy) / d.ch
+    const s = d.start
+    let { x, y, w, h } = s
+    if (d.h === 'move') {
+      x = Math.min(1 - w, Math.max(0, s.x + dx)); y = Math.min(1 - h, Math.max(0, s.y + dy))
+    } else {
+      if (d.h.includes('e')) w = Math.min(1 - s.x, Math.max(MIN, s.w + dx))
+      if (d.h.includes('s')) h = Math.min(1 - s.y, Math.max(MIN, s.h + dy))
+      if (d.h.includes('w')) { const nx = Math.min(s.x + s.w - MIN, Math.max(0, s.x + dx)); w = s.w + (s.x - nx); x = nx }
+      if (d.h.includes('n')) { const ny = Math.min(s.y + s.h - MIN, Math.max(0, s.y + dy)); h = s.h + (s.y - ny); y = ny }
+    }
+    onChange(latest.current.map((a) => (a.id === d.id ? { ...a, x: r3(x), y: r3(y), w: r3(w), h: r3(h) } : a)))
+  }
+  function up() {
+    const d = drag.current
+    drag.current = null
+    if (d?.moved) onCommit(latest.current)
+  }
+
+  const handleStyle = (h: Handle): React.CSSProperties => {
+    const s: React.CSSProperties = { position: 'absolute', width: 20, height: 20, borderRadius: 10, background: '#b3c25f', border: '2px solid #12150d', touchAction: 'none', zIndex: 2 }
+    const mid = 'calc(50% - 10px)'
+    if (h.includes('n')) s.top = -10
+    if (h.includes('s')) s.bottom = -10
+    if (h.includes('w')) s.left = -10
+    if (h.includes('e')) s.right = -10
+    if (h === 'n' || h === 's') s.left = mid
+    if (h === 'e' || h === 'w') s.top = mid
+    s.cursor = h === 'n' || h === 's' ? 'ns-resize' : h === 'e' || h === 'w' ? 'ew-resize' : h === 'ne' || h === 'sw' ? 'nesw-resize' : 'nwse-resize'
+    return s
+  }
+
+  return (
+    <>
+      {areas.map((a) => {
+        const sel = editing && selected === a.id
+        return (
+          <div key={a.id}
+            className={`absolute rounded-md ${editing ? 'select-none' : 'pointer-events-none'}`}
+            style={{
+              ...(LOOK[a.kind] ?? LOOK.lounge), left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%`,
+              touchAction: editing ? 'none' : undefined, cursor: editing ? 'move' : undefined,
+              outline: sel ? '2px solid #b3c25f' : editing ? '1px dashed rgba(179,194,95,.6)' : undefined, outlineOffset: 2,
+            }}
+            onPointerDown={(e) => down(e, a, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null }}>
+            <span className="pointer-events-none absolute inset-x-0 top-2.5 truncate px-1 text-center text-[10px] font-semibold uppercase tracking-[0.25em]"
+              style={{ color: 'rgba(239,238,222,.65)', textShadow: '0 1px 2px rgba(0,0,0,.6)' }}>{a.label}</span>
+            {sel && HANDLES.map((h) => (
+              <span key={h} style={handleStyle(h)} onPointerDown={(e) => down(e, a, h)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null }} />
+            ))}
+          </div>
+        )
+      })}
+    </>
+  )
+}
