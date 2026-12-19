@@ -208,3 +208,5 @@ begin
   return v_room;
 end $$;
 revoke all on function public.pms_auto_assign_room(uuid, uuid, text) from public, anon, authenticated;
+
+-- Folio external_ref: plain unique index (see 20261219_escalon_pms_stripe.sql), applied as pms_folio_external_ref_full_unique.

@@ -1,6 +1,7 @@
 'use client'
 
 import { use, useCallback, useEffect, useMemo, useState } from 'react'
+import InvoicesPanel from '@/components/pms/InvoicesPanel'
 import { PmsTabs, SOURCES, StatusPill, api, btn, btnGhost, fmtDate, hotelToday, input, money, nightsBetween } from '@/components/pms/shared'
 
 interface Detail {
@@ -12,9 +13,10 @@ interface Detail {
     pms_reservation_rooms: { id: string; room_type_id: string; room_id: string | null; pms_room_types: { name: string } | null; pms_rooms: { name: string } | null }[]
     pms_rate_plans: { name: string; kind: string; refundable: boolean; free_cancel_days: number | null; deposit_nights: number; prepay_full: boolean } | null
   }
-  folio: { id: string; kind: string; description: string; amount: number; iva_amount: number; ish_amount: number; stripe_payment_intent: string | null; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
+  folio: { id: string; kind: string; description: string; amount: number; night?: string | null; iva_amount: number; ish_amount: number; stripe_payment_intent: string | null; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
   events: { event_type: string; detail: string | null; by_whom: string | null; created_at: string }[]
   totals: { charges: number; paid: number; balance: number; iva: number; ish: number }
+  tax?: { iva: number; ish: number }
   profile: { id: string; name: string; language: string | null; preferences: string | null; notes: string | null; tags: string[]; vip: boolean; do_not_rebook: boolean; other_stays: number } | null
 }
 
@@ -90,6 +92,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   const rr = r.pms_reservation_rooms[0]
   const nights = nightsBetween(r.check_in, r.check_out)
   const isOta = r.ota_collects
+  const taxPct = d.tax ?? { iva: 16, ish: 3 }
   // Platform bookings carry the platform's own reservation number.
   const hasSourceNo = ['booking_com', 'airbnb', 'expedia', 'other'].includes(r.source)
   const open = !['cancelled', 'checked_out', 'no_show'].includes(r.status)
@@ -234,13 +237,31 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <span className="text-navy/60">Balance <span className={`font-semibold ${!isOta && d.totals.balance > 0 ? 'text-amber-200' : 'text-white'}`}>{isOta ? `${money(d.totals.balance)} (paid via ${SOURCES[r.source]})` : money(d.totals.balance)}</span></span>
           </div>
           <table className="w-full text-[12px]">
+            <thead>
+              <tr className="text-left text-[10.5px] uppercase tracking-wide text-navy/45">
+                <th className="py-1 pr-2 font-normal">Date</th>
+                <th className="pr-2 font-normal">Description</th>
+                <th className="pr-2 font-normal">Type</th>
+                <th className="pr-2 text-right font-normal">Net</th>
+                <th className="pr-2 text-right font-normal">IVA {taxPct.iva}%</th>
+                <th className="pr-2 text-right font-normal">ISH {taxPct.ish}%</th>
+                <th className="pr-2 text-right font-normal">Total</th>
+                <th className="w-14" />
+              </tr>
+            </thead>
             <tbody>
-              {d.folio.map((l) => (
+              {d.folio.map((l) => {
+                const isCharge = ['room', 'extra', 'pos', 'adjustment'].includes(l.kind)
+                const iva = Number(l.iva_amount ?? 0), ish = Number(l.ish_amount ?? 0)
+                return (
                 <tr key={l.id} className={`border-t border-line/60 ${l.voided ? 'text-navy/35 line-through' : 'text-navy/80'}`}>
-                  <td className="py-1 pr-2 text-navy/50">{new Date(l.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
-                  <td className="pr-2">{l.description}{Number(l.iva_amount) > 0 && <span className="text-[10px] text-navy/45"> · IVA {money(l.iva_amount)}{Number(l.ish_amount) > 0 ? ` · ISH ${money(l.ish_amount)}` : ''}</span>}</td>
+                  <td className="py-1 pr-2 text-navy/50">{new Date(l.night ? `${l.night}T12:00:00` : l.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
+                  <td className="pr-2">{l.description}</td>
                   <td className="pr-2 text-navy/50">{l.kind}{l.method ? ` · ${l.method}` : ''}</td>
-                  <td className={`pr-2 text-right ${l.amount < 0 ? 'text-emerald-300' : 'text-white'}`}>{money(l.amount)}</td>
+                  <td className="pr-2 text-right tabular-nums">{isCharge ? money(Math.round((Number(l.amount) - iva - ish) * 100) / 100) : ''}</td>
+                  <td className="pr-2 text-right tabular-nums text-navy/60">{isCharge ? money(iva) : ''}</td>
+                  <td className="pr-2 text-right tabular-nums text-navy/60">{isCharge ? money(ish) : ''}</td>
+                  <td className={`pr-2 text-right tabular-nums ${l.amount < 0 ? 'text-emerald-300' : 'text-white'}`}>{money(l.amount)}</td>
                   <td className="w-14 text-right">
                     {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[11px] text-red-300 hover:underline" disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
                     {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && (
@@ -251,7 +272,15 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                     )}
                   </td>
                 </tr>
-              ))}
+              )})}
+              <tr className="border-t border-line font-semibold text-white">
+                <td className="py-1.5 pr-2" colSpan={3}>Charges</td>
+                <td className="pr-2 text-right tabular-nums">{money(Math.round((d.totals.charges - d.totals.iva - d.totals.ish) * 100) / 100)}</td>
+                <td className="pr-2 text-right tabular-nums">{money(d.totals.iva)}</td>
+                <td className="pr-2 text-right tabular-nums">{money(d.totals.ish)}</td>
+                <td className="pr-2 text-right tabular-nums">{money(d.totals.charges)}</td>
+                <td />
+              </tr>
             </tbody>
           </table>
           {r.status !== 'cancelled' && (
@@ -275,6 +304,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             </div>
           )}
         </section>
+
+        <InvoicesPanel reservationId={r.id} guest={{ name: r.guest_name, email: r.guest_email }} />
 
         {r.source === 'direct' && (
           <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">

@@ -42,8 +42,11 @@ export async function GET(_req: Request, ctx: Ctx) {
   const paid = -active.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount), 0)
   const iva = active.reduce((s, l) => s + Number(l.iva_amount ?? 0), 0)
   const ish = active.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0)
+  const { data: tcfg } = await c.db.from('tenants').select('booking_config').eq('id', c.tenantId).single()
+  const bc = (tcfg?.booking_config ?? {}) as { tax_iva_pct?: number; tax_ish_pct?: number }
   return NextResponse.json({
     reservation: data,
+    tax: { iva: Number(bc.tax_iva_pct ?? 16), ish: Number(bc.tax_ish_pct ?? 3) },
     profile: guestProfile,
     folio: lines.data ?? [],
     events: events.data ?? [],
