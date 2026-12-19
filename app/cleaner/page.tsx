@@ -43,6 +43,7 @@ const REQUEST_QUICK = ['Toallas', 'Almohadas', 'Sábanas', 'Papel de baño', 'Ja
 const taskLabel = (k: TaskKind) => TASK_KINDS.find((t) => t.key === k)?.label ?? k
 
 interface Data {
+  checklists?: { checkout: string[]; full: string[]; half: string[] }
   hotel: string
   timezone: string
   staff: { name: string; clockedIn: boolean; clockedInAt: string | null; hasRooms: boolean }
@@ -90,8 +91,18 @@ export default function CleanerPage() {
   const [addKind, setAddKind] = useState<TaskKind | null>(null)
   const [reqNote, setReqNote] = useState('')
   const [maintRoom, setMaintRoom] = useState<Room | null>(null)
+  const [checkRoom, setCheckRoom] = useState<Room | null>(null)
+  const [ticked, setTicked] = useState<Set<number>>(new Set())
   const [maintOther, setMaintOther] = useState('')
   const [maintBusy, setMaintBusy] = useState(false)
+
+  // Checklist for a room's clean today (her own hotel's lists; a stay-over room without a scheduled clean uses the half list).
+  const checklistFor = (r: Room): string[] => {
+    if (r.hotelTenantId) return []
+    const c = data?.checklists
+    if (!c) return []
+    return r.need === 'checkout' ? c.checkout : r.need === 'full' ? c.full : r.need === 'half' ? c.half : r.occupancy === 'occupied' ? c.half : c.checkout
+  }
 
   const load = useCallback(async () => {
     try {
@@ -313,7 +324,12 @@ export default function CleanerPage() {
         {pending && (
           <button
             disabled={busy !== null || !on}
-            onClick={() => act('clean', { roomId: r.id, hotelTenantId: r.hotelTenantId })}
+            onClick={() => {
+              // A checklist for this kind of clean: tick it first.
+              const list = checklistFor(r)
+              if (list.length) { setTicked(new Set()); setCheckRoom(r) }
+              else act('clean', { roomId: r.id, hotelTenantId: r.hotelTenantId })
+            }}
             className="mt-3 w-full rounded-xl bg-emerald-500 py-3 text-[17px] font-bold text-white active:scale-[.99] disabled:opacity-40"
           >
             {busy === 'clean' + r.id ? 'Guardando…' : '✓ Limpia y lista'}
@@ -496,6 +512,36 @@ export default function CleanerPage() {
       </div>
 
       {confirmDialog}
+
+      {checkRoom && (() => {
+        const list = checklistFor(checkRoom)
+        const all = ticked.size === list.length
+        return (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center" onClick={() => setCheckRoom(null)}>
+            <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-[#0d1424] p-4" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[13px] text-[#9fb3dc]">Lista de limpieza</p>
+              <p className="mt-1 text-[20px] font-bold text-white">Habitación {checkRoom.name}</p>
+              <ul className="mt-3 space-y-2">
+                {list.map((item, i) => (
+                  <li key={i}>
+                    <button onClick={() => { const n = new Set(ticked); if (n.has(i)) n.delete(i); else n.add(i); setTicked(n) }}
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left text-[16px] ${ticked.has(i) ? 'border-emerald-400/50 bg-emerald-500/15 text-white' : 'border-white/15 bg-white/5 text-[#eaf0fb]'}`}>
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${ticked.has(i) ? 'border-emerald-300 bg-emerald-500 text-white' : 'border-white/30'}`}>{ticked.has(i) ? '✓' : ''}</span>
+                      {item}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button disabled={!all || busy !== null}
+                onClick={() => { const r = checkRoom; setCheckRoom(null); act('clean', { roomId: r.id, hotelTenantId: r.hotelTenantId, checklist: `${list.length}/${list.length} ✓ ${list.join(' · ')}` }) }}
+                className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-[17px] font-bold text-white disabled:opacity-40">
+                {all ? '✓ Limpia y lista' : `Faltan ${list.length - ticked.size}`}
+              </button>
+              <button onClick={() => setCheckRoom(null)} className="mt-2 w-full py-2 text-[14px] text-[#9fb3dc]">Cancelar</button>
+            </div>
+          </div>
+        )
+      })()}
 
       {maintRoom && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center" onClick={() => !maintBusy && setMaintRoom(null)}>

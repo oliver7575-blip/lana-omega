@@ -4,16 +4,19 @@ import { guestContactLodgify, roomsTodayLodgify } from './lodgify-ops'
 import type { LodgifyAuth } from './lodgify'
 import { staffHomeTenant } from './hotel-group'
 import { compareRooms } from './room-order'
+import { omegaGuestContact, omegaRoomsToday } from './cleaning-omega'
 
-/** Where a hotel's rooms come from: Cloudbeds (Soirée) or Lodgify houses (Lalo). */
-export type CleaningSource = CB | { lodgify: LodgifyAuth }
+/** Where a hotel's rooms come from: Cloudbeds (Soirée), Lodgify houses (Lalo) or Omega's own PMS (Escalón). */
+export type CleaningSource = CB | { lodgify: LodgifyAuth } | { omega: { tenantId: string } }
 const isLodgify = (s: CleaningSource): s is { lodgify: LodgifyAuth } => 'lodgify' in s && !!s.lodgify
+const isOmega = (s: CleaningSource): s is { omega: { tenantId: string } } => 'omega' in s && !!s.omega
 
 /**
  * Today's rooms for the board. Lodgify has no check-in / check-out status: the app's own check-ins
  * (local_stay_status) count, and today's departures count as checked out from 11:00 (like Soirée).
  */
 async function sourceRoomsToday(db: SupabaseClient, tenantId: string, src: CleaningSource, today: string, tz: string): Promise<RoomToday[]> {
+  if (isOmega(src)) return omegaRoomsToday(db, src.omega.tenantId, today)
   if (!isLodgify(src)) return roomsToday(src, today)
   const rooms = await roomsTodayLodgify(src.lodgify, today)
   const ids = rooms.flatMap((r) => [r.arrival, r.stay, r.departure].filter(Boolean).map((x) => x!.reservationID))
@@ -523,7 +526,9 @@ export async function notifyRoomReady(
 
   let contact: { phone: string | null; email: string | null } = { phone: null, email: null }
   try {
-    contact = isLodgify(cb) ? await guestContactLodgify(cb.lodgify, stay.reservationID) : await getReservationGuestContact(cb, stay.reservationID)
+    contact = isOmega(cb)
+      ? await omegaGuestContact(db, cb.omega.tenantId, stay.reservationID)
+      : isLodgify(cb) ? await guestContactLodgify(cb.lodgify, stay.reservationID) : await getReservationGuestContact(cb, stay.reservationID)
   } catch {
     // Fall back to the number the guest linked by quoting the booking.
   }

@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import { pushAriSafe } from '@/lib/pms-channex'
 import { stripe, stripeFor, toCents } from '@/lib/stripe'
+import { cleaningBoard } from '@/lib/cleaning'
 import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller } from '@/lib/pms-staff'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -81,6 +82,16 @@ export async function PATCH(req: Request, ctx: Ctx) {
       if (res.check_in > today) return NextResponse.json({ error: 'Check-in date has not arrived yet' }, { status: 400 })
       const rooms = (res.pms_reservation_rooms ?? []) as { room_id: string | null }[]
       if (rooms.some((r) => !r.room_id)) return NextResponse.json({ error: 'Assign a room first' }, { status: 400 })
+      // Same rule as Soirée: no check-in into a room housekeeping hasn't marked clean.
+      {
+        const { data: t } = await c.db.from('tenants').select('timezone').eq('id', c.tenantId).single()
+        const board = await cleaningBoard(c.db, c.tenantId, { omega: { tenantId: c.tenantId } }, (t?.timezone as string) || 'America/Mexico_City').catch(() => null)
+        const ids = new Set(rooms.map((r) => r.room_id as string))
+        const dirty = (board?.rooms ?? []).filter((r) => ids.has(r.id) && !r.clean)
+        if (dirty.length) {
+          return NextResponse.json({ error: `${dirty.map((d) => d.name).join(', ')} is not clean yet — mark it clean in Maintenance/Cleaning first`, code: 'dirty' }, { status: 409 })
+        }
+      }
       // Only one checked-in reservation per room at a time.
       for (const r of rooms) {
         const { data: other } = await c.db.from('pms_reservation_rooms')

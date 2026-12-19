@@ -20,6 +20,7 @@ import { getMapping, sendMappedTemplate } from './message-templates'
 import { loadMessagingContext } from './guest-messages'
 import { parseEscalationContacts } from './escalation-contacts'
 import { cloudbedsForTenant } from './cloudbeds-tenant'
+import { omegaFindRoom, usesOmegaPmsDb } from './cleaning-omega'
 import { allRoomsByType } from './cloudbeds-ops'
 import { roomKey } from './cleaning'
 import { guessGuestLang } from './guest-maintenance'
@@ -336,6 +337,10 @@ export async function routeRequest(
 /** Matches a room the guest named ("3", "Habitación 3") to a PMS room. */
 async function resolveRoom(db: SupabaseClient, tenantId: string, room: string | undefined): Promise<{ id: string; name: string } | null> {
   if (!room?.trim()) return null
+  if (await usesOmegaPmsDb(db, tenantId)) {
+    const key = roomKey(room)
+    return omegaFindRoom(db, tenantId, (name) => roomKey(name) === key)
+  }
   const cb = await cloudbedsForTenant(db, tenantId)
   if (!cb) return null
   try {

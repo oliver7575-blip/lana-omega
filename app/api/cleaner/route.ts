@@ -7,6 +7,9 @@ import { addDays, checkIn, dashList } from '@/lib/cloudbeds-ops'
 import { dirtyRoomsForCheckIn } from '@/lib/room-readiness'
 import { localDate } from '@/lib/tz'
 import { pmsForTenant } from '@/lib/pms'
+import { omegaCleanerCheckIn, omegaDashList } from '@/lib/cleaning-omega'
+import { getChecklists } from '@/lib/cleaning-checklists'
+import type { CB } from '@/lib/cloudbeds-ops'
 import { allowedHotels, hotelGroup } from '@/lib/hotel-group'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACTIVE_STATUSES, acknowledgeTask, claimTask, completeTask as completeMaintTask, loadEngineContext, logEvent, requestHelp, type StaffRow as MaintStaffRow, type TaskRow } from '@/lib/maintenance-engine'
@@ -28,7 +31,11 @@ export async function GET(request: Request) {
   const allowed = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels)
   const ownOk = allowed.some((h) => h.id === staff.tenant_id)
   const allowedNames = new Set(allowed.map((h) => h.name))
-  const header = { hotelLabel: allowed.map((h) => h.name).join('/'), roleLabel: s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza' }
+  const header = {
+    hotelLabel: allowed.map((h) => h.name).join('/'), roleLabel: s.role === 'maintenance' ? 'Mantenimiento' : 'Limpieza',
+    // Checklists of her own hotel (ticked before «Limpia y lista»).
+    checklists: await getChecklists(db, staff.tenant_id),
+  }
   // Maintenance login: "Mis tareas" = their maintenance tasks (Hotel hoy falls through below, read-only).
   if (s.role === 'maintenance' && new URL(request.url).searchParams.get('view') !== 'hotel') {
     return NextResponse.json({ ...(await maintenanceFeed(db, staff, allowed.map((h) => h.id))), ...header })
@@ -67,7 +74,7 @@ export async function GET(request: Request) {
   let allRooms: { id: string; name: string; mine: boolean; owners: string[]; hotelTenantId?: string; hotel?: string }[] = []
   let rooms: unknown[] = []
   let roomsError: string | null = null
-  const cb = ownOk ? await cloudbedsForTenant(db, staff.tenant_id) : null
+  const cb = ownOk ? (await hotelCtx(db, staff, staff.tenant_id)).src : null
   const isHotelView = new URL(request.url).searchParams.get('view') === 'hotel'
   // Works only at the sister hotel(s): Hotel hoy shows just those.
   if (!ownOk && isHotelView) {
@@ -153,7 +160,7 @@ export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la administración.' }, { status: 401 })
   const { db, staff } = s
-  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string; note?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string; note?: string; checklist?: string }
 
   {
     const allowedIds = allowedHotels(await hotelGroup(db, staff.tenant_id), s.hotels).map((h) => h.id)
@@ -185,6 +192,9 @@ export async function POST(request: Request) {
       if (!c.src) return NextResponse.json({ error: 'El sistema de reservas no está conectado' }, { status: 400 })
       const r = await updateRoom({ db, tenantId: c.tenantId, cb: c.src, tz: c.tz, roomId: body.roomId, action: body.action === 'notify' ? 'notify' : body.action === 'declined' ? 'declined' : 'clean', by: staff.name, staff: { id: staff.id, name: staff.name } })
       if (!r.ok) return NextResponse.json({ error: r.error === 'Room not found' ? 'Habitación no encontrada' : 'No se pudo guardar. Intenta de nuevo.' }, { status: 400 })
+      if (body.action === 'clean' && body.checklist) {
+        await db.from('room_cleaning_events').insert({ tenant_id: c.tenantId, room_id: body.roomId, event_type: 'checklist', detail: `${staff.name}: ${String(body.checklist).slice(0, 300)}` })
+      }
       const n = r.guestNotice
       if (body.action === 'notify' && n && !n.sent) return NextResponse.json({ error: `No se pudo avisar al huésped. La administración lo verá en el panel.` }, { status: 400 })
       return NextResponse.json({ ok: true, sent: n?.sent ?? false })
@@ -219,6 +229,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
   if (body.action === 'check_in' && body.reservationId) {
+    const own = await hotelCtx(db, staff, staff.tenant_id)
+    if (own.src && 'omega' in own.src && own.src.omega) {
+      const board = await cleaningBoard(db, staff.tenant_id, own.src, own.tz).catch(() => null)
+      const dirtyRooms = (board?.rooms ?? []).filter((r) => !r.clean).map((r) => r.name)
+      const err = await omegaCleanerCheckIn(db, staff.tenant_id, body.reservationId, localDate(new Date(), own.tz), dirtyRooms, staff.name)
+      return err ? NextResponse.json({ error: err }, { status: 400 }) : NextResponse.json({ ok: true })
+    }
     const cb = await cloudbedsForTenant(db, staff.tenant_id)
     if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
     const { data: t } = await db.from('tenants').select('timezone').eq('id', staff.tenant_id).single()
@@ -328,13 +345,18 @@ export async function POST(request: Request) {
 }
 
 /** "Hotel hoy": the day at a glance for cleaning staff — arrivals (with times), departures, who is in, every room's state. */
-async function hotelToday(cb: NonNullable<Awaited<ReturnType<typeof cloudbedsForTenant>>>, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string, hotelName: string, myRooms: Set<string>, assigned: Set<string> = new Set()) {
+async function hotelToday(cb: CleaningSource, board: Awaited<ReturnType<typeof cleaningBoard>>, tz: string, hotelName: string, myRooms: Set<string>, assigned: Set<string> = new Set()) {
   const today = board.today
   const tomorrow = addDays(today, 1)
+  // Omega's own PMS (Escalón) or Cloudbeds (Soirée).
+  const list = (tab: 'arrivals' | 'departures', day: string) =>
+    'omega' in cb && cb.omega
+      ? omegaDashList(createServiceClient(), cb.omega.tenantId, tab, day).catch(() => [])
+      : dashList(cb as CB, tab, day).catch(() => [])
   const [arrToday, arrTomorrow, depTomorrow] = await Promise.all([
-    dashList(cb, 'arrivals', today).catch(() => []),
-    dashList(cb, 'arrivals', tomorrow).catch(() => []),
-    dashList(cb, 'departures', tomorrow).catch(() => []),
+    list('arrivals', today),
+    list('arrivals', tomorrow),
+    list('departures', tomorrow),
   ])
   const departuresToday = board.rooms
     .filter((r) => r.departure)
@@ -544,11 +566,10 @@ async function hotelCtx(db: SupabaseClient, staff: CleaningStaffRow, hotelTenant
   const { data: t } = await db.from('tenants').select('name, timezone').eq('id', tenantId).maybeSingle()
   const tz = (t?.timezone as string) || 'America/Mexico_City'
   let src: CleaningSource | null = null
-  if (own) src = await cloudbedsForTenant(db, tenantId)
-  else {
-    const pms = await pmsForTenant(db, tenantId).catch(() => null)
-    src = pms?.lodgify ? { lodgify: pms.lodgify } : await cloudbedsForTenant(db, tenantId)
-  }
+  const pms = await pmsForTenant(db, tenantId).catch(() => null)
+  if (pms?.omega) src = { omega: pms.omega }
+  else if (own) src = await cloudbedsForTenant(db, tenantId)
+  else src = pms?.lodgify ? { lodgify: pms.lodgify } : await cloudbedsForTenant(db, tenantId)
   // Room ids are unique per hotel, so her permanent assignments (Soirée rooms + Lalo houses) carry over as they are.
   const as: CleaningStaffRow = own ? staff : { ...staff, tenant_id: tenantId }
   return { tenantId, name: String(t?.name ?? ''), tz, src, as }

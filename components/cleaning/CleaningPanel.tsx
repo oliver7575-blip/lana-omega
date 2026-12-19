@@ -6,6 +6,7 @@ import LiveRefresh from '@/components/LiveRefresh'
 import { fmtLocalDateTime } from '@/components/maintenance/shared'
 import PanelSwitch from './PanelSwitch'
 import CleaningStaffModal from './CleaningStaffModal'
+import ChecklistModal from './ChecklistModal'
 import WorkReport from './WorkReport'
 
 type Occupancy = 'vacant' | 'occupied' | 'departing' | 'checked_out' | 'arriving' | 'arrived' | 'turnover'
@@ -138,6 +139,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
   const [busy, setBusy] = useState<string | null>(null)
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['key']>('all')
   const [showStaff, setShowStaff] = useState(false)
+  const [showChecklists, setShowChecklists] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -263,6 +265,9 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
           <p className="mt-1.5 text-[11.5px] leading-4 text-[#9fb3dc]">Today&apos;s rooms. Mark a room clean, then choose whether to tell the guest it&apos;s ready.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+        <button onClick={() => setShowChecklists(true)} className="h-8 rounded-full border border-[#8fb4ff]/25 bg-white/[0.06] px-3.5 text-[12.5px] font-semibold text-[#eaf0fb] hover:bg-white/[0.12]">
+          Checklists
+        </button>
         <button onClick={() => setShowStaff(true)} className="h-8 rounded-full border border-[#8fb4ff]/25 bg-white/[0.06] px-3.5 text-[12.5px] font-semibold text-[#eaf0fb] hover:bg-white/[0.12]">
           Cleaning staff
         </button>
@@ -382,6 +387,7 @@ export default function CleaningPanel({ onSwitch }: { onSwitch: (v: 'maintenance
         </section>
       )}
 
+      {showChecklists && <ChecklistModal onClose={() => setShowChecklists(false)} />}
       {showStaff && <CleaningStaffModal rooms={rooms.map((r) => ({ id: r.id, name: r.name, typeName: r.typeName }))} onClose={() => setShowStaff(false)} onChanged={load} />}
 
       <section className="mb-4 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60 px-4 py-3">
