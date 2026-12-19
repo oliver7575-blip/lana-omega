@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import IgnoredSendersSettings from '@/components/IgnoredSendersSettings'
 import EnableNotifications from '@/components/EnableNotifications'
+import { usePmsKind } from '@/components/usePmsKind'
 
 const STARTER_TEMPLATE = [
   'You are the AI concierge for [HOTEL NAME], a [TYPE OF PROPERTY] in [CITY, COUNTRY].',
@@ -41,6 +42,7 @@ interface PlaygroundMessage {
 }
 
 export default function SettingsPage() {
+  const pms = usePmsKind()
   const router = useRouter()
   const [name, setName] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -346,7 +348,7 @@ export default function SettingsPage() {
   return (
     <main style={{ maxWidth: 640, margin: '80px auto', fontFamily: 'sans-serif' }}>
       <p>
-        <Link href="/cloudbeds">← Dashboard</Link>
+        <Link href="/">← Dashboard</Link>
       </p>
       <h1>Settings</h1>
       <p style={{ color: 'rgba(231,233,240,0.55)' }}>Status: {status}</p>
@@ -536,11 +538,16 @@ export default function SettingsPage() {
           <h2 style={{ marginTop: 0, fontSize: 18 }}>Booking link</h2>
           <p style={{ fontSize: 13, color: 'rgba(231,233,240,0.55)', marginTop: 0 }}>
             Lets your AI concierge send guests a real link to check availability and book.
-            Cloudbeds hotels: enter the booking engine code (Cloudbeds → Booking Engine settings —
-            the short code in the booking engine's own URL). Other systems (e.g. Lodgify): leave
-            the code empty and enter your booking website instead.
+            {pms === 'omega' ? (
+              <> Lana sends guests your own booking page with their dates and number of guests already filled in.
+              Use {'{checkin}'}, {'{checkout}'} and {'{adults}'} in the address where those go.</>
+            ) : (
+              <> Cloudbeds hotels: enter the booking engine code (Cloudbeds → Booking Engine settings —
+            the short code in the booking engine&apos;s own URL). Other systems (e.g. Lodgify): leave
+            the code empty and enter your booking website instead.</>
+            )}
           </p>
-          <div style={{ marginBottom: 8 }}>
+          {pms !== 'omega' && <div style={{ marginBottom: 8 }}>
             <label>Booking engine code</label>
             <br />
             <input
@@ -549,14 +556,14 @@ export default function SettingsPage() {
               placeholder="e.g. NadQ8y"
               style={{ width: '100%', padding: 8 }}
             />
-          </div>
+          </div>}
           <div style={{ marginBottom: 8 }}>
-            <label>Booking website (if not using a Cloudbeds code)</label>
+            <label>{pms === 'omega' ? 'Booking page' : 'Booking website (if not using a Cloudbeds code)'}</label>
             <br />
             <input
               value={bookingUrl}
               onChange={(e) => setBookingUrl(e.target.value)}
-              placeholder="e.g. https://yourhotel.lodgify.com"
+              placeholder={pms === 'omega' ? 'https://…/book/yourhotel?check_in={checkin}&check_out={checkout}&adults={adults}' : 'e.g. https://yourhotel.lodgify.com'}
               style={{ width: '100%', padding: 8 }}
             />
           </div>

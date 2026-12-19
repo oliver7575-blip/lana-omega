@@ -8,7 +8,7 @@ const ROWS = [
   { key: 'instagram', label: 'Instagram', help: 'Lana replies to Instagram direct messages. When off, messages still arrive in the Inbox for staff.' },
   { key: 'ota', label: 'Booking.com / Airbnb chat', help: 'Lana answers guests in the Booking.com, Airbnb and Expedia chat (through Channex). When off, messages still arrive in the Inbox for staff.', channex: true },
   { key: 'ota_welcome', label: 'Welcome in Booking.com / Airbnb chat', help: 'When a new Booking.com, Airbnb or Expedia booking arrives, Lana sends the guest a short welcome in that platform’s chat.', channex: true },
-  { key: 'email_replies', label: 'Email replies', help: 'Lana answers guest emails she can answer from the knowledge base (arrival times, questions about the stay, directions…); anything else is left for staff. When off, arrival times are still saved to Cloudbeds but no email is sent.' },
+  { key: 'email_replies', label: 'Email replies', help: 'Lana answers guest emails she can answer from the knowledge base (arrival times, questions about the stay, directions…); anything else is left for staff. When off, arrival times are still saved to the reservation but no email is sent.' },
 ] as { key: 'whatsapp' | 'widget' | 'instagram' | 'ota' | 'ota_welcome' | 'email_replies'; label: string; help: string; channex?: boolean }[]
 
 type ChannelKey = (typeof ROWS)[number]['key']

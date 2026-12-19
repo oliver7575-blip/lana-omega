@@ -256,7 +256,7 @@ export default function PosPage() {
           <h1 className="font-display text-4xl italic" style={{ color: C.cream }}>Bar</h1>
         </div>
         <div className="flex items-center gap-3 text-sm">
-          {testMode && <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(230,190,70,.16)', color: '#e8c872' }}>TEST MODE · not sent to Cloudbeds</span>}
+          {testMode && <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(230,190,70,.16)', color: '#e8c872' }}>TEST MODE · not sent to the room bill</span>}
           <Link href="/pos/manage?tab=charges" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Refund</Link>
           <Link href="/pos/manage" className="no-underline" style={{ color: C.mute }}>Menu · Tables · Mode</Link>
         </div>
@@ -468,7 +468,7 @@ export default function PosPage() {
             <h2 className="text-xl font-semibold">Charge {money(total)}?</h2>
             <p className="mt-1 text-base" style={{ color: C.mute }}>To <b style={{ color: C.cream }}>Room {sel.slot}</b> · {selGuest.guestName}</p>
             <ul className="mt-3 space-y-1 text-sm">{(cur?.items ?? []).map((i) => <li key={i.itemId}>{i.quantity} × {i.name}</li>)}</ul>
-            {testMode && <p className="mt-3 text-sm" style={{ color: '#e8c872' }}>Test mode: nothing is sent to Cloudbeds.</p>}
+            {testMode && <p className="mt-3 text-sm" style={{ color: '#e8c872' }}>Test mode: nothing is sent to the room bill.</p>}
             {error && <p className="mt-3 text-base text-red-300">{error}</p>}
             <div className="mt-5 grid grid-cols-2 gap-3">
               <Btn disabled={busy} onClick={() => setConfirmCharge(false)}>Back</Btn>

@@ -2,8 +2,20 @@
 
 import ChannelSwitches from '@/components/ChannelSwitches'
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { INTEGRATIONS, type IntegrationType } from '@/lib/integrations'
+import { INTEGRATIONS, type IntegrationDef, type IntegrationGroup, type IntegrationType } from '@/lib/integrations'
+import { usePmsKind } from '@/components/usePmsKind'
+
+const GROUPS: { key: IntegrationGroup; title: string; help: string }[] = [
+  { key: 'messaging', title: 'Messaging', help: 'How Lana and the team talk to guests and staff.' },
+  { key: 'pms', title: 'Reservations & channels', help: 'Where bookings, rooms and rates come from.' },
+  { key: 'payments', title: 'Payments', help: 'Taking deposits and payments online.' },
+  { key: 'tools', title: 'Tools', help: 'Extras that make Lana and the panel work better.' },
+]
+
+const card = 'rounded-xl border border-line bg-surface px-4 py-3'
+const btnPrimary = 'rounded-md bg-clay px-3 py-1 text-[12.5px] font-medium text-white hover:opacity-90 disabled:opacity-50'
+const btnGhost = 'rounded-md border border-line px-3 py-1 text-[12.5px] text-navy/85 hover:bg-white/5 disabled:opacity-50'
+const field = 'w-full rounded-md border border-line bg-white/[0.04] px-2.5 py-1.5 text-[13px] text-white outline-none focus:border-clay/60'
 
 interface IntegrationStatus {
   integration_type: IntegrationType
@@ -18,6 +30,7 @@ interface IntegrationStatus {
 const TESTABLE: IntegrationType[] = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram', 'channel_channex', 'payments_stripe']
 
 export default function IntegrationsPage() {
+  const pms = usePmsKind()
   const [statuses, setStatuses] = useState<Record<string, IntegrationStatus>>({})
   const [loading, setLoading] = useState(true)
   const [openForm, setOpenForm] = useState<IntegrationType | null>(null)
@@ -136,103 +149,112 @@ export default function IntegrationsPage() {
     }
   }
 
-  if (loading) {
-    return <main style={{ maxWidth: 640, margin: '80px auto' }}>Loading...</main>
+  if (loading || pms === undefined) {
+    return <main className="w-full max-w-3xl text-[13px] text-navy/55">Loading…</main>
+  }
+
+  // Omega PMS hotels never see Cloudbeds or Lodgify; Cloudbeds/Lodgify hotels don't see Omega-only cards.
+  const visible = (d: IntegrationDef) => !d.onlyFor || (d.onlyFor === 'omega' ? pms === 'omega' : pms !== 'omega')
+
+  function renderCard(def: IntegrationDef) {
+    const status = statuses[def.type]
+    const isConnected = status?.status === 'connected'
+    const canTest = isConnected && TESTABLE.includes(def.type)
+    const checked = status?.last_checked_at != null
+    const healthy = status?.last_check_ok === true
+    return (
+      <div key={def.type} className={card}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-[13.5px] font-semibold text-white">
+              {def.label}
+              <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${isConnected ? (checked && !healthy ? 'bg-red-400/15 text-red-200' : 'bg-emerald-400/15 text-emerald-200') : 'bg-white/[0.06] text-navy/55'}`}>
+                {isConnected ? (checked && !healthy ? 'Check failed' : 'Connected') : 'Not connected'}
+              </span>
+            </p>
+            {def.description && <p className="mt-0.5 text-[12px] text-navy/55">{def.description}</p>}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            {canTest && (
+              <button className={btnGhost} disabled={testing !== null || saving} onClick={() => handleTest(def.type)}>
+                {testing === def.type ? 'Testing…' : 'Test'}
+              </button>
+            )}
+            {isConnected ? (
+              <>
+                <button className={btnGhost} disabled={saving} onClick={() => openConnectForm(def.type)}>Update</button>
+                <button className={btnGhost} disabled={saving} onClick={() => { if (window.confirm(`Disconnect ${def.label}?`)) handleDisconnect(def.type) }}>Disconnect</button>
+              </>
+            ) : (
+              <button className={btnPrimary} disabled={saving} onClick={() => openConnectForm(def.type)}>Connect</button>
+            )}
+          </div>
+        </div>
+
+        {isConnected && checked && (
+          <div className={`mt-2 rounded-md px-2.5 py-1.5 text-[12px] ${healthy ? 'bg-emerald-400/10 text-emerald-200' : 'bg-red-400/10 text-red-200'}`}>
+            {healthy ? '✓ Last check passed' : '✗ Last check failed'} · {new Date(status.last_checked_at!).toLocaleString()}
+            {healthy && testDetail[def.type] && <div className="mt-0.5 text-emerald-100/80">{testDetail[def.type]}</div>}
+            {!healthy && status.last_error && <div className="mt-0.5 break-words">{status.last_error}</div>}
+          </div>
+        )}
+        {canTest && !checked && <p className="mt-1.5 text-[11.5px] text-navy/45">Not tested yet.</p>}
+
+        {openForm === def.type && (
+          <div className="mt-3 space-y-2 border-t border-line pt-3">
+            {isConnected && <p className="text-[11.5px] text-navy/55">Saved keys are never shown. Fill in everything again to replace them.</p>}
+            {[...def.configFields, ...def.credentialFields].map((f) => (
+              <label key={f.key} className="block">
+                <span className="mb-0.5 block text-[11.5px] text-navy/60">{f.label}</span>
+                <input
+                  type={f.type}
+                  autoComplete="off"
+                  className={field}
+                  value={formValues[f.key] ?? ''}
+                  onChange={(e) => setFormValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                />
+              </label>
+            ))}
+            <div className="flex gap-2 pt-1">
+              <button className={btnPrimary} disabled={saving} onClick={() => handleConnect(def.type)}>{saving ? 'Saving…' : 'Save & connect'}</button>
+              <button className={btnGhost} onClick={() => setOpenForm(null)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
-    <main style={{ maxWidth: 640, margin: '80px auto', fontFamily: 'sans-serif' }}>
-      <p>
-        <Link href="/cloudbeds">← Dashboard</Link>
-      </p>
-      <h1>Integrations</h1>
+    <main className="w-full max-w-3xl">
+      <h1 className="mb-1 text-[20px] font-semibold leading-tight tracking-tight text-white">Integrations</h1>
+      <p className="mb-5 text-[12.5px] text-navy/55">Connect the services Omega works with. Keys are encrypted and never shown again after saving.</p>
+      {message && (
+        <p className={`mb-4 rounded-md px-3 py-2 text-[13px] ${message.startsWith('Error') || message.startsWith('Test failed') ? 'bg-red-500/10 text-red-300' : 'bg-emerald-400/10 text-emerald-200'}`}>{message}</p>
+      )}
       <ChannelSwitches />
-      {message && <p>{message}</p>}
-      {INTEGRATIONS.map((def) => {
-        const status = statuses[def.type]
-        const isConnected = status?.status === 'connected'
-        const canTest = isConnected && TESTABLE.includes(def.type)
-        const checked = status?.last_checked_at != null
-        const healthy = status?.last_check_ok === true
+      {GROUPS.map((g) => {
+        const defs = INTEGRATIONS.filter((d) => (d.group ?? 'tools') === g.key && visible(d))
+        if (!defs.length && !(g.key === 'pms' && pms === 'omega')) return null
         return (
-          <div
-            key={def.type}
-            style={{ border: '1px solid #34508f', borderRadius: 8, padding: 16, marginBottom: 16 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <strong>{def.label}</strong>
-                <br />
-                <span style={{ color: isConnected ? 'green' : 'rgba(231,233,240,0.55)' }}>
-                  {isConnected ? 'Connected' : 'Not connected'}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                {canTest && (
-                  <button disabled={testing !== null || saving} onClick={() => handleTest(def.type)}>
-                    {testing === def.type ? 'Testing...' : 'Test connection'}
-                  </button>
-                )}
-                {isConnected ? (
-                  <button disabled={saving} onClick={() => handleDisconnect(def.type)}>
-                    Disconnect
-                  </button>
-                ) : (
-                  <button disabled={saving} onClick={() => openConnectForm(def.type)}>
-                    Connect
-                  </button>
-                )}
-              </div>
+          <section key={g.key} className="mb-6">
+            <h2 className="!mb-1 text-[14px] font-semibold text-white">{g.title}</h2>
+            <p className="mb-2.5 text-[12px] text-navy/55">{g.help}</p>
+            <div className="space-y-2">
+              {g.key === 'pms' && pms === 'omega' && (
+                <div className={card}>
+                  <p className="flex items-center gap-2 text-[13.5px] font-semibold text-white">
+                    Omega PMS
+                    <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-200">Built in</span>
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-navy/55">
+                    Reservations, rooms, rates and guest bills live in Omega itself. Manage them under <a href="/pms" className="text-clay hover:underline">PMS</a>; nothing to connect.
+                  </p>
+                </div>
+              )}
+              {defs.map(renderCard)}
             </div>
-
-            {isConnected && checked && (
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: 8,
-                  borderRadius: 6,
-                  fontSize: 13,
-                  background: healthy ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
-                  color: healthy ? '#6ee7b7' : '#fca5a5',
-                }}
-              >
-                {healthy ? '✓ Last check passed' : '✗ Last check failed'} ·{' '}
-                {new Date(status.last_checked_at!).toLocaleString()}
-                {healthy && testDetail[def.type] && <div>{testDetail[def.type]}</div>}
-                {!healthy && status.last_error && (
-                  <div style={{ marginTop: 4, wordBreak: 'break-word' }}>{status.last_error}</div>
-                )}
-              </div>
-            )}
-            {canTest && !checked && (
-              <p style={{ fontSize: 12, color: 'rgba(231,233,240,0.55)', marginBottom: 0 }}>Not tested yet.</p>
-            )}
-
-            {openForm === def.type && (
-              <div style={{ marginTop: 16 }}>
-                {[...def.configFields, ...def.credentialFields].map((field) => (
-                  <div key={field.key} style={{ marginBottom: 8 }}>
-                    <label>{field.label}</label>
-                    <br />
-                    <input
-                      type={field.type}
-                      value={formValues[field.key] ?? ''}
-                      onChange={(e) =>
-                        setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                      }
-                      style={{ width: '100%', padding: 6 }}
-                    />
-                  </div>
-                ))}
-                <button disabled={saving} onClick={() => handleConnect(def.type)}>
-                  {saving ? 'Saving...' : 'Save & Connect'}
-                </button>
-                <button onClick={() => setOpenForm(null)} style={{ marginLeft: 8 }}>
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
+          </section>
         )
       })}
     </main>

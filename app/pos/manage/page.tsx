@@ -190,9 +190,9 @@ function ModeTab() {
   async function setLive(live: boolean) {
     const msg = live
       ? lock
-        ? 'Go LIVE? Real charges will be posted to Cloudbeds, but ONLY for the locked test reservation.'
-        : "Go LIVE with NO lock? Every charge will be posted to the guest's room bill in Cloudbeds."
-      : 'Switch back to TEST mode? Charges will no longer be sent to Cloudbeds.'
+        ? 'Go LIVE? Real charges will be posted to the room bill, but ONLY for the locked test reservation.'
+        : "Go LIVE with NO lock? Every charge will be posted to the guest's room bill."
+      : 'Switch back to TEST mode? Charges will no longer be sent to the room bill.'
     if (confirm(msg)) put({ live })
   }
   if (testMode === null) return <p>Loading…</p>
@@ -201,7 +201,7 @@ function ModeTab() {
     <div className="max-w-xl space-y-6">
       {error && <p className="text-red-300">{error}</p>}
       <div>
-        <p className="text-base">Mode: <b className={testMode ? 'text-amber-200' : 'text-[#b3c25f]'}>{testMode ? 'TEST (nothing is sent to Cloudbeds)' : 'LIVE (charges go to the room bill)'}</b></p>
+        <p className="text-base">Mode: <b className={testMode ? 'text-amber-200' : 'text-[#b3c25f]'}>{testMode ? 'TEST (nothing is sent to the room bill)' : 'LIVE (charges go to the room bill)'}</b></p>
         <button onClick={() => setLive(testMode)} className="mt-3 rounded-xl bg-[#8c9a3f] px-4 py-3 text-sm font-bold text-[#12150d]">{testMode ? 'Go live' : 'Back to test mode'}</button>
       </div>
       <div>

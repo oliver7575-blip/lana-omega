@@ -107,14 +107,14 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales', '/observer-log']
   if (isObserver && !path.startsWith('/api/') && observerBlockedPages.some((b) => path === b || path.startsWith(b + '/'))) {
     const url = request.nextUrl.clone()
-    url.pathname = '/cloudbeds'
+    url.pathname = '/'
     url.search = ''
     return NextResponse.redirect(url)
   }
   if (isObserver && (path === '/costs' || path.startsWith('/costs/') || path === '/api/costs' || path === '/api/sales' || path.startsWith('/api/observer-log') || path.startsWith('/api/costs/'))) {
     if (path.startsWith('/api/')) return NextResponse.json({ error: 'Not available for Observer accounts.' }, { status: 403 })
     const url = request.nextUrl.clone()
-    url.pathname = '/cloudbeds'
+    url.pathname = '/'
     url.search = ''
     return NextResponse.redirect(url)
   }

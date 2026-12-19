@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { usePmsKind } from '@/components/usePmsKind'
 
 interface Req {
   id: string
@@ -44,6 +45,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 }
 
 export default function PaymentsPage() {
+  const pms = usePmsKind()
   const [rows, setRows] = useState<Req[]>([])
   const [canManage, setCanManage] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -119,8 +121,12 @@ export default function PaymentsPage() {
     <div className="w-full">
       <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Payments</h1>
       <p className="mt-1 text-sm text-navy/55">
-        Secure payment links for <strong>direct bookings</strong> only — Cloudbeds: Website/Booking Engine; Lodgify: bookings made on the Lodgify booking website, or created through the API / manually with taxes above 0. The PMS hosts the payment page (Stripe) and records the payment on the reservation itself. Booking.com / Airbnb and other
-        travel-platform reservations never get a link; Walk-In, manual and other reservations are handled by Billing.
+        {pms === 'omega' ? (
+          <>Secure Stripe payment links for <strong>direct bookings</strong> (booking page, phone and walk-in). Payments are recorded on the guest&rsquo;s bill automatically. Booking.com, Airbnb and Expedia guests pay through the platform and never get a link.</>
+        ) : (
+          <>Secure payment links for <strong>direct bookings</strong> only — Cloudbeds: Website/Booking Engine; Lodgify: bookings made on the Lodgify booking website, or created through the API / manually with taxes above 0. The PMS hosts the payment page (Stripe) and records the payment on the reservation itself. Booking.com / Airbnb and other
+        travel-platform reservations never get a link; Walk-In, manual and other reservations are handled by Billing.</>
+        )}
       </p>
 
       {canManage && (
@@ -172,12 +178,12 @@ export default function PaymentsPage() {
             </div>
           )}
 
-          <div className="mt-3 border-t border-line pt-2">
+          {pms !== 'omega' && <div className="mt-3 border-t border-line pt-2">
             <button type="button" disabled={busy === 'perm'} onClick={checkPermission} className="text-xs text-navy/70 underline hover:text-white">
               {busy === 'perm' ? 'Checking…' : 'Check that the PMS key may create links (creates nothing)'}
             </button>
             {permission && <p className="mt-1 text-xs text-navy/80">{permission}</p>}
-          </div>
+          </div>}
         </section>
       )}
 

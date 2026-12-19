@@ -108,9 +108,17 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
 
   const openEscalationIds = (escalations ?? []).filter((e) => !(e as { handled_at?: string | null }).handled_at).map((e) => e.id as string)
   let cloudbedsLink: string | null = null
+  let openLabel = 'Open in Cloudbeds'
+  let omegaPms = false
   if (reservation?.found && saved?.confirmation_number) {
     const pms = await pmsForTenant(supabase, conversation.tenant_id as string)
     if (pms?.cloudbeds) cloudbedsLink = cloudbedsLinks(pms.cloudbeds.propertyId).reservation(String(saved.confirmation_number))
+    if (pms?.omega) {
+      // Omega PMS: the reservation page has the bill and its own Stripe payment links.
+      omegaPms = true
+      cloudbedsLink = `/pms/reservations?q=${encodeURIComponent(String(saved.confirmation_number))}`
+      openLabel = 'Open reservation'
+    }
   }
   const balance = typeof reservation?.balance === 'number' ? reservation.balance : 0
 
@@ -182,9 +190,10 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
             <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-navy/50">Quick actions</h2>
             <QuickActions
               conversationId={id}
-              reservationId={reservation?.found && saved?.confirmation_number ? String(saved.confirmation_number) : null}
+              reservationId={reservation?.found && saved?.confirmation_number && !omegaPms ? String(saved.confirmation_number) : null}
               balance={balance}
               openLink={cloudbedsLink}
+              openLabel={openLabel}
               openEscalationIds={openEscalationIds}
             />
           </div>

@@ -5,9 +5,11 @@ import { createClient } from '@/lib/supabase/server'
 // Hotels on Omega's own PMS open on its calendar instead of the Cloudbeds dashboard.
 export default async function Home() {
   const supabase = await createClient()
+  const { data: tenantId } = await supabase.rpc('current_tenant_id')
   const { data } = await supabase
     .from('tenant_integrations')
     .select('id')
+    .eq('tenant_id', (tenantId as string | null) ?? '00000000-0000-0000-0000-000000000000')
     .eq('integration_type', 'pms_omega')
     .eq('status', 'connected')
     .limit(1)

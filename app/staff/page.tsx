@@ -107,7 +107,7 @@ export default function StaffPage() {
   return (
     <main style={{ maxWidth: 640, margin: '80px auto', fontFamily: 'sans-serif' }}>
       <p>
-        <Link href="/cloudbeds">← Dashboard</Link>
+        <Link href="/">← Dashboard</Link>
       </p>
       <h1>Staff</h1>
       <p style={{ fontSize: 13 }}><Link href="/observer-log">Observer activity log →</Link></p>

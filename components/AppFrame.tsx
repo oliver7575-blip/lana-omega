@@ -151,7 +151,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         return
       }
       // Hotel-specific pages (a conversation, a task…) don't exist in the other hotel, so always land on the Dashboard.
-      window.location.assign('/cloudbeds')
+      window.location.assign('/')
     } catch {
       alert('Could not switch hotel')
       setSwitching(false)
@@ -210,7 +210,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       {focus ? (
         // Same hotel wordmark (the current hotel's name), in the same spot, as the calendar header underneath (centred over its 149px room column).
         <div className="mb-4 flex h-10 shrink-0 items-center justify-center" style={{ width: 165 }}>
-          <Link href="/cloudbeds" className="font-display text-[40px] font-semibold italic leading-none tracking-tight text-white">{info?.tenantName ?? '\u00a0'}</Link>
+          <Link href="/" className="font-display text-[40px] font-semibold italic leading-none tracking-tight text-white">{info?.tenantName ?? '\u00a0'}</Link>
         </div>
       ) : null}
       <div className={`${focus ? 'mb-4' : 'mb-8'} text-center`}>
@@ -249,10 +249,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             {item('/pms', 'PMS', BedIcon, pathname === '/pms')}
             <div className="ml-8 border-l border-line pl-2">
               {sub('/pms/reservations', 'Reservations', pathname.startsWith('/pms/reservations'))}
+              {sub('/pms/guests', 'Guests', pathname.startsWith('/pms/guests'))}
               {sub('/pms/rates', 'Rates', pathname.startsWith('/pms/rates'))}
               {sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
               {sub('/pms/channels', 'Channels', pathname.startsWith('/pms/channels'))}
-              {sub('/reservations', 'Guest messages', isReservations, info?.unreadReservations)}
             </div>
           </>
         ) : (

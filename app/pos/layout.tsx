@@ -13,7 +13,7 @@ export default function PosLayout({ children }: { children: React.ReactNode }) {
     >
       <div className="mx-auto max-w-[1400px] px-4 pb-10 pt-4 md:px-6">
         <div className="mb-4 flex items-center justify-between text-xs">
-          <Link href="/cloudbeds" className="text-[#9aa085] no-underline hover:text-[#efeede]">← Admin</Link>
+          <Link href="/" className="text-[#9aa085] no-underline hover:text-[#efeede]">← Admin</Link>
         </div>
         {children}
       </div>

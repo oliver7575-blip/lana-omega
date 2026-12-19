@@ -142,7 +142,7 @@ export async function generateReply(
 
   if (paymentTool) {
     const who = {
-      confirmationNumber: { type: 'string', description: "The reservation's confirmation number if the guest gave one (Cloudbeds number or the booking platform's number). Omit it to use the guest's own WhatsApp number." },
+      confirmationNumber: { type: 'string', description: "The reservation's confirmation number if the guest gave one (the hotel's number or the booking platform's number). Omit it to use the guest's own WhatsApp number." },
       lastName: { type: 'string', description: 'The last name on the reservation, if the guest told you. Needed when the guest gave a confirmation number.' },
     }
     tools.push(

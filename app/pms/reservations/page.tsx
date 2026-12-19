@@ -20,8 +20,8 @@ const VIEWS: [string, string][] = [
 function List() {
   const sp = useSearchParams()
   const today = useMemo(() => hotelToday(), [])
-  const [view, setView] = useState(sp.get('view') || 'upcoming')
-  const [q, setQ] = useState('')
+  const [view, setView] = useState(sp.get('view') || (sp.get('q') ? 'all' : 'upcoming'))
+  const [q, setQ] = useState(sp.get('q') || '')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 

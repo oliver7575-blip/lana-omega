@@ -17,9 +17,17 @@ export interface IntegrationFieldDef {
   type: 'text' | 'password'
 }
 
+export type IntegrationGroup = 'messaging' | 'pms' | 'payments' | 'tools'
+
 export interface IntegrationDef {
   type: IntegrationType
   label: string
+  /** Section on the Integrations page. */
+  group?: IntegrationGroup
+  /** One line on what it does. */
+  description?: string
+  /** Only for hotels on this PMS ('external' = Cloudbeds/Lodgify hotels, 'omega' = Omega's own PMS). */
+  onlyFor?: 'external' | 'omega'
   // Secret fields — encrypted before storage, never queryable in SQL.
   credentialFields: IntegrationFieldDef[]
   // Non-secret identifiers — stored in plain jsonb `config`, so they CAN be
@@ -32,6 +40,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     type: 'whatsapp',
     label: 'WhatsApp Business',
+    group: 'messaging',
+    description: 'Guest and staff WhatsApp messages: Lana replies, staff reminders and notifications.',
     credentialFields: [
       { key: 'access_token', label: 'Access Token', type: 'password' },
       { key: 'app_secret', label: 'App secret of the Meta app that sends this number\'s webhooks', type: 'password' },
@@ -47,6 +57,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     // blank) or a Facebook Page token (fill in the Page ID).
     type: 'instagram',
     label: 'Instagram',
+    group: 'messaging',
+    description: 'Lana answers Instagram direct messages.',
     credentialFields: [
       { key: 'access_token', label: 'Access token', type: 'password' },
       { key: 'app_secret', label: 'App secret of the Meta app sending the webhooks (optional if it is the same app as WhatsApp)', type: 'password' },
@@ -59,6 +71,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     type: 'email',
     label: 'Email (SMTP)',
+    group: 'messaging',
+    description: 'Sends and reads the hotel\'s email (guest emails, confirmations).',
     credentialFields: [{ key: 'smtp_password', label: 'SMTP Password', type: 'password' }],
     configFields: [
       { key: 'smtp_host', label: 'SMTP Host', type: 'text' },
@@ -70,6 +84,9 @@ export const INTEGRATIONS: IntegrationDef[] = [
   {
     type: 'pms_cloudbeds',
     label: 'Cloudbeds (PMS)',
+    group: 'pms',
+    description: 'Reservations, rooms and guest bills from Cloudbeds.',
+    onlyFor: 'external',
     credentialFields: [{ key: 'api_key', label: 'API Key', type: 'password' }],
     configFields: [{ key: 'property_id', label: 'Property ID', type: 'text' }],
   },
@@ -79,6 +96,9 @@ export const INTEGRATIONS: IntegrationDef[] = [
     // account holds more than one property.
     type: 'pms_lodgify',
     label: 'Lodgify (PMS)',
+    group: 'pms',
+    description: 'Reservations and properties from Lodgify.',
+    onlyFor: 'external',
     credentialFields: [{ key: 'api_key', label: 'API Key (Lodgify → Settings → Public API)', type: 'password' }],
     configFields: [{ key: 'property_id', label: 'Property ID (only if the Lodgify account has several properties)', type: 'text' }],
   },
@@ -87,6 +107,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     // Lana politely asks guests to type instead.
     type: 'transcription_deepgram',
     label: 'Voice notes (Deepgram)',
+    group: 'tools',
+    description: 'Turns guest and staff voice notes into text so Lana can read them.',
     credentialFields: [{ key: 'api_key', label: 'Deepgram API Key', type: 'password' }],
     configFields: [],
   },
@@ -95,6 +117,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     // Expedia… Key from Channex → Profile → API keys. Staging until certified.
     type: 'channel_channex',
     label: 'Channex (channel manager)',
+    group: 'pms',
+    description: 'Sends rates and availability to Booking.com, Airbnb and Expedia and brings their bookings and chats in.',
     credentialFields: [{ key: 'api_key', label: 'Channex API key', type: 'password' }],
     configFields: [
       { key: 'environment', label: 'Environment: staging or production (blank = staging)', type: 'text' },
@@ -107,6 +131,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     // Signing secret from the webhook endpoint …/api/webhooks/stripe/<hotel id> (whsec_…).
     type: 'payments_stripe',
     label: 'Payments (Stripe)',
+    group: 'payments',
+    description: 'Deposits and payments on the booking page and payment links in chats, plus refunds.',
     credentialFields: [
       { key: 'secret_key', label: 'Secret key (sk_test_… or sk_live_…)', type: 'password' },
       { key: 'webhook_secret', label: 'Webhook signing secret (whsec_…) — optional, payments are also checked every few minutes', type: 'password' },
@@ -118,6 +144,8 @@ export const INTEGRATIONS: IntegrationDef[] = [
     // (sk-ant-admin…) from Claude Console → Settings → Admin keys.
     type: 'costs_anthropic',
     label: 'Claude costs (Anthropic Admin key)',
+    group: 'tools',
+    description: 'Shows what Lana\'s AI costs on the Costs page.',
     credentialFields: [{ key: 'admin_key', label: 'Admin API key (sk-ant-admin…)', type: 'password' }],
     configFields: [{ key: 'workspace_id', label: 'Workspace ID (optional — leave blank for the whole account)', type: 'text' }],
   },

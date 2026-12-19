@@ -310,12 +310,14 @@ export function QuickActions({
   reservationId,
   balance,
   openLink,
+  openLabel = 'Open in Cloudbeds',
   openEscalationIds,
 }: {
   conversationId: string
   reservationId: string | null
   balance: number
   openLink: string | null
+  openLabel?: string
   openEscalationIds: string[]
 }) {
   const router = useRouter()
@@ -371,7 +373,7 @@ export function QuickActions({
         <button className={btn} disabled={busy !== null} onClick={sendLink}>🔗 <span>Send payment link <span className="text-navy/50">· {balance.toLocaleString('en-US')} MXN</span></span></button>
       )}
       {openLink && (
-        <a className={btn} href={openLink} target="_blank" rel="noopener noreferrer">↗ <span>Open in Cloudbeds</span></a>
+        <a className={btn} href={openLink} target={openLink.startsWith('/') ? undefined : '_blank'} rel="noopener noreferrer">↗ <span>{openLabel}</span></a>
       )}
       <button className={btn} disabled={busy !== null} onClick={unread}>● <span>Mark as unread</span></button>
       <button className={`${btn} !text-red-300`} disabled={busy !== null} onClick={ignore}>🚫 <span>Ignore sender</span></button>
