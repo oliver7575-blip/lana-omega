@@ -48,8 +48,8 @@ export async function startPhonePayment(db: DB, tenantId: string, slot: number, 
     await db.from('pos_tabs').update({ pay_session_id: s.id, pay_url: s.url, pay_expires_at: expiresAt }).eq('id', payTab.id)
     return { ok: true, tabId: payTab.id, url: s.url, amount, expiresAt }
   } catch (e) {
-    // Could not open the payment page: put the items back on the table.
-    await returnToTable(db, tenantId, payTab.id)
+    // Could not open the payment page: drop the payment tab (the items were never taken off the table).
+    await db.from('pos_tabs').update({ status: 'void', note: 'Pay by phone · could not start', closed_at: new Date().toISOString() }).eq('id', payTab.id)
     return { ok: false, status: 502, message: (e as Error).message.replace(/^Stripe \d+: /, '') }
   }
 }

@@ -59,11 +59,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     if (!paying.length) return NextResponse.json({ error: 'Nothing to pay on this table.' }, { status: 400 })
     const rest = remaining.filter((r) => r.quantity > 0)
-    // Take the items off the table first, so nobody can charge them twice while the guest pays.
-    if (rest.length) await c.db.from('pos_tabs').update({ items: rest }).eq('id', id)
-    else await close('moved', 'Pay by phone')
+    // Open the payment first; only when that worked are the items taken off the table (so they can't be charged twice).
     const r = await startPhonePayment(c.db, c.tenantId, tab.slot as number, paying)
     if (!r.ok) return NextResponse.json({ error: r.message }, { status: r.status })
+    if (rest.length) await c.db.from('pos_tabs').update({ items: rest }).eq('id', id)
+    else await close('moved', 'Pay by phone')
     return NextResponse.json({ ok: true, payTabId: r.tabId, url: r.url, amount: r.amount, expiresAt: r.expiresAt, remaining: rest.length })
   }
 
