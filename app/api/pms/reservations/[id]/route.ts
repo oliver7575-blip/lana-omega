@@ -248,6 +248,51 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
       break
     }
+    case 'charge_card': {
+      // Charge the card kept on file (guest consented at payment). Off-session: the guest is not there.
+      if (!res.stripe_payment_method || !res.stripe_customer) return NextResponse.json({ error: 'No card on file for this reservation' }, { status: 400 })
+      const amount = Math.round(Number(b.amount) * 100) / 100
+      if (!(amount > 0) || amount > 500000) return NextResponse.json({ error: 'Enter an amount to charge' }, { status: 400 })
+      const keys = await stripeFor(c.tenantId)
+      if (!keys) return NextResponse.json({ error: 'Stripe is not connected' }, { status: 400 })
+      const op = typeof b.op === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(b.op) ? b.op : crypto.randomUUID()
+      const meta = { tenant_id: c.tenantId, reservation_uuid: id, reservation_code: String(res.code), kind: 'card_on_file', by: c.who }
+      let pi: { id: string; status: string }
+      try {
+        pi = await stripe<{ id: string; status: string }>(keys, 'POST', '/payment_intents', {
+          amount: toCents(amount), currency: 'mxn', customer: res.stripe_customer, payment_method: res.stripe_payment_method,
+          off_session: true, confirm: true, description: `${String(b.reason || 'Charge')} · #${res.code}`.slice(0, 200), metadata: meta,
+        }, `card-on-file-${id}-${op}`)
+      } catch (e) {
+        const msg = (e as Error).message
+        await event('card_charge_failed', `${amount.toFixed(2)} · ${msg.slice(0, 160)}`)
+        // Declined, or the bank wants the guest to approve it: staff send a payment link instead.
+        return NextResponse.json({ error: `The card could not be charged: ${msg.replace(/^Stripe \d+: /, '')}. Send the guest a payment link instead.`, needs_link: true }, { status: 402 })
+      }
+      if (pi.status !== 'succeeded') {
+        await event('card_charge_failed', `${amount.toFixed(2)} · status ${pi.status}`)
+        return NextResponse.json({ error: `The bank needs the guest to approve this charge (${pi.status}). Send the guest a payment link instead.`, needs_link: true }, { status: 402 })
+      }
+      const { error: lineErr } = await c.db.from('pms_folio_lines').upsert({
+        tenant_id: c.tenantId, reservation_id: id, kind: 'payment', method: 'stripe',
+        description: `Card on file${res.card_last4 ? ` •••• ${res.card_last4}` : ''}${b.reason ? ` · ${String(b.reason).slice(0, 80)}` : ''}`,
+        amount: -amount, external_ref: pi.id, stripe_payment_intent: pi.id, created_by: c.who,
+      }, { onConflict: 'tenant_id,external_ref', ignoreDuplicates: true })
+      if (lineErr) return NextResponse.json({ error: `Charged ${amount.toFixed(2)} at Stripe (${pi.id}) but could not add it to the bill: ${lineErr.message}` }, { status: 500 })
+      await event('card_charged', `${amount.toFixed(2)} (${pi.id})`)
+      break
+    }
+    case 'forget_card': {
+      // Remove the card from Stripe and from the reservation.
+      if (res.stripe_payment_method) {
+        const keys = await stripeFor(c.tenantId)
+        if (keys) await stripe(keys, 'POST', `/payment_methods/${encodeURIComponent(String(res.stripe_payment_method))}/detach`).catch(() => null)
+      }
+      await c.db.from('pms_reservations').update({ stripe_payment_method: null, card_brand: null, card_last4: null, updated_at: new Date().toISOString() })
+        .eq('id', id).eq('tenant_id', c.tenantId)
+      await event('card_removed', res.card_last4 ? `•••• ${res.card_last4}` : undefined)
+      break
+    }
     case 'void_line': {
       const { data: vl } = await c.db.from('pms_folio_lines').select('stripe_payment_intent').eq('tenant_id', c.tenantId).eq('id', String(b.line_id ?? '')).maybeSingle()
       if (vl?.stripe_payment_intent) return NextResponse.json({ error: 'Stripe lines cannot be voided — use Refund' }, { status: 400 })

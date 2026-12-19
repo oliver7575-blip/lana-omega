@@ -9,6 +9,7 @@ interface Detail {
     id: string; code: string; status: string; source: string; channel_booking_id: string | null
     check_in: string; check_out: string; adults: number; children: number
     guest_name: string; guest_email: string | null; guest_phone: string | null; guest_country: string | null
+    stripe_payment_method?: string | null; card_brand?: string | null; card_last4?: string | null; card_saved_at?: string | null
     estimated_arrival: string | null; notes: string | null; total: number; ota_collects: boolean; created_at: string
     pms_reservation_rooms: { id: string; room_type_id: string; room_id: string | null; pms_room_types: { name: string } | null; pms_rooms: { name: string } | null }[]
     pms_rate_plans: { name: string; kind: string; refundable: boolean; free_cancel_days: number | null; deposit_nights: number; prepay_full: boolean } | null
@@ -316,6 +317,23 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                 <button className={btnGhost} disabled={busy} onClick={() => makeLink('balance')}>Balance link ({money(d.totals.balance)})</button>
               </>)}
             </div>
+            {r.stripe_payment_method && (
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-emerald-400/25 bg-emerald-400/[0.06] px-3 py-2">
+                <span className="text-[12.5px] text-white">
+                  Card on file: <span className="font-semibold capitalize">{r.card_brand ?? 'card'}</span>{r.card_last4 ? ` •••• ${r.card_last4}` : ''}
+                </span>
+                {r.status !== 'cancelled' && (
+                  <button className={btn} disabled={busy} onClick={() => {
+                    const v = prompt(`Charge how much to the card${r.card_last4 ? ` •••• ${r.card_last4}` : ''}? (MXN)`, d.totals.balance > 0 ? d.totals.balance.toFixed(2) : '')
+                    if (!v || !(Number(v) > 0)) return
+                    const reason = prompt('What for? (shows on the bill, optional)', d.totals.balance > 0 && Number(v) === d.totals.balance ? 'Balance' : '') ?? ''
+                    act({ action: 'charge_card', amount: Number(v), reason, op: crypto.randomUUID() }, `Charge ${money(Number(v))} to the guest's card now?`)
+                  }}>Charge card</button>
+                )}
+                <button className="text-[12px] text-navy/55 hover:text-red-300" disabled={busy}
+                  onClick={() => act({ action: 'forget_card' }, 'Remove the saved card? You will need a payment link for any further charges.')}>Remove card</button>
+              </div>
+            )}
             {linkMsg && <p className="mb-2 text-[12px] text-emerald-300">{linkMsg}</p>}
             {links.length === 0 ? <p className="text-[12px] text-navy/55">No payment links yet. Lana can also send them to the guest on WhatsApp.</p> : (
               <table className="w-full text-[12px]">

@@ -71,7 +71,13 @@ export async function createStripeCheckout(tenantId: string, o: {
       ...(o.instantOnly ? { excluded_payment_method_types: ['oxxo', 'customer_balance'] } : {}),
       ...(o.locale ? { locale: o.locale } : {}),
       metadata: meta,
-      payment_intent_data: { metadata: meta, description: `${o.description} · #${o.code}` },
+      // Keep the card on file (Stripe holds it; we keep only references) for charges during the stay. The guest
+      // sees why on the payment page.
+      customer_creation: 'always',
+      custom_text: { submit: { message: o.locale === 'es'
+        ? `Guardaremos tu tarjeta de forma segura con Stripe para cargos durante tu estancia en ${tenant?.name ?? 'el hotel'} (saldo, bar, extras). Te enviaremos el recibo de cada cargo.`
+        : `We'll keep your card securely with Stripe for charges during your stay at ${tenant?.name ?? 'the hotel'} (balance, bar, extras). You get a receipt for every charge.` } },
+      payment_intent_data: { metadata: meta, description: `${o.description} · #${o.code}`, setup_future_usage: 'off_session' },
     }, `omega-${tenantId}-${o.reservationUuid}-${o.kind}-${toCents(o.amount)}-${expiresAt}`)
     return { ok: true, id: s.id, url: s.url, expiresAt: new Date(s.expires_at * 1000).toISOString() }
   } catch (e) {
@@ -142,6 +148,29 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
         .eq('id', resId).eq('tenant_id', tenantId).eq('status', 'pending_payment').select('id')
       if (confirmed?.length) {
         await db.from('pms_reservation_events').insert({ tenant_id: tenantId, reservation_id: resId, event_type: 'confirmed', detail: 'Paid on the booking page', by_whom: 'Stripe' })
+      }
+    }
+    // Card on file: remember Stripe's references (customer + payment method) on the reservation(s). Best effort.
+    if (session.payment_intent) {
+      try {
+        const keys = await stripeFor(tenantId)
+        const pi = keys ? await stripe<{ customer: string | null; setup_future_usage: string | null; payment_method: { id: string; type: string; card?: { brand: string; last4: string } } | null }>(
+          keys, 'GET', `/payment_intents/${encodeURIComponent(String(session.payment_intent))}`, { expand: ['payment_method'] }) : null
+        if (pi?.customer && pi.payment_method && pi.setup_future_usage === 'off_session') {
+          for (const { id: resId } of parts) {
+            const { data: had } = await db.from('pms_reservations').select('stripe_payment_method').eq('id', resId).eq('tenant_id', tenantId).maybeSingle()
+            if (had?.stripe_payment_method === pi.payment_method.id) continue
+            await db.from('pms_reservations').update({
+              stripe_customer: pi.customer, stripe_payment_method: pi.payment_method.id,
+              card_brand: pi.payment_method.card?.brand ?? pi.payment_method.type, card_last4: pi.payment_method.card?.last4 ?? null,
+              card_saved_at: new Date().toISOString(),
+            }).eq('id', resId).eq('tenant_id', tenantId)
+            await db.from('pms_reservation_events').insert({ tenant_id: tenantId, reservation_id: resId, event_type: 'card_saved',
+              detail: `${pi.payment_method.card?.brand ?? pi.payment_method.type} •••• ${pi.payment_method.card?.last4 ?? ''} kept on file`, by_whom: 'Stripe' })
+          }
+        }
+      } catch (e) {
+        console.error('[stripe] could not save the card reference', (e as Error).message)
       }
     }
   }
