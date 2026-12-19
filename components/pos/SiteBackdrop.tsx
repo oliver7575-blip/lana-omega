@@ -11,16 +11,18 @@ export const DEFAULT_ROOM_SPOTS: Record<number, { x: number; y: number }> = {
   5: { x: 0.735, y: 0.66 }, 6: { x: 0.895, y: 0.66 }, 7: { x: 0.735, y: 0.845 }, 8: { x: 0.895, y: 0.845 },
 }
 const TABLE_SPOTS = [
-  { x: 0.42, y: 0.2 }, { x: 0.555, y: 0.2 }, { x: 0.42, y: 0.42 }, { x: 0.555, y: 0.42 },
-  { x: 0.42, y: 0.64 }, { x: 0.555, y: 0.64 }, { x: 0.26, y: 0.56 }, { x: 0.26, y: 0.8 },
-  { x: 0.42, y: 0.86 }, { x: 0.555, y: 0.86 }, { x: 0.12, y: 0.17 }, { x: 0.22, y: 0.17 },
+  { x: 0.08, y: 0.17 }, { x: 0.175, y: 0.17 }, { x: 0.27, y: 0.17 },
+  { x: 0.08, y: 0.37 }, { x: 0.175, y: 0.37 }, { x: 0.27, y: 0.37 },
+  { x: 0.26, y: 0.63 }, { x: 0.26, y: 0.85 },
+  { x: 0.42, y: 0.2 }, { x: 0.555, y: 0.2 }, { x: 0.42, y: 0.45 }, { x: 0.555, y: 0.45 },
+  { x: 0.42, y: 0.7 }, { x: 0.555, y: 0.7 },
 ]
 export const defaultTableSpot = (i: number) => TABLE_SPOTS[i] ?? { x: 0.36 + ((i * 0.07) % 0.26), y: 0.1 + ((Math.floor(i / 4) * 0.2) % 0.8) }
 
 export default function SiteBackdrop() {
-  const thatch = Array.from({ length: 22 }, (_, i) => 4 + i * 1.05)
+  const thatch = Array.from({ length: 29 }, (_, i) => 3 + i * 1.05)
   const leaves = [
-    [1, 2, 3.5], [30, 2, 2.6], [1, 60, 3], [31, 61, 2.4], [62.5, 31, 2.2], [98, 30.5, 2.2], [62, 61, 2.4], [98.5, 61.5, 2.5],
+    [1, 2, 3.5], [30, 2, 2.6], [1, 61.5, 2.4], [32, 62, 1.8], [1, 31.7, 1.6], [33, 31.7, 1.4], [62.5, 31, 2.2], [98, 30.5, 2.2], [62, 61, 2.4], [98.5, 61.5, 2.5],
     [34, 4, 1.0], [34, 18, 0.9], [34, 44, 1.0], [34, 56, 0.9], [61, 10, 1.1], [61, 24, 1.2], [61, 40, 1.1], [61, 54, 1.2],
   ]
   return (
@@ -42,19 +44,19 @@ export default function SiteBackdrop() {
       {leaves.map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.9} fill={i % 3 ? '#22331a' : '#2a3d1d'} />)}
 
       {/* palapa (thatched pergola) */}
-      <rect x="3" y="3" width="24" height="17" rx="0.6" fill="#7a5d34" />
-      {thatch.map((x) => <line key={x} x1={x} y1="3.4" x2={x - 0.6} y2="19.6" stroke="#9a7a48" strokeWidth=".35" />)}
-      <rect x="3" y="3" width="24" height="17" rx="0.6" fill="none" stroke="#a8874f" strokeWidth=".3" />
+      <rect x="2" y="3" width="31" height="27.5" rx="0.6" fill="#7a5d34" />
+      {thatch.map((x) => <line key={x} x1={x} y1="3.4" x2={x - 0.6} y2="30.1" stroke="#9a7a48" strokeWidth=".35" />)}
+      <rect x="2" y="3" width="31" height="27.5" rx="0.6" fill="none" stroke="#a8874f" strokeWidth=".3" />
 
       {/* pool deck + pool */}
-      <rect x="2" y="23" width="31" height="38" rx="0.6" fill="#3b3e38" />
-      <rect x="5" y="27" width="14" height="32" rx="0.5" fill="url(#pool)" />
-      <rect x="5" y="27" width="14" height="32" rx="0.5" fill="url(#ripple)" />
-      <rect x="5" y="27" width="14" height="32" rx="0.5" fill="none" stroke="#7fd0c9" strokeOpacity=".5" strokeWidth=".3" />
+      <rect x="2" y="33" width="31" height="27.5" rx="0.6" fill="#3b3e38" />
+      <rect x="5" y="35.5" width="14" height="22.5" rx="0.5" fill="url(#pool)" />
+      <rect x="5" y="35.5" width="14" height="22.5" rx="0.5" fill="url(#ripple)" />
+      <rect x="5" y="35.5" width="14" height="22.5" rx="0.5" fill="none" stroke="#7fd0c9" strokeOpacity=".5" strokeWidth=".3" />
 
       {/* garden */}
       <rect x="35" y="3" width="26.5" height="57.5" rx="0.6" fill="url(#sand)" />
-      <path d="M33 31 L35 31" stroke="#3b3e38" strokeWidth="3" />
+      <path d="M33 46 L35 46" stroke="#3b3e38" strokeWidth="3" />
 
       {/* buildings: grey concrete, wooden window frames */}
       {[[64, 3, 34, 26.5], [64, 33.5, 34, 27]].map(([x, y, w, h], i) => (
@@ -70,6 +72,6 @@ export default function SiteBackdrop() {
 
 /** Small area names drawn over the map (as HTML so they stay sharp and undistorted). */
 export const MAP_LABELS: { text: string; x: number; y: number }[] = [
-  { text: 'Palapa', x: 0.15, y: 0.045 }, { text: 'Pool', x: 0.12, y: 0.5 }, { text: 'Garden', x: 0.4825, y: 0.035 },
+  { text: 'Palapa', x: 0.175, y: 0.035 }, { text: 'Pool', x: 0.12, y: 0.74 }, { text: 'Garden', x: 0.4825, y: 0.035 },
   { text: 'Building A', x: 0.81, y: 0.035 }, { text: 'Building B', x: 0.81, y: 0.55 },
 ]

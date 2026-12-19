@@ -333,7 +333,7 @@ export default function PosPage() {
               const n = tb.slot
               const t = tabOf('table', n)
               const p = tableSpot(tb, i)
-              const box: React.CSSProperties = { position: 'absolute', width: '10%', height: '11%', left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 3 }
+              const box: React.CSSProperties = { position: 'absolute', width: '9%', height: '10%', left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 3 }
               return arrange ? (
                 <div key={`t${n}`} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.key === `t${n}` ? 6 : 3 }}
                   onPointerDown={(e) => arrDown(e, `t${n}`)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
