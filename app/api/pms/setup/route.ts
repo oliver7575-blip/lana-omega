@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
+import { pushAriSafe } from '@/lib/pms-channex'
 import { dbError, forbidReadOnly, pmsCaller } from '@/lib/pms-staff'
 
 /** Room types, rooms and rate plans of the hotel. */
@@ -57,5 +58,7 @@ export async function PATCH(req: Request) {
 
   const { error } = await c.db.from(table).update(fields).eq('tenant_id', c.tenantId).eq('id', id)
   if (error) return dbError(error)
+  // Rooms or discounts changed: availability / prices on the channels change too.
+  if (body.kind === 'room' || body.kind === 'rate_plan') after(() => pushAriSafe(c.tenantId))
   return NextResponse.json({ ok: true })
 }

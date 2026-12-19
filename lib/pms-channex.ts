@@ -1,0 +1,471 @@
+/**
+ * Channex sync for hotels on Omega's own PMS.
+ *
+ *  - setup:   create the property, one Channex room type per PMS room type and one Channex
+ *             rate plan per (room type × rate plan), plus the booking webhook. Idempotent.
+ *  - ARI:     push availability (rooms free per type and night) and rates/restrictions per
+ *             rate plan. Rates are sent BEFORE tax, exactly as in the Rates calendar; the
+ *             derived plans (non-refundable, weekly, monthly) are calculated here.
+ *  - bookings: pull unacknowledged booking revisions, store them raw, apply them to the PMS
+ *             (new / modified / cancelled), and acknowledge only what was applied.
+ *
+ * Everything runs with the service client and an explicit tenantId (also used by the webhook).
+ */
+import { randomBytes } from 'crypto'
+import { createServiceClient } from './supabase/service'
+import { decryptCredentials, encryptCredentials, type EncryptedPayload } from './crypto'
+import { channex, channexBase, type ChannexConn } from './channex'
+
+type DB = ReturnType<typeof createServiceClient>
+const DAY = 86400000
+const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
+const addDays = (d: string, n: number) => iso(new Date(d + 'T00:00:00Z').getTime() + n * DAY)
+
+/** How far ahead availability and prices are kept in Channex. */
+export const ARI_DAYS = 500
+
+export function hotelToday(tz = 'America/Mexico_City'): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+
+interface Integration {
+  id: string
+  credentials: EncryptedPayload
+  config: Record<string, string> | null
+}
+
+export async function channexFor(db: DB, tenantId: string): Promise<{ conn: ChannexConn; row: Integration } | null> {
+  const { data } = await db.from('tenant_integrations').select('id, credentials, config, status')
+    .eq('tenant_id', tenantId).eq('integration_type', 'channel_channex').maybeSingle()
+  if (!data || data.status !== 'connected' || !data.credentials) return null
+  const creds = decryptCredentials<{ api_key: string }>(data.credentials as EncryptedPayload)
+  const cfg = (data.config ?? {}) as Record<string, string>
+  return {
+    row: data as unknown as Integration,
+    conn: { base: channexBase(cfg.environment), apiKey: creds.api_key, propertyId: cfg.property_id?.trim() || null },
+  }
+}
+
+export async function logChannex(db: DB, tenantId: string, kind: string, ok: boolean, detail: string) {
+  await db.from('pms_channex_log').insert({ tenant_id: tenantId, kind, ok, detail: detail.slice(0, 2000) })
+}
+
+/* ------------------------------------------------------------------ setup */
+
+export async function setupChannex(tenantId: string, appOrigin: string): Promise<string[]> {
+  const db = createServiceClient()
+  const cx = await channexFor(db, tenantId)
+  if (!cx) throw new Error('Channex is not connected (Integrations)')
+  const { conn, row } = cx
+  const steps: string[] = []
+
+  const { data: tenant } = await db.from('tenants').select('name, timezone').eq('id', tenantId).single()
+
+  // Property
+  if (!conn.propertyId) {
+    const res = await channex<{ data: { id: string } }>(conn, '/properties', {
+      method: 'POST',
+      body: JSON.stringify({
+        property: {
+          title: tenant?.name ?? 'Hotel',
+          currency: 'MXN',
+          timezone: tenant?.timezone ?? 'America/Mexico_City',
+          property_type: 'hotel',
+          country: 'MX',
+          // Omega's minimum stay is "minimum nights for arrivals that day".
+          settings: { min_stay_type: 'arrival' },
+        },
+      }),
+    })
+    conn.propertyId = res.data.id
+    await db.from('tenant_integrations').update({ config: { ...(row.config ?? {}), property_id: conn.propertyId } }).eq('id', row.id)
+    steps.push(`Property created (${conn.propertyId})`)
+  } else {
+    steps.push('Property already exists')
+  }
+
+  // Room types
+  const { data: types } = await db.from('pms_room_types').select('id, name, max_adults, max_children, channex_room_type_id')
+    .eq('tenant_id', tenantId).eq('active', true).order('sort_order')
+  const { data: rooms } = await db.from('pms_rooms').select('room_type_id').eq('tenant_id', tenantId).eq('active', true)
+  for (const t of types ?? []) {
+    const count = (rooms ?? []).filter((r) => r.room_type_id === t.id).length
+    const body = {
+      room_type: {
+        property_id: conn.propertyId,
+        title: `Type ${t.name}`,
+        count_of_rooms: Math.max(1, count),
+        occ_adults: Math.max(1, Number(t.max_adults)),
+        occ_children: Number(t.max_children) || 0,
+        occ_infants: 0,
+        default_occupancy: Math.max(1, Number(t.max_adults)),
+        room_kind: 'room',
+      },
+    }
+    if (!t.channex_room_type_id) {
+      const res = await channex<{ data: { id: string } }>(conn, '/room_types', { method: 'POST', body: JSON.stringify(body) })
+      await db.from('pms_room_types').update({ channex_room_type_id: res.data.id }).eq('id', t.id)
+      t.channex_room_type_id = res.data.id
+      steps.push(`Room type ${t.name} created`)
+    } else {
+      await channex(conn, `/room_types/${t.channex_room_type_id}`, { method: 'PUT', body: JSON.stringify(body) })
+      steps.push(`Room type ${t.name} updated`)
+    }
+  }
+
+  // Rate plans: one per room type × plan (manual rates; Omega calculates the discounts).
+  const { data: plans } = await db.from('pms_rate_plans').select('id, name, kind, min_nights, channex_rate_plan_ids')
+    .eq('tenant_id', tenantId).eq('active', true).order('min_nights')
+  for (const p of plans ?? []) {
+    const ids = { ...((p.channex_rate_plan_ids ?? {}) as Record<string, string>) }
+    for (const t of types ?? []) {
+      if (ids[t.id] || !t.channex_room_type_id) continue
+      const res = await channex<{ data: { id: string } }>(conn, '/rate_plans', {
+        method: 'POST',
+        body: JSON.stringify({
+          rate_plan: {
+            title: `${p.name} · Type ${t.name}`,
+            property_id: conn.propertyId,
+            room_type_id: t.channex_room_type_id,
+            currency: 'MXN',
+            sell_mode: 'per_room',
+            rate_mode: 'manual',
+            options: [{ occupancy: Math.max(1, Number(t.max_adults)), is_primary: true, rate: 0 }],
+            min_stay_arrival: Math.max(1, Number(p.min_nights)),
+          },
+        }),
+      })
+      ids[t.id] = res.data.id
+      steps.push(`Rate plan ${p.name} · Type ${t.name} created`)
+    }
+    await db.from('pms_rate_plans').update({ channex_rate_plan_ids: ids }).eq('id', p.id)
+  }
+
+  // Booking webhook (shared secret header, checked by /api/webhooks/channex/[tenantId]).
+  const creds = decryptCredentials<{ api_key: string; webhook_secret?: string; webhook_id?: string }>(row.credentials)
+  if (!creds.webhook_id) {
+    const secret = randomBytes(24).toString('hex')
+    const res = await channex<{ data: { id: string } }>(conn, '/webhooks', {
+      method: 'POST',
+      body: JSON.stringify({
+        webhook: {
+          property_id: conn.propertyId,
+          callback_url: `${appOrigin}/api/webhooks/channex/${tenantId}`,
+          event_mask: 'booking',
+          headers: { 'x-omega-secret': secret },
+          is_active: true,
+          send_data: false,
+        },
+      }),
+    })
+    await db.from('tenant_integrations').update({
+      credentials: encryptCredentials({ ...creds, webhook_secret: secret, webhook_id: res.data.id }),
+    }).eq('id', row.id)
+    steps.push(`Booking webhook created → ${appOrigin}`)
+  } else {
+    steps.push('Booking webhook already exists')
+  }
+
+  await logChannex(db, tenantId, 'setup', true, steps.join(' · '))
+  return steps
+}
+
+/* -------------------------------------------------------------------- ARI */
+
+interface RestrictionValue {
+  property_id: string; rate_plan_id: string; date_from: string; date_to: string
+  rate?: string; min_stay_arrival: number; closed_to_arrival: boolean; closed_to_departure: boolean; stop_sell: boolean
+}
+interface AvailabilityValue { property_id: string; room_type_id: string; date_from: string; date_to: string; availability: number }
+
+/** Merge consecutive dates with identical values into one date range. */
+function ranges<T extends { date_from: string; date_to: string }>(items: { date: string; key: string; value: Omit<T, 'date_from' | 'date_to'> }[]): T[] {
+  const out: T[] = []
+  let cur: (T & { _k: string }) | null = null
+  for (const it of items) {
+    if (cur && cur._k === it.key && addDays(cur.date_to, 1) === it.date) {
+      cur.date_to = it.date
+    } else {
+      if (cur) { const { _k, ...rest } = cur; void _k; out.push(rest as unknown as T) }
+      cur = { ...(it.value as object), date_from: it.date, date_to: it.date, _k: it.key } as T & { _k: string }
+    }
+  }
+  if (cur) { const { _k, ...rest } = cur; void _k; out.push(rest as unknown as T) }
+  return out
+}
+
+/**
+ * Pushes availability + rates/restrictions for [from, to] (inclusive). Defaults to today + ARI_DAYS.
+ * Returns a short summary. Throws only on setup problems; Channex warnings are logged.
+ */
+export async function pushAri(tenantId: string, from?: string, to?: string): Promise<string> {
+  const db = createServiceClient()
+  const cx = await channexFor(db, tenantId)
+  if (!cx || !cx.conn.propertyId) return 'Channex not set up'
+  const { conn } = cx
+  const today = hotelToday()
+  const start = !from || from < today ? today : from
+  const end = to && to < addDays(today, ARI_DAYS) ? to : addDays(today, ARI_DAYS)
+  if (end < start) return 'Nothing to send (past dates)'
+
+  const [types, rooms, rates, sold, plans] = await Promise.all([
+    db.from('pms_room_types').select('id, name, channex_room_type_id').eq('tenant_id', tenantId).eq('active', true),
+    db.from('pms_rooms').select('room_type_id').eq('tenant_id', tenantId).eq('active', true),
+    db.from('pms_rates').select('room_type_id, night, price, min_stay, closed, closed_to_arrival, closed_to_departure')
+      .eq('tenant_id', tenantId).gte('night', start).lte('night', end).limit(20000),
+    db.from('pms_room_nights').select('room_type_id, night').eq('tenant_id', tenantId).gte('night', start).lte('night', end).limit(50000),
+    db.from('pms_rate_plans').select('kind, discount_pct, min_nights, channex_rate_plan_ids').eq('tenant_id', tenantId).eq('active', true),
+  ])
+  const err = types.error || rooms.error || rates.error || sold.error || plans.error
+  if (err) throw new Error(err.message)
+
+  const rateOf = new Map((rates.data ?? []).map((r) => [`${r.room_type_id}|${r.night}`, r]))
+  const soldOf = new Map<string, number>()
+  for (const s of sold.data ?? []) soldOf.set(`${s.room_type_id}|${s.night}`, (soldOf.get(`${s.room_type_id}|${s.night}`) ?? 0) + 1)
+
+  const dates: string[] = []
+  for (let d = start; d <= end; d = addDays(d, 1)) dates.push(d)
+
+  const avail: AvailabilityValue[] = []
+  const restr: RestrictionValue[] = []
+  for (const t of types.data ?? []) {
+    if (!t.channex_room_type_id) continue
+    const units = (rooms.data ?? []).filter((r) => r.room_type_id === t.id).length
+    avail.push(...ranges<AvailabilityValue>(dates.map((d) => {
+      const free = Math.max(0, units - (soldOf.get(`${t.id}|${d}`) ?? 0))
+      return { date: d, key: String(free), value: { property_id: conn.propertyId!, room_type_id: t.channex_room_type_id!, availability: free } }
+    })))
+    for (const p of plans.data ?? []) {
+      const rp = ((p.channex_rate_plan_ids ?? {}) as Record<string, string>)[t.id]
+      if (!rp) continue
+      restr.push(...ranges<RestrictionValue>(dates.map((d) => {
+        const r = rateOf.get(`${t.id}|${d}`)
+        const price = r?.price != null ? Math.round(Number(r.price) * (1 - Number(p.discount_pct) / 100) * 100) / 100 : null
+        // No price or closed → not for sale on the channels.
+        const stop = !price || price <= 0 || !!r?.closed
+        const v = {
+          property_id: conn.propertyId!, rate_plan_id: rp,
+          ...(stop ? {} : { rate: price!.toFixed(2) }),
+          min_stay_arrival: Math.max(Number(r?.min_stay ?? 1), Number(p.min_nights)),
+          closed_to_arrival: !!r?.closed_to_arrival,
+          closed_to_departure: !!r?.closed_to_departure,
+          stop_sell: stop,
+        }
+        return { date: d, key: JSON.stringify(v), value: v }
+      })))
+    }
+  }
+
+  const warnings: string[] = []
+  for (const [path, values] of [['/availability', avail], ['/restrictions', restr]] as const) {
+    for (let i = 0; i < values.length; i += 500) {
+      const res = await channex<{ meta?: { warnings?: unknown[] } }>(conn, path, { method: 'POST', body: JSON.stringify({ values: values.slice(i, i + 500) }) })
+      for (const w of res.meta?.warnings ?? []) warnings.push(JSON.stringify(w).slice(0, 200))
+    }
+  }
+  const summary = `${start} → ${end}: ${avail.length} availability + ${restr.length} rate ranges sent${warnings.length ? ` · ${warnings.length} warnings: ${warnings.slice(0, 3).join(' | ')}` : ''}`
+  await logChannex(db, tenantId, 'ari', warnings.length === 0, summary)
+  return summary
+}
+
+/** Fire-and-forget ARI push used after changes in the PMS (never throws). */
+export async function pushAriSafe(tenantId: string, from?: string, to?: string) {
+  try {
+    await pushAri(tenantId, from, to)
+  } catch (e) {
+    await logChannex(createServiceClient(), tenantId, 'ari', false, (e as Error).message).catch(() => {})
+  }
+}
+
+/* --------------------------------------------------------------- bookings */
+
+interface Revision {
+  id: string
+  booking_id: string
+  status: 'new' | 'modified' | 'cancelled'
+  ota_name?: string
+  ota_reservation_code?: string
+  unique_id?: string
+  arrival_date: string
+  departure_date: string
+  amount?: string
+  currency?: string
+  notes?: string | null
+  customer?: { name?: string; surname?: string; mail?: string; phone?: string; country?: string }
+  rooms?: { room_type_id: string; rate_plan_id: string; checkin_date: string; checkout_date: string; amount?: string; occupancy?: { adults?: number; children?: number; infants?: number } }[]
+}
+
+function sourceOf(ota?: string): string {
+  const o = (ota ?? '').toLowerCase()
+  if (o.includes('booking')) return 'booking_com'
+  if (o.includes('airbnb')) return 'airbnb'
+  if (o.includes('expedia')) return 'expedia'
+  return 'other'
+}
+
+function flatten(item: { id?: string; attributes?: Record<string, unknown> } & Record<string, unknown>): Revision {
+  return { ...(item.attributes ?? item), id: (item.id ?? item.attributes?.id) as string } as unknown as Revision
+}
+
+/** Applies one revision. Returns the PMS reservation ids it touched. */
+async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<string[]> {
+  const { data: types } = await db.from('pms_room_types').select('id, channex_room_type_id').eq('tenant_id', tenantId)
+  const { data: plans } = await db.from('pms_rate_plans').select('kind, channex_rate_plan_ids').eq('tenant_id', tenantId)
+  const typeOf = (cxId: string) => (types ?? []).find((t) => t.channex_room_type_id === cxId)?.id
+  const planOf = (cxId: string) => (plans ?? []).find((p) => Object.values((p.channex_rate_plan_ids ?? {}) as Record<string, string>).includes(cxId))?.kind ?? 'standard'
+  const { data: tenant } = await db.from('tenants').select('booking_config').eq('id', tenantId).single()
+  const cfg = (tenant?.booking_config ?? {}) as { tax_iva_pct?: number; tax_ish_pct?: number }
+  const taxFactor = 1 + (Number(cfg.tax_iva_pct ?? 16) + Number(cfg.tax_ish_pct ?? 3)) / 100
+
+  const { data: existing } = await db.from('pms_reservations').select('id, status, channex_booking_id')
+    .eq('tenant_id', tenantId).like('channex_booking_id', `${rev.booking_id}%`)
+  const mine = (existing ?? []).filter((r) => r.status !== 'cancelled')
+  const who = `Channex · ${rev.ota_name ?? 'channel'}`
+
+  if (rev.status === 'cancelled') {
+    for (const r of mine) {
+      const { error } = await db.rpc('pms_cancel_reservation', { p_tenant: tenantId, p_res: r.id, p_by: who })
+      if (error) throw new Error(error.message)
+    }
+    return mine.map((r) => r.id)
+  }
+
+  const guestName = [rev.customer?.name, rev.customer?.surname].filter(Boolean).join(' ') || 'Guest'
+  const rooms = rev.rooms ?? []
+  const ids: string[] = []
+
+  for (let i = 0; i < rooms.length; i++) {
+    const room = rooms[i]
+    const typeId = typeOf(room.room_type_id)
+    if (!typeId) throw new Error(`Unknown Channex room type ${room.room_type_id}`)
+    // The OTA amount already includes taxes: store the net so that net + IVA + ISH = the OTA amount.
+    const gross = Number(room.amount ?? (rooms.length === 1 ? rev.amount : 0) ?? 0)
+    const net = Math.round((gross / taxFactor) * 100) / 100
+    const cxKey = rooms.length > 1 ? `${rev.booking_id}:${i}` : rev.booking_id
+    const current = mine.find((r) => r.channex_booking_id === cxKey)
+    const checkIn = room.checkin_date ?? rev.arrival_date
+    const checkOut = room.checkout_date ?? rev.departure_date
+
+    if (!current) {
+      const { data, error } = await db.rpc('pms_create_reservation', {
+        p_tenant: tenantId,
+        p: {
+          room_type_id: typeId, check_in: checkIn, check_out: checkOut, rate_plan: planOf(room.rate_plan_id),
+          source: sourceOf(rev.ota_name), channel_booking_id: rev.ota_reservation_code ?? rev.unique_id ?? '',
+          adults: String(room.occupancy?.adults ?? 1), children: String((room.occupancy?.children ?? 0) + (room.occupancy?.infants ?? 0)),
+          guest_name: guestName, guest_email: rev.customer?.mail ?? '', guest_phone: rev.customer?.phone ?? '',
+          guest_country: rev.customer?.country ?? '', notes: rev.notes ?? '', total: gross > 0 ? String(net) : '',
+          created_by: who,
+        },
+      })
+      if (error) throw new Error(error.message)
+      const resId = (data as { id: string }).id
+      await db.from('pms_reservations').update({ channex_booking_id: cxKey }).eq('id', resId)
+      ids.push(resId)
+    } else {
+      // Modified: move dates / room type if needed, take the channel's price, refresh guest details.
+      const { data: cur } = await db.from('pms_reservations').select('check_in, check_out, pms_reservation_rooms(room_type_id, room_id)').eq('id', current.id).single()
+      const rr = (cur?.pms_reservation_rooms as { room_type_id: string; room_id: string | null }[] | undefined)?.[0]
+      const nightsNow = (new Date(cur!.check_out + 'T00:00:00Z').getTime() - new Date(cur!.check_in + 'T00:00:00Z').getTime()) / DAY
+      const nightsNew = (new Date(checkOut + 'T00:00:00Z').getTime() - new Date(checkIn + 'T00:00:00Z').getTime()) / DAY
+      if (nightsNow !== nightsNew) {
+        // Stay length changed: replace the booking (cancel + recreate keeps all the rules in one place).
+        const { error: cErr } = await db.rpc('pms_cancel_reservation', { p_tenant: tenantId, p_res: current.id, p_by: who })
+        if (cErr) throw new Error(cErr.message)
+        const { data, error } = await db.rpc('pms_create_reservation', {
+          p_tenant: tenantId,
+          p: {
+            room_type_id: typeId, check_in: checkIn, check_out: checkOut, rate_plan: planOf(room.rate_plan_id),
+            source: sourceOf(rev.ota_name), channel_booking_id: rev.ota_reservation_code ?? rev.unique_id ?? '',
+            adults: String(room.occupancy?.adults ?? 1), children: String((room.occupancy?.children ?? 0) + (room.occupancy?.infants ?? 0)),
+            guest_name: guestName, guest_email: rev.customer?.mail ?? '', guest_phone: rev.customer?.phone ?? '',
+            guest_country: rev.customer?.country ?? '', notes: rev.notes ?? '', total: gross > 0 ? String(net) : '', created_by: who,
+          },
+        })
+        if (error) throw new Error(error.message)
+        const resId = (data as { id: string }).id
+        await db.from('pms_reservations').update({ channex_booking_id: cxKey }).eq('id', resId)
+        ids.push(resId)
+        continue
+      }
+      const sameType = rr?.room_type_id === typeId
+      const { error } = await db.rpc('pms_move_reservation', {
+        p_tenant: tenantId, p_res: current.id, p_type: typeId, p_room: sameType ? rr?.room_id ?? null : null,
+        p_check_in: checkIn, p_mode: gross > 0 ? 'custom' : 'keep', p_net: gross > 0 ? net : null, p_by: who,
+      })
+      if (error) throw new Error(error.message)
+      await db.from('pms_reservations').update({
+        guest_name: guestName, guest_email: rev.customer?.mail || null, guest_phone: rev.customer?.phone || null,
+        adults: room.occupancy?.adults ?? 1, children: (room.occupancy?.children ?? 0) + (room.occupancy?.infants ?? 0),
+        updated_at: new Date().toISOString(),
+      }).eq('id', current.id)
+      ids.push(current.id)
+    }
+  }
+  // Rooms removed from a modified multi-room booking.
+  for (const r of mine) {
+    if (!ids.includes(r.id) && rev.status === 'modified') {
+      await db.rpc('pms_cancel_reservation', { p_tenant: tenantId, p_res: r.id, p_by: who })
+    }
+  }
+  return ids
+}
+
+/**
+ * Pulls every unacknowledged booking revision of the property, applies them oldest first,
+ * and acknowledges the applied ones. Failed ones stay unacknowledged (Channex keeps them in
+ * the feed) and show on PMS → Channels.
+ */
+export async function pullBookings(tenantId: string): Promise<string> {
+  const db = createServiceClient()
+  const cx = await channexFor(db, tenantId)
+  if (!cx || !cx.conn.propertyId) return 'Channex not set up'
+  const { conn } = cx
+  const feed = await channex<{ data?: ({ id?: string; attributes?: Record<string, unknown> } & Record<string, unknown>)[] }>(
+    conn, `/booking_revisions/feed?filter[property_id]=${conn.propertyId}&order[inserted_at]=asc`)
+  const revs = (feed.data ?? []).map(flatten)
+  let applied = 0
+  let failed = 0
+  let minDate: string | null = null
+  let maxDate: string | null = null
+
+  for (const rev of revs) {
+    // Store raw first — guest contact details disappear from Channex after the ack.
+    await db.from('pms_channex_revisions').upsert({
+      tenant_id: tenantId, revision_id: rev.id, booking_id: rev.booking_id, status: rev.status,
+      ota_name: rev.ota_name ?? null, ota_reservation_code: rev.ota_reservation_code ?? null, payload: rev as unknown as object,
+    }, { onConflict: 'tenant_id,revision_id', ignoreDuplicates: true })
+    const { data: stored } = await db.from('pms_channex_revisions').select('result').eq('tenant_id', tenantId).eq('revision_id', rev.id).single()
+
+    if (stored?.result !== 'applied') {
+      try {
+        const ids = await applyRevision(db, tenantId, rev)
+        await db.from('pms_channex_revisions').update({ result: 'applied', error: null, reservation_ids: ids, processed_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('revision_id', rev.id)
+        applied++
+      } catch (e) {
+        await db.from('pms_channex_revisions').update({ result: 'failed', error: (e as Error).message, processed_at: new Date().toISOString() })
+          .eq('tenant_id', tenantId).eq('revision_id', rev.id)
+        failed++
+        continue
+      }
+    }
+    await channex(conn, `/booking_revisions/${rev.id}/ack`, { method: 'POST' })
+    await db.from('pms_channex_revisions').update({ acked: true }).eq('tenant_id', tenantId).eq('revision_id', rev.id)
+    if (!minDate || rev.arrival_date < minDate) minDate = rev.arrival_date
+    if (!maxDate || rev.departure_date > maxDate) maxDate = rev.departure_date
+  }
+
+  // Bookings change availability on every channel: push the affected dates back out.
+  if (minDate && maxDate) await pushAriSafe(tenantId, addDays(minDate, -31), addDays(maxDate, 31))
+  const summary = `${revs.length} revision${revs.length === 1 ? '' : 's'} · ${applied} applied · ${failed} failed`
+  if (revs.length) await logChannex(db, tenantId, 'pull', failed === 0, summary)
+  return summary
+}
+
+export async function webhookSecret(tenantId: string): Promise<string | null> {
+  const db = createServiceClient()
+  const cx = await channexFor(db, tenantId)
+  if (!cx) return null
+  return decryptCredentials<{ webhook_secret?: string }>(cx.row.credentials).webhook_secret ?? null
+}

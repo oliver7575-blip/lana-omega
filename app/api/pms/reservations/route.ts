@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
+import { pushAriSafe } from '@/lib/pms-channex'
 import { dbError, forbidReadOnly, minStayError, pmsCaller } from '@/lib/pms-staff'
 
 const SELECT =
@@ -51,5 +52,6 @@ export async function POST(req: Request) {
   }
   const { data, error } = await c.db.rpc('pms_create_reservation', { p_tenant: c.tenantId, p: payload })
   if (error) return dbError(error)
+  after(() => pushAriSafe(c.tenantId, String(payload.check_in), String(payload.check_out)))
   return NextResponse.json(data)
 }

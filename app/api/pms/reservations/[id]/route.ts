@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
+import { pushAriSafe } from '@/lib/pms-channex'
 import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller } from '@/lib/pms-staff'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -148,11 +149,18 @@ export async function PATCH(req: Request, ctx: Ctx) {
         p_by: c.who,
       })
       if (error) return dbError(error)
+      {
+        const nights = Math.round((new Date(res.check_out + 'T00:00:00Z').getTime() - new Date(res.check_in + 'T00:00:00Z').getTime()) / 86400000)
+        const newOut = new Date(new Date(newIn + 'T00:00:00Z').getTime() + nights * 86400000).toISOString().slice(0, 10)
+        // Old and new nights both change availability.
+        after(() => pushAriSafe(c.tenantId, res.check_in < newIn ? res.check_in : newIn, res.check_out > newOut ? res.check_out : newOut))
+      }
       return NextResponse.json({ ok: true, ...(moved as object) })
     }
     case 'cancel': {
       const { error } = await c.db.rpc('pms_cancel_reservation', { p_tenant: c.tenantId, p_res: id, p_by: c.who })
       if (error) return dbError(error)
+      after(() => pushAriSafe(c.tenantId, res.check_in, res.check_out))
       break
     }
     case 'no_show': {
@@ -160,6 +168,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       const { error } = await c.db.rpc('pms_cancel_reservation', { p_tenant: c.tenantId, p_res: id, p_by: c.who })
       if (error) return dbError(error)
       await c.db.from('pms_reservations').update({ status: 'no_show' }).eq('id', id)
+      after(() => pushAriSafe(c.tenantId, res.check_in, res.check_out))
       await event('no_show')
       break
     }

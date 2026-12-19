@@ -251,6 +251,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
               {sub('/pms/reservations', 'Reservations', pathname.startsWith('/pms/reservations'))}
               {sub('/pms/rates', 'Rates', pathname.startsWith('/pms/rates'))}
               {sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
+              {sub('/pms/channels', 'Channels', pathname.startsWith('/pms/channels'))}
               {sub('/reservations', 'Guest messages', isReservations, info?.unreadReservations)}
             </div>
           </>
