@@ -208,7 +208,7 @@ export default function PmsCalendarPage() {
       {!data && !error && <p className="text-[13px] text-navy/55">Loading…</p>}
 
       {data && (
-        <div className={`overflow-x-auto rounded-lg border border-line ${drag ? 'cursor-grabbing select-none' : ''}`}>
+        <div className={`esc-cal overflow-x-auto rounded-lg border border-line ${drag ? 'cursor-grabbing select-none' : ''}`}>
           <div className="min-w-[900px]">
             <div className="grid border-b border-line bg-surface/60" style={{ gridTemplateColumns: cols }}>
               <div className="px-2 py-1 text-[11px] text-navy/55">Room</div>

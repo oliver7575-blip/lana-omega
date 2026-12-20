@@ -256,3 +256,12 @@ html[data-brand='escalon'] .esc-menu-btn {
   background: rgba(94, 61, 143, 0.1) !important;
   color: #5e3d8f !important;
 }
+
+/* Calendar grid: a little darker than the panel's other lines */
+html[data-brand='escalon'] .esc-cal,
+html[data-brand='escalon'] .esc-cal .border-line {
+  border-color: #b9b2a2 !important;
+}
+html[data-brand='escalon'] .esc-cal .border-line\/60 {
+  border-color: #cbc4b5 !important;
+}
