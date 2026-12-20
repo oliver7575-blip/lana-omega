@@ -1,6 +1,6 @@
 'use client'
 
-import { use, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, use, useCallback, useEffect, useMemo, useState } from 'react'
 import InvoicesPanel from '@/components/pms/InvoicesPanel'
 import { PmsTabs, SOURCES, StatusPill, api, btn, btnGhost, fmtDate, hotelToday, input, money, nightsBetween } from '@/components/pms/shared'
 
@@ -14,11 +14,28 @@ interface Detail {
     pms_reservation_rooms: { id: string; room_type_id: string; room_id: string | null; pms_room_types: { name: string } | null; pms_rooms: { name: string } | null }[]
     pms_rate_plans: { name: string; kind: string; refundable: boolean; free_cancel_days: number | null; deposit_nights: number; prepay_full: boolean } | null
   }
-  folio: { id: string; kind: string; description: string; amount: number; night?: string | null; iva_amount: number; ish_amount: number; stripe_payment_intent: string | null; method: string | null; voided: boolean; created_by: string | null; created_at: string }[]
+  folio: { id: string; kind: string; description: string; amount: number; night?: string | null; iva_amount: number; ish_amount: number; stripe_payment_intent: string | null; method: string | null; voided: boolean; created_by: string | null; created_at: string; pos_charge_id?: string | null }[]
   events: { event_type: string; detail: string | null; by_whom: string | null; created_at: string }[]
   totals: { charges: number; paid: number; refunded: number; balance: number; iva: number; ish: number }
   tax?: { iva: number; ish: number }
   profile: { id: string; name: string; language: string | null; preferences: string | null; notes: string | null; tags: string[]; vip: boolean; do_not_rebook: boolean; other_stays: number } | null
+}
+
+type FolioLine = Detail['folio'][number]
+/** Bill rows in order; the lines of one bar bill (same POS charge) come together under one "Bar" row. */
+function billRows(folio: FolioLine[]): ({ type: 'line'; line: FolioLine } | { type: 'bar'; key: string; lines: FolioLine[] })[] {
+  const out: ({ type: 'line'; line: FolioLine } | { type: 'bar'; key: string; lines: FolioLine[] })[] = []
+  const bars = new Map<string, FolioLine[]>()
+  for (const l of folio) {
+    if (l.kind === 'pos' && l.pos_charge_id) {
+      const g = bars.get(l.pos_charge_id)
+      if (g) { g.push(l); continue }
+      const lines = [l]
+      bars.set(l.pos_charge_id, lines)
+      out.push({ type: 'bar', key: `bar-${l.pos_charge_id}`, lines })
+    } else out.push({ type: 'line', line: l })
+  }
+  return out
 }
 
 // Same receipt paper as the bar POS bill.
@@ -238,7 +255,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
 
         <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
           {/* The guest bill as a printed receipt — same paper look as the bar POS bill. Colours are inline so the panel theme can't recolour the paper. */}
-          <div className="mx-auto w-full max-w-[760px] rounded-2xl px-5 pb-5 pt-4 shadow-lg" style={{ background: PAPER.bg, color: PAPER.ink, fontFamily: PAPER.font }}>
+          <div className="mx-auto w-full max-w-[640px] rounded-2xl px-4 pb-4 pt-3 shadow-lg" style={{ background: PAPER.bg, color: PAPER.ink, fontFamily: PAPER.font }}>
             <div className="text-center">
               <p className="text-[11px] font-bold uppercase" style={{ letterSpacing: '0.3em' }}>Guest bill</p>
               <p className="mt-0.5 text-[16px] font-bold">{r.guest_name}</p>
@@ -248,67 +265,98 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               </p>
             </div>
             <div className="my-2 border-t border-dashed" style={{ borderColor: PAPER.rule }} />
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-[12px] tabular-nums">
-                <thead>
-                  <tr className="text-left text-[10.5px] font-bold uppercase" style={{ color: PAPER.mute }}>
-                    <th className="py-1 pr-2">Date</th>
-                    <th className="pr-2">Description</th>
-                    <th className="pr-2 text-right">Net</th>
-                    <th className="pr-2 text-right">IVA {taxPct.iva}%</th>
-                    <th className="pr-2 text-right">ISH {taxPct.ish}%</th>
-                    <th className="pr-2 text-right">Amount</th>
-                    <th className="w-14" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.folio.length === 0 && <tr><td colSpan={7} className="py-3 text-center" style={{ color: PAPER.mute }}>Nothing on the bill yet.</td></tr>}
-                  {d.folio.map((l) => {
-                    const isCharge = ['room', 'extra', 'pos', 'adjustment'].includes(l.kind)
-                    const iva = Number(l.iva_amount ?? 0), ish = Number(l.ish_amount ?? 0)
-                    const kindLabel: Record<string, string> = { room: 'Room', extra: 'Extra', pos: 'Bar', adjustment: 'Adjustment', payment: 'Payment', refund: 'Refund' }
+            <table className="w-full table-fixed text-[11.5px] tabular-nums">
+              <colgroup>
+                <col style={{ width: 46 }} /><col /><col style={{ width: 64 }} /><col style={{ width: 54 }} /><col style={{ width: 46 }} /><col style={{ width: 72 }} /><col style={{ width: 40 }} />
+              </colgroup>
+              <thead>
+                <tr className="text-left text-[10px] font-bold uppercase" style={{ color: PAPER.mute }}>
+                  <th className="py-1">Date</th>
+                  <th>Item</th>
+                  <th className="text-right">Net</th>
+                  <th className="text-right">IVA</th>
+                  <th className="text-right">ISH</th>
+                  <th className="text-right">Total</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {d.folio.length === 0 && <tr><td colSpan={7} className="py-3 text-center" style={{ color: PAPER.mute }}>Nothing on the bill yet.</td></tr>}
+                {billRows(d.folio).map((row) => {
+                  const day = (x: { night?: string | null; created_at: string }) => new Date(x.night ? `${x.night}T12:00:00` : x.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+                  const net = (amt: number, iva: number, ish: number) => money(Math.round((amt - iva - ish) * 100) / 100)
+                  if (row.type === 'bar') {
+                    // One "Bar" line for a bill moved over from the bar POS, then its items underneath.
+                    const live = row.lines.filter((l) => !l.voided)
+                    const amt = live.reduce((t, l) => t + Number(l.amount), 0), iva = live.reduce((t, l) => t + Number(l.iva_amount ?? 0), 0)
                     return (
-                    <tr key={l.id} className="align-top" style={{ color: l.voided ? PAPER.faint : PAPER.ink, textDecoration: l.voided ? 'line-through' : undefined }}>
-                      <td className="py-1 pr-2" style={{ color: l.voided ? PAPER.faint : PAPER.mute }}>{new Date(l.night ? `${l.night}T12:00:00` : l.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
-                      <td className="py-1 pr-2">
-                        <span className="block">{l.description}</span>
-                        <span className="block text-[10.5px]" style={{ color: l.voided ? PAPER.faint : PAPER.mute }}>{kindLabel[l.kind] ?? l.kind}{l.method ? ` · ${l.method}` : ''}{l.stripe_payment_intent ? ' · card (Stripe)' : ''}{l.voided ? ' · void' : ''}</span>
-                      </td>
-                      <td className="py-1 pr-2 text-right">{isCharge ? money(Math.round((Number(l.amount) - iva - ish) * 100) / 100) : ''}</td>
-                      <td className="py-1 pr-2 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(iva) : ''}</td>
-                      <td className="py-1 pr-2 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(ish) : ''}</td>
-                      <td className="py-1 pr-2 text-right font-semibold" style={{ color: l.voided ? PAPER.faint : l.kind === 'payment' ? PAPER.paid : l.kind === 'refund' ? PAPER.refund : PAPER.ink }}>
-                        {l.kind === 'payment' ? `−${money(-l.amount)}` : l.kind === 'refund' ? `+${money(l.amount)}` : money(l.amount)}
-                      </td>
-                      <td className="w-14 py-1 text-right" style={{ textDecoration: 'none' }}>
-                        {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[11px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
-                        {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && refundLeft(l) > 0.004 && (
-                          <button className="text-[11px] hover:underline" style={{ color: PAPER.refund }} disabled={busy} onClick={() => {
-                            const v = prompt(`Refund how much to the guest's card? (max ${refundLeft(l).toFixed(2)})`, refundLeft(l).toFixed(2))
-                            if (v && Number(v) > 0) act({ action: 'stripe_refund', line_id: l.id, amount: Number(v) }, `Refund ${money(Number(v))} to the guest's card via Stripe? This cannot be undone.`)
-                          }}>refund</button>
-                        )}
-                      </td>
-                    </tr>
-                  )})}
-                </tbody>
-              </table>
-            </div>
+                      <Fragment key={row.key}>
+                        <tr className="font-semibold" style={{ color: live.length ? PAPER.ink : PAPER.faint }}>
+                          <td className="pt-1.5" style={{ color: PAPER.mute }}>{day(row.lines[0])}</td>
+                          <td className="truncate pt-1.5">Bar</td>
+                          <td className="pt-1.5 text-right">{net(amt, iva, 0)}</td>
+                          <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(iva)}</td>
+                          <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(0)}</td>
+                          <td className="pt-1.5 text-right">{money(amt)}</td>
+                          <td />
+                        </tr>
+                        {row.lines.map((l) => (
+                          <tr key={l.id} style={{ color: l.voided ? PAPER.faint : PAPER.mute, textDecoration: l.voided ? 'line-through' : undefined }}>
+                            <td />
+                            <td className="truncate pl-3" title={l.description}>{l.description}</td>
+                            <td colSpan={3} />
+                            <td className="text-right">{money(Number(l.amount))}</td>
+                            <td className="text-right" style={{ textDecoration: 'none' }}>
+                              {!l.voided && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                            </td>
+                          </tr>
+                        ))}
+                      </Fragment>
+                    )
+                  }
+                  const l = row.line
+                  const isCharge = ['room', 'extra', 'pos', 'adjustment'].includes(l.kind)
+                  const iva = Number(l.iva_amount ?? 0), ish = Number(l.ish_amount ?? 0)
+                  // Payments and refunds: how they were paid, in short, after the description.
+                  const tag = l.kind === 'payment' || l.kind === 'refund' ? (l.stripe_payment_intent ? 'card' : l.method ?? '') : ''
+                  return (
+                  <tr key={l.id} style={{ color: l.voided ? PAPER.faint : PAPER.ink, textDecoration: l.voided ? 'line-through' : undefined }}>
+                    <td className="pt-1.5" style={{ color: l.voided ? PAPER.faint : PAPER.mute }}>{day(l)}</td>
+                    <td className="truncate pt-1.5" title={`${l.description}${tag ? ` · ${tag}` : ''}`}>{l.description}{tag ? <span style={{ color: PAPER.mute }}> · {tag}</span> : null}</td>
+                    <td className="pt-1.5 text-right">{isCharge ? net(Number(l.amount), iva, ish) : ''}</td>
+                    <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(iva) : ''}</td>
+                    <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(ish) : ''}</td>
+                    <td className="pt-1.5 text-right font-semibold" style={{ color: l.voided ? PAPER.faint : l.kind === 'payment' ? PAPER.paid : l.kind === 'refund' ? PAPER.refund : PAPER.ink }}>
+                      {l.kind === 'payment' ? `−${money(-l.amount)}` : l.kind === 'refund' ? `+${money(l.amount)}` : money(l.amount)}
+                    </td>
+                    <td className="pt-1.5 text-right" style={{ textDecoration: 'none' }}>
+                      {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                      {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && refundLeft(l) > 0.004 && (
+                        <button className="text-[10.5px] hover:underline" style={{ color: PAPER.refund }} disabled={busy} onClick={() => {
+                          const v = prompt(`Refund how much to the guest's card? (max ${refundLeft(l).toFixed(2)})`, refundLeft(l).toFixed(2))
+                          if (v && Number(v) > 0) act({ action: 'stripe_refund', line_id: l.id, amount: Number(v) }, `Refund ${money(Number(v))} to the guest's card via Stripe? This cannot be undone.`)
+                        }}>refund</button>
+                      )}
+                    </td>
+                  </tr>
+                )})}
+              </tbody>
+            </table>
             <div className="my-2 border-t border-dashed" style={{ borderColor: PAPER.rule }} />
-            <dl className="ml-auto max-w-[340px] space-y-0.5 text-[13px] tabular-nums">
-              <div className="flex justify-between"><dt>Subtotal (before tax)</dt><dd>{money(Math.round((d.totals.charges - d.totals.iva - d.totals.ish) * 100) / 100)}</dd></div>
+            <dl className="ml-auto max-w-[300px] space-y-0.5 text-[12px] tabular-nums">
+              <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(Math.round((d.totals.charges - d.totals.iva - d.totals.ish) * 100) / 100)}</dd></div>
               <div className="flex justify-between"><dt>IVA {taxPct.iva}%</dt><dd>{money(d.totals.iva)}</dd></div>
               <div className="flex justify-between"><dt>ISH {taxPct.ish}%</dt><dd>{money(d.totals.ish)}</dd></div>
               <div className="flex justify-between font-bold"><dt>Charges</dt><dd>{money(d.totals.charges)}</dd></div>
               <div className="flex justify-between" style={{ color: PAPER.paid }}><dt>Paid</dt><dd>−{money(d.totals.paid + d.totals.refunded)}</dd></div>
               {d.totals.refunded > 0 && <div className="flex justify-between" style={{ color: PAPER.refund }}><dt>Refunded</dt><dd>+{money(d.totals.refunded)}</dd></div>}
             </dl>
-            <div className="ml-auto mt-2 flex max-w-[340px] items-baseline justify-between border-t-2 pt-2 text-[20px] font-bold" style={{ borderColor: PAPER.ink }}>
+            <div className="ml-auto mt-2 flex max-w-[300px] items-baseline justify-between border-t-2 pt-2 text-[18px] font-bold" style={{ borderColor: PAPER.ink }}>
               <span>{d.totals.balance < -0.004 ? 'IN CREDIT' : 'BALANCE'}</span>
               <span className="tabular-nums" style={{ color: !isOta && d.totals.balance > 0.004 ? '#8a5a00' : PAPER.ink }}>{money(Math.abs(d.totals.balance))} <span className="text-[11px] font-normal">MXN</span></span>
             </div>
             <p className="mt-3 text-center text-[10.5px]" style={{ color: PAPER.mute }}>
-              {isOta ? `Paid via ${SOURCES[r.source] ?? r.source} · ` : ''}Room rates before tax · IVA {taxPct.iva}% + ISH {taxPct.ish}% added · bar prices include IVA
+              {isOta ? `Paid via ${SOURCES[r.source] ?? r.source} · ` : ''}IVA {taxPct.iva}% · ISH {taxPct.ish}% on rooms · bar incl. IVA
             </p>
           </div>
           {r.status !== 'cancelled' && (

@@ -26,7 +26,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const profileId = (data as { profile_id?: string | null }).profile_id ?? null
   const [lines, events, profile] = await Promise.all([
-    c.db.from('pms_folio_lines').select('id, kind, description, amount, tax_amount, iva_amount, ish_amount, method, night, voided, created_by, created_at, stripe_payment_intent')
+    c.db.from('pms_folio_lines').select('id, kind, description, amount, tax_amount, iva_amount, ish_amount, method, night, voided, created_by, created_at, stripe_payment_intent, pos_charge_id')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at'),
     c.db.from('pms_reservation_events').select('event_type, detail, by_whom, created_at')
       .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('created_at', { ascending: false }),
