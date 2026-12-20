@@ -7,6 +7,8 @@ const EVENT = 'soiree-theme'
 
 export function getTheme(): Theme {
   if (typeof document === 'undefined') return 'dark'
+  // Escalón's Violeta look is light only.
+  if (document.documentElement.dataset.brand === 'escalon') return 'light'
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 }
 
@@ -25,6 +27,7 @@ export async function syncThemeFromAccount() {
     if (!r.ok) return
     const j = await r.json()
     const t = j.preferences?.theme
+    if (document.documentElement.dataset.brand === 'escalon') return
     if ((t === 'light' || t === 'dark') && t !== getTheme()) {
       document.documentElement.dataset.theme = t
       try { localStorage.setItem('theme', t) } catch {}

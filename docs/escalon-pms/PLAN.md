@@ -147,3 +147,4 @@ number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.
 - [x] POS · Property map: bar board drawn as Escalón from above (palapa, pool + deck, garden, Building A/B with rooms); tables and rooms dragged in Arrange (tables → pos_tables mx/my, rooms → channel_settings.pos_room_spots).
 - [x] POS · Shape areas: map areas (palapa, deck, pool, garden, buildings, bar, lounge, sand) can be moved, resized at edges/corners, renamed, re-typed, added, deleted, brought to front, reset (channel_settings.pos_map_areas).
 - [x] POS · Resize tables and rooms on the map (corner dot in Arrange; tables mw/mh, rooms w/h in pos_room_spots) + "Make all tables/rooms this size".
+- [x] Look: Escalón uses the "Violeta Pill" design (canvas "Escalón PMS — look explorations"): brand "escalon" (shell), app/brand-escalon.css (concrete, violet, yellow accents, Fraunces), forced light theme, maroon logo, PMS calendar hooks (esc-*).

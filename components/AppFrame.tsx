@@ -70,6 +70,19 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           const brand = (j as { brand?: string }).brand ?? ''
           if (brand) document.documentElement.dataset.brand = brand
           else delete document.documentElement.dataset.brand
+          // Escalón's Violeta look is light only (the theme switch is hidden for it).
+          if (brand === 'escalon' && document.documentElement.dataset.theme !== 'light') {
+            document.documentElement.dataset.theme = 'light'
+            window.dispatchEvent(new Event('soiree-theme'))
+          } else if (brand !== 'escalon') {
+            // Back from Escalón to another hotel: the staff member's own Dark / Light choice again.
+            let saved = 'dark'
+            try { saved = localStorage.getItem('theme') === 'light' ? 'light' : 'dark' } catch {}
+            if (document.documentElement.dataset.theme !== saved && (saved === 'light' || document.documentElement.dataset.theme === 'light')) {
+              document.documentElement.dataset.theme = saved
+              window.dispatchEvent(new Event('soiree-theme'))
+            }
+          }
           try { if (brand) localStorage.setItem('brand', brand); else localStorage.removeItem('brand') } catch {}
         }
       } catch {
@@ -169,7 +182,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     <Link
       href={href}
       className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
-        active ? 'bg-white/[0.05] text-white' : 'text-navy/80 hover:bg-white/[0.03] hover:text-navy'
+        active ? 'esc-nav-on bg-white/[0.05] text-white' : 'text-navy/80 hover:bg-white/[0.03] hover:text-navy'
       }`}
     >
       <Icon className="shrink-0 opacity-80" />
@@ -194,7 +207,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     <Link
       href={href}
       className={`flex items-center justify-between rounded-lg py-1 pl-3 pr-3 text-[12px] transition ${
-        active ? 'text-white' : 'text-navy/70 hover:text-navy'
+        active ? 'esc-sub-on text-white' : 'text-navy/70 hover:text-navy'
       }`}
     >
       <span>{label}</span>
@@ -215,8 +228,18 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         </div>
       ) : null}
       <div className={`${focus ? 'mb-4' : 'mb-8'} text-center`}>
-        {!focus && <p className="font-display text-base italic text-clay">Lana · admin</p>}
-        {!focus && (
+        {/* Escalón (Violeta look): maroon mark + the name in its serif, left-aligned. */}
+        {!focus && info?.brand === 'escalon' && (
+          <Link href="/" className="esc-logo flex items-center gap-2.5 px-2 text-left">
+            <span aria-hidden className="h-[34px] w-[34px] shrink-0 rounded-md" style={{ background: '#7b2333', border: '2px solid #5e3d8f' }} />
+            <span>
+              <span className="block font-display text-[20px] leading-tight text-white">{info.tenantName}</span>
+              <span className="block text-[11px] text-navy/60">Zipolite · PMS</span>
+            </span>
+          </Link>
+        )}
+        {!focus && info?.brand !== 'escalon' && <p className="font-display text-base italic text-clay">Lana · admin</p>}
+        {!focus && info?.brand !== 'escalon' && (
           <p className="font-display text-[23px] uppercase italic tracking-tight text-white">
             {info?.tenantName ?? '\u00a0'}
           </p>
@@ -290,7 +313,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {!info?.readOnly && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
         {!info?.readOnly && item('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
         <EnableNotifications compact />
-        <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
+        {info?.brand !== 'escalon' && <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
           <div className="inline-flex rounded-full border border-line p-[2px]">
             {([['dark', 'Dark'], ['light', 'Light']] as const).map(([v, label]) => (
               <button key={v} onClick={() => setTheme(v)} aria-pressed={theme === v} title={`${label} mode`}
@@ -299,7 +322,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
 
       <div className="mt-auto border-t border-line pt-5">

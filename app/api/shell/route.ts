@@ -34,7 +34,7 @@ export async function GET() {
     readOnly: staff.role === 'observer',
     tenantName: tenant?.name ?? '',
     pos: (tenant?.channel_settings as { pos?: boolean } | null)?.pos === true,
-    brand: tenant?.slug === 'lalo' ? 'lalo' : '',
+    brand: tenant?.slug === 'lalo' ? 'lalo' : tenant?.slug === 'escalon' ? 'escalon' : '',
     pms: (pmsRows ?? []).some((r) => r.integration_type === 'pms_omega') ? 'omega' : (pmsRows ?? []).some((r) => r.integration_type === 'pms_cloudbeds') ? 'cloudbeds' : (pmsRows ?? []).some((r) => r.integration_type === 'pms_lodgify') ? 'lodgify' : null,
     tenantId: staff.tenant_id,
     tenants: ((tenants ?? []) as { tenant_id: string; name: string }[]).map((t) => ({ id: t.tenant_id, name: t.name })),

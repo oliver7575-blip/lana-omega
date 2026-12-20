@@ -1,0 +1,251 @@
+/*
+ * Escalón — "Violeta Pill" look (chosen on the design canvas "Escalón PMS — look explorations").
+ * Light concrete background, violet accent, a little warm yellow, Fraunces serif for headings and big numbers.
+ * Only applies when the signed-in hotel is Escalón (html[data-brand="escalon"]); the panel is forced to light for it.
+ */
+
+html[data-brand='escalon'],
+html[data-brand='escalon'][data-theme] {
+  --paper: 241 239 233; /* #f1efe9 concrete */
+  --surface: 251 250 247; /* #fbfaf7 */
+  --line: 217 212 201; /* #d9d4c9 */
+  --navy: 35 36 31; /* #23241f text */
+  --clay: 94 61 143; /* #5e3d8f violet */
+  --ink: 94 61 143;
+  --body-bg: #f1efe9;
+  --holo-bg: #f1efe9;
+  --card-bg: rgba(255, 255, 255, 0.7);
+  --cal-head: #f1efe9;
+  --cal-room: #f5f3ee;
+  --ov-a: rgba(35, 36, 31, 0.06);
+  --ov-b: rgba(35, 36, 31, 0.015);
+  --ov-c: rgba(35, 36, 31, 0.045);
+  --mark-a: rgba(94, 61, 143, 0.08);
+  --mark-b: rgba(94, 61, 143, 0.35);
+  --mark-c: rgba(94, 61, 143, 0.03);
+  --esc-violet: #5e3d8f;
+  --esc-violet-2: #7d5bb3;
+  --esc-yellow: #f2c94c;
+  --esc-yellow-ink: #3d2c00;
+  --esc-maroon: #7b2333;
+  color-scheme: light;
+}
+html[data-brand='escalon'] body {
+  background: #f1efe9;
+}
+html[data-brand='escalon'] ::selection {
+  background: #5e3d8f;
+  color: #fff;
+}
+html[data-brand='escalon'] :focus-visible {
+  outline-color: #5e3d8f;
+}
+
+/* Serif: Fraunces, upright (the old look used italic Playfair). */
+html[data-brand='escalon'] .font-display {
+  font-family: var(--font-fraunces), Georgia, serif !important;
+  font-style: normal !important;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- Sidebar ---------- */
+html[data-brand='escalon'] .esc-nav-on {
+  background: rgba(94, 61, 143, 0.1) !important;
+  color: #5e3d8f !important;
+  font-weight: 600;
+  border-radius: 999px;
+  position: relative;
+}
+html[data-brand='escalon'] .esc-nav-on,
+html[data-brand='escalon'] .esc-nav-on * {
+  color: #5e3d8f !important;
+  /* wins over the light theme's own text colour rules */
+  -webkit-text-fill-color: #5e3d8f;
+}
+/* small yellow dot on the selected item */
+html[data-brand='escalon'] .esc-nav-on::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--esc-yellow);
+  flex: none;
+}
+html[data-brand='escalon'] .esc-sub-on {
+  color: #5e3d8f !important;
+  -webkit-text-fill-color: #5e3d8f;
+  font-weight: 600;
+}
+
+/* ---------- Buttons (pill) ---------- */
+html[data-brand='escalon'] .esc-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 18px 0 5px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #5e3d8f, #7d5bb3) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 8px 20px rgba(94, 61, 143, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+html[data-brand='escalon'] .esc-primary .esc-plus {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--esc-yellow);
+  color: #5e3d8f !important;
+  -webkit-text-fill-color: #5e3d8f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+/* Week / Today / Week: one light-violet capsule, Today raised in white */
+html[data-brand='escalon'] .esc-seg {
+  gap: 2px !important;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(94, 61, 143, 0.08);
+}
+html[data-brand='escalon'] .esc-seg > button {
+  border: 0 !important;
+  border-radius: 999px !important;
+  color: #5e3d8f !important;
+  -webkit-text-fill-color: #5e3d8f;
+  background: transparent;
+  font-weight: 600;
+  padding: 4px 12px !important;
+}
+html[data-brand='escalon'] .esc-seg > button:hover {
+  background: rgba(255, 255, 255, 0.6) !important;
+}
+html[data-brand='escalon'] .esc-seg > .esc-seg-on {
+  background: #fff !important;
+  box-shadow: 0 1px 3px rgba(94, 61, 143, 0.18);
+}
+
+/* ---------- PMS calendar ---------- */
+html[data-brand='escalon'] .esc-h1 {
+  font-family: var(--font-fraunces), Georgia, serif !important;
+  font-size: 40px !important;
+  font-weight: 400 !important;
+  letter-spacing: -0.015em !important;
+}
+/* Today's numbers as big serif figures between thin lines (no boxes) */
+html[data-brand='escalon'] .esc-kpis {
+  gap: 0 !important;
+  margin: 6px 0 16px !important;
+}
+html[data-brand='escalon'] .esc-kpi {
+  border: 0 !important;
+  border-left: 1px solid rgb(217 212 201) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 2px 22px !important;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+}
+html[data-brand='escalon'] .esc-kpi:first-child {
+  border-left: 0 !important;
+  padding-left: 0 !important;
+}
+html[data-brand='escalon'] .esc-kpi-l {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html[data-brand='escalon'] .esc-kpi-v {
+  margin: 2px 0 0 !important;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: 30px;
+  font-weight: 500 !important;
+  line-height: 1.1;
+}
+html[data-brand='escalon'] a.esc-kpi:hover .esc-kpi-v {
+  color: #5e3d8f !important;
+}
+/* today: violet date with a little yellow dot */
+html[data-brand='escalon'] .esc-today {
+  color: #5e3d8f !important;
+  background: rgba(94, 61, 143, 0.08) !important;
+  font-weight: 700;
+}
+html[data-brand='escalon'] .esc-today,
+html[data-brand='escalon'] .esc-today * {
+  color: #5e3d8f !important;
+  -webkit-text-fill-color: #5e3d8f;
+}
+html[data-brand='escalon'] .esc-today::after {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 1px auto 0;
+  border-radius: 50%;
+  background: var(--esc-yellow);
+}
+/* Bookings: quiet concrete with a coloured edge (the channel); guests in house solid violet with a yellow IN */
+html[data-brand='escalon'] .esc-bar {
+  background: #e6e2d8 !important;
+  color: #23241f !important;
+  -webkit-text-fill-color: #23241f;
+  font-weight: 600;
+  border-radius: 3px !important;
+  box-shadow: inset 3px 0 0 #8c8676 !important;
+}
+html[data-brand='escalon'] .esc-bar[data-source='booking_com'] { box-shadow: inset 3px 0 0 #1f4fa3 !important; }
+html[data-brand='escalon'] .esc-bar[data-source='airbnb'] { box-shadow: inset 3px 0 0 #c9485b !important; }
+html[data-brand='escalon'] .esc-bar[data-source='expedia'] { box-shadow: inset 3px 0 0 #b8860b !important; }
+html[data-brand='escalon'] .esc-bar[data-source='direct'] { box-shadow: inset 3px 0 0 #5e3d8f !important; }
+html[data-brand='escalon'] .esc-bar[data-source='walk_in'],
+html[data-brand='escalon'] .esc-bar[data-source='phone'] { box-shadow: inset 3px 0 0 #8c8676 !important; }
+html[data-brand='escalon'] .esc-bar[data-status='checked_in'] {
+  background: #5e3d8f !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+  padding-right: 30px !important;
+  box-shadow: inset 3px 0 0 #422a66 !important;
+}
+html[data-brand='escalon'] .esc-bar[data-status='checked_in']::after {
+  content: 'IN';
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--esc-yellow);
+  color: var(--esc-yellow-ink);
+  -webkit-text-fill-color: var(--esc-yellow-ink);
+}
+html[data-brand='escalon'] .esc-bar[data-status='checked_out'] {
+  background: transparent !important;
+  color: #6a6a60 !important;
+  -webkit-text-fill-color: #6a6a60;
+  box-shadow: inset 0 0 0 1.5px #a9a497 !important;
+  opacity: 0.85 !important;
+}
+html[data-brand='escalon'] .esc-bar[data-status='pending_payment'] {
+  background: #f6efd9 !important;
+  box-shadow: inset 0 0 0 1.5px #d9a520 !important;
+}
+
+/* Big numbers and headings in the warm ink, not the light theme's blue-grey */
+html[data-brand='escalon'] .esc-h1,
+html[data-brand='escalon'] .esc-kpi-v,
+html[data-brand='escalon'] .esc-logo .font-display {
+  -webkit-text-fill-color: #23241f;
+}
+html[data-brand='escalon'] a.esc-kpi:hover .esc-kpi-v {
+  -webkit-text-fill-color: #5e3d8f;
+}

@@ -140,7 +140,8 @@ export default function PmsCalendarPage() {
         }}
         title={`${b.guestName} · ${b.code} · ${SOURCES[b.source] ?? b.source} · ${fmtDate(b.checkIn)}–${fmtDate(b.checkOut)}`}
         style={{ gridColumn: `${start + 2} / ${endIdx + 2}`, gridRow: 1 }}
-        className={`z-10 mx-[2px] my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${movable ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''} ${drag ? 'pointer-events-none' : ''} ${drag?.b.reservationRoomId === b.reservationRoomId ? 'opacity-40' : ''} ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''} ${b.status === 'pending_payment' ? 'opacity-70 ring-1 ring-dashed ring-amber-300' : ''}`}>
+        data-source={b.source} data-status={b.status}
+        className={`esc-bar relative z-10 mx-[2px] my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${movable ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''} ${drag ? 'pointer-events-none' : ''} ${drag?.b.reservationRoomId === b.reservationRoomId ? 'opacity-40' : ''} ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''} ${b.status === 'pending_payment' ? 'opacity-70 ring-1 ring-dashed ring-amber-300' : ''}`}>
         {b.guestName}
       </a>
     )
@@ -167,31 +168,33 @@ export default function PmsCalendarPage() {
   return (
     <div className="w-full">
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
-        <a href="/pms/reservations/new" className="rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90">+ New reservation</a>
+        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+        <a href="/pms/reservations/new" className="esc-primary rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90"><span className="esc-plus" aria-hidden>+</span> New reservation</a>
       </div>
       <PmsTabs active="calendar" />
 
       {data && (
-        <div className="mb-3 flex flex-wrap gap-2 text-[12px]">
+        <div className="esc-kpis mb-3 flex flex-wrap gap-2 text-[12px]">
           {[
             ['Arrivals today', `${data.summary.arrived}/${data.summary.arrivals}`, '/pms/reservations?view=arrivals'],
             ['Departures today', `${data.summary.departed}/${data.summary.departures}`, '/pms/reservations?view=departures'],
             ['In house', String(data.summary.inHouse), '/pms/reservations?view=in_house'],
             ['Occupied tonight', `${data.summary.occupied}/${data.summary.totalRooms}`, null],
           ].map(([label, value, href]) => {
-            const inner = (<><span className="text-navy/55">{label}</span> <span className="ml-1 font-semibold text-white">{value}</span></>)
+            const inner = (<><span className="esc-kpi-l text-navy/55">{label}</span> <span className="esc-kpi-v ml-1 font-semibold text-white">{value}</span></>)
             return href
-              ? <a key={label} href={href} className="rounded-md border border-line bg-surface/40 px-2.5 py-1 hover:bg-white/5">{inner}</a>
-              : <span key={label} className="rounded-md border border-line bg-surface/40 px-2.5 py-1">{inner}</span>
+              ? <a key={label} href={href} className="esc-kpi rounded-md border border-line bg-surface/40 px-2.5 py-1 hover:bg-white/5">{inner}</a>
+              : <span key={label} className="esc-kpi rounded-md border border-line bg-surface/40 px-2.5 py-1">{inner}</span>
           })}
         </div>
       )}
 
       <div className="mb-2 flex items-center gap-2">
-        <button className={btnGhost} onClick={() => setFrom(addDays(from, -7))}>‹ Week</button>
-        <button className={btnGhost} onClick={() => setFrom(addDays(today, -2))}>Today</button>
-        <button className={btnGhost} onClick={() => setFrom(addDays(from, 7))}>Week ›</button>
+        <span className="esc-seg flex items-center gap-2" role="group" aria-label="Dates">
+          <button className={btnGhost} onClick={() => setFrom(addDays(from, -7))}>‹ Week</button>
+          <button className={`${btnGhost} esc-seg-on`} onClick={() => setFrom(addDays(today, -2))}>Today</button>
+          <button className={btnGhost} onClick={() => setFrom(addDays(from, 7))}>Week ›</button>
+        </span>
         <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)}
           className="rounded-md border border-line bg-paper px-2 py-0.5 text-[12px] text-white" />
         <span className="ml-auto flex gap-2 text-[11px] text-navy/55">
@@ -210,7 +213,7 @@ export default function PmsCalendarPage() {
             <div className="grid border-b border-line bg-surface/60" style={{ gridTemplateColumns: cols }}>
               <div className="px-2 py-1 text-[11px] text-navy/55">Room</div>
               {dates.map((d) => (
-                <div key={d} className={`border-l border-line/60 py-0.5 text-center text-[10px] leading-tight ${d === today ? 'bg-clay/20 text-white' : 'text-navy/60'}`}>
+                <div key={d} className={`border-l border-line/60 py-0.5 text-center text-[10px] leading-tight ${d === today ? 'esc-today bg-clay/20 text-white' : 'text-navy/60'}`}>
                   <div>{weekday(d)}</div><div className="font-semibold">{fmtDate(d)}</div>
                 </div>
               ))}
