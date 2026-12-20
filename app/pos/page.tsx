@@ -422,7 +422,7 @@ export default function PosPage() {
         </div>
         {/* On a phone the map keeps its shape and scrolls sideways; on an iPad or computer it fits the width. */}
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
-          <div ref={canvasRef} className="relative min-w-[760px] overflow-hidden rounded-3xl"
+          <div ref={canvasRef} className="relative mx-auto min-w-[640px] max-w-[940px] overflow-hidden rounded-3xl"
             style={{ aspectRatio: String(MAP_ASPECT), border: `1px ${arrange || shape ? 'dashed' : 'solid'} ${arrange || shape ? C.oliveHi : C.line}` }}
             onPointerDown={shape ? () => setAreaSel(null) : undefined}>
             <SiteBackdrop />
