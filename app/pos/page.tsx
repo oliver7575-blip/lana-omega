@@ -433,7 +433,7 @@ export default function PosPage() {
             <div className="absolute inset-0" style={{ pointerEvents: shape ? 'none' : undefined, opacity: shape ? 0.35 : 1, zIndex: 2 }}>
             {SLOTS.map((n) => {
               const t = tabOf('room', n); const g = guestOfRoom(n); const p = roomGeom(n)
-              const box: React.CSSProperties = { position: 'absolute', width: `${p.w * 100}%`, height: `${p.h * 100}%`, left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 2 }
+              const box: React.CSSProperties = { position: 'absolute', width: `${p.w * 100}%`, height: `${p.h * 100}%`, left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 2, containerType: 'size' }
               return arrange ? (
                 <div key={`r${n}`} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.key === `r${n}` ? 6 : 2 }}
                   onPointerDown={(e) => arrDown(e, `r${n}`)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
@@ -452,7 +452,7 @@ export default function PosPage() {
               const n = tb.slot
               const t = tabOf('table', n)
               const p = tableGeom(tb, i)
-              const box: React.CSSProperties = { position: 'absolute', width: `${p.w * 100}%`, height: `${p.h * 100}%`, left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 3 }
+              const box: React.CSSProperties = { position: 'absolute', width: `${p.w * 100}%`, height: `${p.h * 100}%`, left: `${p.x * 100}%`, top: `${p.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 3, containerType: 'size' }
               return arrange ? (
                 <div key={`t${n}`} className="select-none" style={{ ...box, touchAction: 'none', cursor: 'grab', zIndex: arrRef.current?.key === `t${n}` ? 6 : 3 }}
                   onPointerDown={(e) => arrDown(e, `t${n}`)} onPointerMove={arrMove} onPointerUp={arrUp} onPointerCancel={() => { arrRef.current = null }}>
@@ -724,23 +724,53 @@ function Tile({ label, sub, total, count, dim, active, table, room, compact, sma
 } & Record<string, unknown>) {
   const open = total !== null
   void table
+  // Tiles on the map can be any size: the text scales with the tile (container units — the map wraps each tile in a size container), so it always fits.
+  const onMap = small || room
+  const fs = (h: number, w: number, min: number, max: number) => `clamp(${min}px, min(${h}cqh, ${w}cqw), ${max}px)`
+  const style: React.CSSProperties = {
+    // On the map: tables and rooms sit on top of the drawing, so they are solid (not see-through).
+    background: active ? '#5d6a2a' : open ? '#46521f' : small ? '#262c1b' : room ? '#3a3d39' : 'rgba(255,255,255,0.04)',
+    border: `1px solid ${active ? '#b3c25f' : open ? 'rgba(179,194,95,.85)' : room ? 'rgba(196,138,74,.75)' : small ? 'rgba(210,220,160,.45)' : 'rgba(210,220,160,.14)'}`,
+    boxShadow: onMap ? '0 4px 14px rgba(0,0,0,.45)' : undefined,
+    opacity: dim && !onMap ? 0.6 : 1,
+    transform: active ? 'scale(1.03)' : undefined,
+  }
+  if (small) {
+    // A table: name in the middle; with an open tab the total under it and the item count in the corner.
+    return (
+      <button {...(rest as object)} onClick={onClick} className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-[22cqh] text-center transition" style={{ ...style, padding: '0 8cqw', lineHeight: 1.1 }}>
+        <span className="max-w-full truncate font-semibold" style={{ color: '#efeede', fontSize: fs(open ? 30 : 36, 15, 8, 15) }}>{label}</span>
+        {open && (
+          <span className="max-w-full truncate font-bold" style={{ color: '#b3c25f', fontSize: fs(28, 14, 8, 14) }}>
+            {money(total!)}<span style={{ color: '#cfd8a0', fontWeight: 600 }}> · {count}</span>
+          </span>
+        )}
+      </button>
+    )
+  }
+  if (room) {
+    return (
+      <button {...(rest as object)} onClick={onClick} className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[12cqh] text-left transition" style={{ ...style, padding: '8cqh 8cqw', lineHeight: 1.15 }}>
+        <span className="flex items-center justify-between gap-1">
+          <span className="truncate font-semibold" style={{ color: '#efeede', fontSize: fs(16, 11, 8, 16) }}>{label}</span>
+          {open && <span className="shrink-0 rounded-full font-bold" style={{ fontSize: fs(11, 8, 7, 12), padding: '0 0.5em', background: '#8c9a3f', color: '#12150d' }}>{count}</span>}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate" style={{ color: '#9aa085', fontSize: fs(12, 8.5, 7, 12) }}>{sub}</span>
+          {open && <span className="block truncate font-semibold" style={{ color: '#b3c25f', fontSize: fs(15, 10, 8, 16) }}>{money(total!)}</span>}
+        </span>
+      </button>
+    )
+  }
   return (
-    <button {...(rest as object)} onClick={onClick} className={`relative flex w-full flex-col justify-between overflow-hidden text-left transition ${small ? 'h-full rounded-xl p-2' : compact ? 'h-full rounded-2xl p-3' : 'min-h-[112px] rounded-2xl p-4'}`}
-      style={{
-        // On the map: tables and rooms sit on top of the drawing, so they are solid (not see-through).
-        background: active ? '#5d6a2a' : open ? '#46521f' : small ? '#262c1b' : room ? '#3a3d39' : 'rgba(255,255,255,0.04)',
-        border: `1px solid ${active ? '#b3c25f' : open ? 'rgba(179,194,95,.85)' : room ? 'rgba(196,138,74,.75)' : small ? 'rgba(210,220,160,.45)' : 'rgba(210,220,160,.14)'}`,
-        boxShadow: small || room ? '0 4px 14px rgba(0,0,0,.45)' : undefined,
-        opacity: dim && !small && !room ? 0.6 : 1,
-        transform: active ? 'scale(1.03)' : undefined,
-      }}>
+    <button {...(rest as object)} onClick={onClick} className={`relative flex w-full flex-col justify-between overflow-hidden text-left transition ${compact ? 'h-full rounded-2xl p-3' : 'min-h-[112px] rounded-2xl p-4'}`} style={style}>
       <span className="flex items-center justify-between">
-        <span className={`truncate font-semibold ${small ? 'text-sm' : compact ? 'text-base' : 'text-lg'}`} style={{ color: '#efeede' }}>{label}</span>
-        {open && <span className={`rounded-full font-bold ${small ? 'px-1.5 text-[10px]' : 'px-2 py-0.5 text-xs'}`} style={{ background: '#8c9a3f', color: '#12150d' }}>{count}</span>}
+        <span className={`truncate font-semibold ${compact ? 'text-base' : 'text-lg'}`} style={{ color: '#efeede' }}>{label}</span>
+        {open && <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: '#8c9a3f', color: '#12150d' }}>{count}</span>}
       </span>
       <span>
         <span className={`block truncate ${compact ? 'text-xs' : 'text-sm'}`} style={{ color: '#9aa085' }}>{sub}</span>
-        {open && <span className={`block font-semibold ${small ? 'text-sm' : compact ? 'text-base' : 'mt-1 text-lg'}`} style={{ color: '#b3c25f' }}>{money(total!)}</span>}
+        {open && <span className={`block font-semibold ${compact ? 'text-base' : 'mt-1 text-lg'}`} style={{ color: '#b3c25f' }}>{money(total!)}</span>}
       </span>
     </button>
   )
