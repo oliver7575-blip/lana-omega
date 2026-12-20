@@ -552,6 +552,26 @@ export async function changePriceLodgify(auth: LodgifyAuth, id: string, nightly:
 }
 
 /** Cancels a booking in Lodgify (PUT /v1/reservation/booking/{id}/decline). */
+/** Removes a calendar block (an "unavailable" entry) from a Lodgify property. Blocks that come from a channel / iCal feed are refused with the reason. */
+export async function removeBlockLodgify(auth: LodgifyAuth, id: string): Promise<void> {
+  const eid = encodeURIComponent(id)
+  const r = await lodgifyFetch(auth, `/v2/reservations/bookings/${eid}`)
+  if (!r.ok) throw new Error(r.error)
+  const b = r.data as Raw
+  if (b.is_unavailable !== true) throw new Error('That is a real booking, not a block. Open it from the calendar to cancel it.')
+  const src = String(b.source ?? '').toLowerCase()
+  if (/airbnb|booking\.com|bookingcom|expedia|homeaway|ical|vrbo|channel/.test(src)) {
+    throw new Error(`This block comes from ${sourceLabel(b) ?? 'a connected calendar'} (${day(b.arrival)} to ${day(b.departure)}). Lodgify re-creates it, so remove it at the source (the Airbnb/Booking/iCal calendar) or in Lodgify's calendar sync settings.`)
+  }
+  let p = await lodgifyFetch(auth, `/v2/reservations/bookings/${eid}`, { method: 'DELETE' })
+  if (!p.ok) {
+    const d = await lodgifyFetch(auth, `/v1/reservation/booking/${eid}/decline`, { method: 'PUT', body: JSON.stringify({}) })
+    if (d.ok) p = d
+  }
+  if (!p.ok) throw new Error(p.error)
+  cache.clear()
+}
+
 export async function cancelBookingLodgify(auth: LodgifyAuth, id: string): Promise<void> {
   const r = await lodgifyFetch(auth, `/v2/reservations/bookings/${encodeURIComponent(id)}`)
   if (!r.ok) throw new Error(r.error)
