@@ -293,7 +293,9 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                       <Fragment key={row.key}>
                         <tr className="font-semibold" style={{ color: live.length ? PAPER.ink : PAPER.faint }}>
                           <td className="pt-1.5" style={{ color: PAPER.mute }}>{day(row.lines[0])}</td>
-                          <td className="truncate pt-1.5">Bar</td>
+                          <td className="truncate pt-1.5" title="Bill moved over from the bar POS">
+                            Bar bill<span className="font-normal" style={{ color: PAPER.mute }}> · {row.lines.reduce((t, l) => t + (parseInt(l.description) || 1), 0)} items · {new Date(row.lines[0].created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' })}</span>
+                          </td>
                           <td className="pt-1.5 text-right">{net(amt, iva, 0)}</td>
                           <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(iva)}</td>
                           <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(0)}</td>
@@ -303,7 +305,9 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                         {row.lines.map((l) => (
                           <tr key={l.id} style={{ color: l.voided ? PAPER.faint : PAPER.mute, textDecoration: l.voided ? 'line-through' : undefined }}>
                             <td />
-                            <td className="truncate pl-3" title={l.description}>{l.description}</td>
+                            <td className="truncate pl-3" title={`Bar · ${l.description}`}>
+                              <span className="mr-1 rounded px-1 text-[9px] font-bold" style={{ background: '#e3dfcb', color: PAPER.ink }}>BAR</span>{l.description}
+                            </td>
                             <td colSpan={3} />
                             <td className="text-right">{money(Number(l.amount))}</td>
                             <td className="text-right" style={{ textDecoration: 'none' }}>
