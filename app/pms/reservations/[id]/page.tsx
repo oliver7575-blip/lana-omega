@@ -267,15 +267,15 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <div className="my-2 border-t border-dashed" style={{ borderColor: PAPER.rule }} />
             <table className="w-full table-fixed text-[11.5px] tabular-nums">
               <colgroup>
-                <col style={{ width: 46 }} /><col /><col style={{ width: 64 }} /><col style={{ width: 54 }} /><col style={{ width: 46 }} /><col style={{ width: 72 }} /><col style={{ width: 40 }} />
+                <col style={{ width: 46 }} /><col /><col className="hidden sm:table-column" style={{ width: 64 }} /><col className="hidden sm:table-column" style={{ width: 54 }} /><col className="hidden sm:table-column" style={{ width: 46 }} /><col style={{ width: 72 }} /><col style={{ width: 40 }} />
               </colgroup>
               <thead>
                 <tr className="text-left text-[10px] font-bold uppercase" style={{ color: PAPER.mute }}>
                   <th className="py-1">Date</th>
                   <th>Item</th>
-                  <th className="text-right">Net</th>
-                  <th className="text-right">IVA</th>
-                  <th className="text-right">ISH</th>
+                  <th className="hidden sm:table-cell text-right">Net</th>
+                  <th className="hidden sm:table-cell text-right">IVA</th>
+                  <th className="hidden sm:table-cell text-right">ISH</th>
                   <th className="text-right">Total</th>
                   <th />
                 </tr>
@@ -296,9 +296,9 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                           <td className="truncate pt-1.5" title="Bill moved over from the bar POS">
                             Bar bill<span className="font-normal" style={{ color: PAPER.mute }}> · {row.lines.reduce((t, l) => t + (parseInt(l.description) || 1), 0)} items · {new Date(row.lines[0].created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' })}</span>
                           </td>
-                          <td className="pt-1.5 text-right">{net(amt, iva, 0)}</td>
-                          <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(iva)}</td>
-                          <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(0)}</td>
+                          <td className="hidden sm:table-cell pt-1.5 text-right">{net(amt, iva, 0)}</td>
+                          <td className="hidden sm:table-cell pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(iva)}</td>
+                          <td className="hidden sm:table-cell pt-1.5 text-right" style={{ color: PAPER.mute }}>{money(0)}</td>
                           <td className="pt-1.5 text-right">{money(amt)}</td>
                           <td />
                         </tr>
@@ -308,7 +308,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                             <td className="truncate pl-3" title={`Bar · ${l.description}`}>
                               <span className="mr-1 rounded px-1 text-[9px] font-bold" style={{ background: '#e3dfcb', color: PAPER.ink }}>BAR</span>{l.description}
                             </td>
-                            <td colSpan={3} />
+                            <td className="hidden sm:table-cell" /><td className="hidden sm:table-cell" /><td className="hidden sm:table-cell" />
                             <td className="text-right">{money(Number(l.amount))}</td>
                             <td className="text-right" style={{ textDecoration: 'none' }}>
                               {!l.voided && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
@@ -327,9 +327,9 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                   <tr key={l.id} style={{ color: l.voided ? PAPER.faint : PAPER.ink, textDecoration: l.voided ? 'line-through' : undefined }}>
                     <td className="pt-1.5" style={{ color: l.voided ? PAPER.faint : PAPER.mute }}>{day(l)}</td>
                     <td className="truncate pt-1.5" title={`${l.description}${tag ? ` · ${tag}` : ''}`}>{l.description}{tag ? <span style={{ color: PAPER.mute }}> · {tag}</span> : null}</td>
-                    <td className="pt-1.5 text-right">{isCharge ? net(Number(l.amount), iva, ish) : ''}</td>
-                    <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(iva) : ''}</td>
-                    <td className="pt-1.5 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(ish) : ''}</td>
+                    <td className="hidden sm:table-cell pt-1.5 text-right">{isCharge ? net(Number(l.amount), iva, ish) : ''}</td>
+                    <td className="hidden sm:table-cell pt-1.5 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(iva) : ''}</td>
+                    <td className="hidden sm:table-cell pt-1.5 text-right" style={{ color: PAPER.mute }}>{isCharge ? money(ish) : ''}</td>
                     <td className="pt-1.5 text-right font-semibold" style={{ color: l.voided ? PAPER.faint : l.kind === 'payment' ? PAPER.paid : l.kind === 'refund' ? PAPER.refund : PAPER.ink }}>
                       {l.kind === 'payment' ? `−${money(-l.amount)}` : l.kind === 'refund' ? `+${money(l.amount)}` : money(l.amount)}
                     </td>
