@@ -77,7 +77,7 @@ export default function RatesPage() {
 
   return (
     <div className="w-full">
-      <h1 className="mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+      <h1 className="esc-h1 mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">Rates</h1>
       <PmsTabs active="rates" />
 
       <section className="mb-4 rounded-lg border border-line bg-surface/40 p-3 text-[12px] text-navy/60">

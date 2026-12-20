@@ -73,7 +73,7 @@ export default function ReportsPage() {
   return (
     <div className="w-full">
       <div className="mb-2 flex items-end justify-between">
-        <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Reports</h1>
       </div>
       <PmsTabs active="reports" />
 

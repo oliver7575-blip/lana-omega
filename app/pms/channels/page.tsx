@@ -49,7 +49,7 @@ export default function ChannelsPage() {
 
   return (
     <div className="w-full max-w-5xl">
-      <h1 className="mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+      <h1 className="esc-h1 mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">Channels</h1>
       <PmsTabs active="channels" />
       {error && <p className="mb-3 rounded-md bg-red-500/10 px-3 py-2 text-[13px] text-red-300">{error}</p>}
       {msg && <pre className="mb-3 whitespace-pre-wrap rounded-md bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200">{msg}</pre>}

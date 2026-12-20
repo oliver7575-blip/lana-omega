@@ -36,7 +36,7 @@ function List() {
   return (
     <div className="w-full">
       <div className="mb-2 flex items-end justify-between">
-        <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Reservations</h1>
         <a href="/pms/reservations/new" className="rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90">+ New reservation</a>
       </div>
       <PmsTabs active="reservations" />

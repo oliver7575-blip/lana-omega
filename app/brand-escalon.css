@@ -249,3 +249,10 @@ html[data-brand='escalon'] .esc-logo .font-display {
 html[data-brand='escalon'] a.esc-kpi:hover .esc-kpi-v {
   -webkit-text-fill-color: #5e3d8f;
 }
+
+/* Phone menu button in violet */
+html[data-brand='escalon'] .esc-menu-btn {
+  border-color: rgba(94, 61, 143, 0.35) !important;
+  background: rgba(94, 61, 143, 0.1) !important;
+  color: #5e3d8f !important;
+}

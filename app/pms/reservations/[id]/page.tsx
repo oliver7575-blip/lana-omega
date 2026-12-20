@@ -133,7 +133,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="w-full max-w-5xl">
-      <h1 className="mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+      <h1 className="esc-h1 mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">Reservation</h1>
       <PmsTabs active="reservations" />
 
       {d.profile && (d.profile.preferences || d.profile.notes || d.profile.do_not_rebook || d.profile.language || d.profile.tags.length > 0) && (

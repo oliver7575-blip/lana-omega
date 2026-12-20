@@ -270,8 +270,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <div className="space-y-1">
         {info?.pms === 'omega' ? (
           <>
-            {item('/pms', 'PMS', BedIcon, pathname === '/pms')}
+            {/* The PMS menu lives only here (no tab row on the pages). */}
+            {item('/pms', 'PMS', BedIcon, false)}
             <div className="ml-8 border-l border-line pl-2">
+              {sub('/pms', 'Calendar', pathname === '/pms')}
               {sub('/pms/reservations', 'Reservations', pathname.startsWith('/pms/reservations'))}
               {sub('/pms/guests', 'Guests', pathname.startsWith('/pms/guests'))}
               {sub('/pms/rates', 'Rates', pathname.startsWith('/pms/rates'))}
@@ -339,13 +341,20 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <LiveRefresh tables={['messages', 'escalations']} onChange={() => setTick((t) => t + 1)} pollMs={60000} />
       {/* Mobile top bar */}
       <div className="flex items-center justify-between border-b border-line px-4 py-3 md:hidden">
-        <p className="font-display text-lg italic text-clay">
-          Lana · admin{info?.tenants && info.tenants.length > 1 ? ` · ${info.tenantName}` : ''}
-        </p>
+        {info?.brand === 'escalon' ? (
+          <Link href="/" className="flex items-center gap-2">
+            <span aria-hidden className="h-[26px] w-[26px] rounded-md" style={{ background: '#7b2333', border: '2px solid #5e3d8f' }} />
+            <span className="font-display text-[19px] text-white">{info.tenantName}</span>
+          </Link>
+        ) : (
+          <p className="font-display text-lg italic text-clay">
+            Lana · admin{info?.tenants && info.tenants.length > 1 ? ` · ${info.tenantName}` : ''}
+          </p>
+        )}
         <button
           onClick={() => setOpen(true)}
           aria-label="Open menu"
-          className="relative flex h-11 w-11 items-center justify-center rounded-full border border-blue-400/50 bg-blue-500/15 text-blue-500 active:scale-95"
+          className="esc-menu-btn relative flex h-11 w-11 items-center justify-center rounded-full border border-blue-400/50 bg-blue-500/15 text-blue-500 active:scale-95"
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="4" y="4" width="6" height="6" rx="1.5" />
@@ -377,7 +386,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {sidebar}
       </aside>
 
-      <div className={`min-w-0 flex-1 ${pinned ? 'md:pl-[192px]' : ''}`}>
+      {/* overflow-x-clip: nothing on a page can make the whole screen wider than the phone (wide tables scroll inside their own box). */}
+      <div className={`min-w-0 flex-1 overflow-x-clip ${pinned ? 'md:pl-[192px]' : ''}`}>
         {selfStyled ? (
           children
         ) : (

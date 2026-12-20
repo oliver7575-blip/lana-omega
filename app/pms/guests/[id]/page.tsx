@@ -74,7 +74,7 @@ export default function GuestPage({ params }: { params: Promise<{ id: string }> 
   return (
     <div className="w-full">
       <div className="mb-2 flex items-end justify-between">
-        <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Guest</h1>
         <a href={`/pms/reservations/new?guest=${id}`} className={btn}>+ New reservation for this guest</a>
       </div>
       <PmsTabs active="guests" />

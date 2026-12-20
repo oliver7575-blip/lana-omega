@@ -72,26 +72,10 @@ export const input =
 export const btn = 'rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50'
 export const btnGhost = 'rounded-md border border-line px-3 py-1 text-[13px] text-navy hover:bg-white/5 disabled:opacity-50'
 
-export function PmsTabs({ active }: { active: 'calendar' | 'reservations' | 'guests' | 'rates' | 'rooms' | 'channels' | 'reports' }) {
-  const tabs: [string, string, string][] = [
-    ['calendar', '/pms', 'Calendar'],
-    ['reservations', '/pms/reservations', 'Reservations'],
-    ['guests', '/pms/guests', 'Guests'],
-    ['rates', '/pms/rates', 'Rates'],
-    ['rooms', '/pms/rooms', 'Rooms & rate plans'],
-    ['channels', '/pms/channels', 'Channels'],
-    ['reports', '/pms/reports', 'Reports'],
-  ]
-  return (
-    <div className="mb-4 flex gap-1 border-b border-line">
-      {tabs.map(([key, href, label]) => (
-        <a key={key} href={href}
-          className={`-mb-px border-b-2 px-3 py-1.5 text-[13px] ${active === key ? 'border-clay text-white' : 'border-transparent text-navy/60 hover:text-white'}`}>
-          {label}
-        </a>
-      ))}
-    </div>
-  )
+/** The PMS pages used to have a tab row on top; the PMS menu is now only in the side panel. Kept so pages compile. */
+export function PmsTabs(_: { active: 'calendar' | 'reservations' | 'guests' | 'rates' | 'rooms' | 'channels' | 'reports' }) {
+  void _
+  return null
 }
 
 export async function api<T = unknown>(url: string, init?: RequestInit): Promise<T> {

@@ -168,7 +168,7 @@ export default function PmsCalendarPage() {
   return (
     <div className="w-full">
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">PMS</h1>
+        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Calendar</h1>
         <a href="/pms/reservations/new" className="esc-primary rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90"><span className="esc-plus" aria-hidden>+</span> New reservation</a>
       </div>
       <PmsTabs active="calendar" />
