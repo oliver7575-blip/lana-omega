@@ -14,14 +14,19 @@ interface PosTable { slot: number; name: string; mx?: number; my?: number; mw?: 
 type Geom = { x: number; y: number; w: number; h: number }
 const TABLE_SIZE = { w: 0.09, h: 0.1 }
 const ROOM_SIZE = { w: 0.145, h: 0.155 }
-interface Tab { id: string; kind: 'table' | 'room'; slot: number; items: TabItem[]; opened_at: string }
+interface Tab { id: string; kind: 'table' | 'room'; slot: number; items: TabItem[]; opened_at: string; credit?: number | string | null; credit_method?: string | null }
 type Sel = { kind: 'table' | 'room'; slot: number }
 
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8]
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 const PAPER_FONT = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const m2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const tabTotal = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.price * i.quantity, 0)
+const itemsTotal = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.price * i.quantity, 0)
+/** Already paid on a reopened bill (phone / card / transfer — kept, not refunded). */
+const tabCredit = (t?: Tab) => Math.max(0, Number(t?.credit ?? 0))
+/** What the table still owes. */
+const tabTotal = (t?: Tab) => Math.round((itemsTotal(t) - tabCredit(t)) * 100) / 100
+const PAID_HOW: Record<string, string> = { stripe: 'by phone', card: 'by card', transfer: 'by transfer', cash: 'in cash', mixed: '' }
 const tabCount = (t?: Tab) => (t?.items ?? []).reduce((s, i) => s + i.quantity, 0)
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}${Math.random().toString(36).slice(2, 10)}`)
 
@@ -330,6 +335,8 @@ export default function PosPage() {
   const title = sel ? (sel.kind === 'table' ? tableName(sel.slot) : `Room ${sel.slot}`) : ''
   const selGuest = sel?.kind === 'room' ? guestOfRoom(sel.slot) : null
   const total = tabTotal(cur)
+  const gross = itemsTotal(cur)
+  const credit = tabCredit(cur)
   const count = tabCount(cur)
 
   const tabPanel = sel && (
@@ -374,19 +381,26 @@ export default function PosPage() {
         <div className="my-2 border-t border-dashed" style={{ borderColor: '#9c9a84' }} />
         <dl className="space-y-0.5 text-sm tabular-nums">
           <div className="flex justify-between"><dt>Items</dt><dd>{count}</dd></div>
-          <div className="flex justify-between"><dt>Subtotal (before IVA)</dt><dd>{m2(total / (1 + taxRate / 100))}</dd></div>
-          <div className="flex justify-between"><dt>IVA {taxRate}%</dt><dd>{m2(total - total / (1 + taxRate / 100))}</dd></div>
+          <div className="flex justify-between"><dt>Subtotal (before IVA)</dt><dd>{m2(gross / (1 + taxRate / 100))}</dd></div>
+          <div className="flex justify-between"><dt>IVA {taxRate}%</dt><dd>{m2(gross - gross / (1 + taxRate / 100))}</dd></div>
+          {credit > 0 && <>
+            <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{m2(gross)}</dd></div>
+            <div className="flex justify-between font-semibold" style={{ color: '#3d6b2a' }}>
+              <dt>Paid earlier {PAID_HOW[cur?.credit_method ?? ''] ?? ''}</dt><dd>−{m2(credit)}</dd>
+            </div>
+          </>}
         </dl>
         <div className="mt-2 flex items-baseline justify-between border-t-2 pt-2 text-xl font-bold" style={{ borderColor: '#1d2014' }}>
-          <span>TOTAL</span><span className="tabular-nums">{m2(total)} <span className="text-xs font-normal">MXN</span></span>
+          <span>{credit > 0 ? 'TO PAY' : 'TOTAL'}</span><span className="tabular-nums">{m2(Math.max(0, total))} <span className="text-xs font-normal">MXN</span></span>
         </div>
+        {credit > 0 && total < 0 && <p className="mt-1 text-center text-[11px] font-semibold" style={{ color: '#8a3b12' }}>{m2(-total)} more was paid than is on the bill — refund the difference from Closed bills if needed.</p>}
         <p className="mt-2 text-center text-[10px]" style={{ color: '#6b6a58' }}>
           {sel.kind === 'room' ? `Charged to Room ${sel.slot}'s bill · prices include IVA` : 'Prices include IVA · ¡Gracias!'}
         </p>
       </div>
       {error && <p className="text-sm text-red-300">{error}</p>}
       {sel.kind === 'table' ? (
-        <TableActions disabled={!cur || busy} canSplit={count >= 2}
+        <TableActions disabled={!cur || busy} canSplit={count >= 2 && credit === 0}
           onSlide={() => cur && setPicker({ for: 'slide', tabId: cur.id })}
           onPaid={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
           onPhone={() => cur && payByPhone(cur.id, sel.slot)}
@@ -575,7 +589,7 @@ export default function PosPage() {
             </div>
             {sel.kind === 'table' && cur && (
               <div className="mt-3 lg:hidden">
-                <TableActions disabled={busy} canSplit={count >= 2}
+                <TableActions disabled={busy} canSplit={count >= 2 && credit === 0}
                   onSlide={() => setPicker({ for: 'slide', tabId: cur.id })}
                   onPaid={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
                   onPhone={() => payByPhone(cur.id, sel.slot)}

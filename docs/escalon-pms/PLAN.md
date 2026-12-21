@@ -150,3 +150,11 @@ number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.
 - [x] Look: Escalón uses the "Violeta Pill" design (canvas "Escalón PMS — look explorations"): brand "escalon" (shell), app/brand-escalon.css (concrete, violet, yellow accents, Fraunces), forced light theme, maroon logo, PMS calendar hooks (esc-*).
 - [x] P2 Digital check-in: pms_checkins + private bucket checkin-ids (migration 20261221_pms_online_checkin.sql); guest page /checkin/<token> (EN/ES, details, optional ID photo, house rules + typed signature, pay balance); reservation panel (copy / WhatsApp / email link, status, details, 5-min photo link, house rules editor); daily cron /api/cron/online-checkin emails the link 2 days before arrival (production only).
 - [x] POS · Reports (/pos/reports): any dates (presets + custom), filters (paid by, tables/rooms, category, table/room, staff, item, hours), KPIs (net, avg bill, IVA incl., refunds), by day / hour charts, payment / category / items / tables & rooms / staff / days tables, CSV and print.
+
+### POS — reopening a paid bill (21 Dec)
+- Cash: refunded automatically on reopen (recorded; staff hand the cash back). The table owes everything again.
+- Phone (QR / link via Stripe), card terminal, transfer: NOT refunded. The payment rides on the table's open tab as
+  "Paid earlier" (`pos_tabs.credit`, `credit_method`, `credit_from`), so the bill shows TO PAY = items − paid earlier.
+  Pay by phone then charges only the balance (one Stripe line). Split / Slide to room are blocked while a credit exists.
+- Closed bills shows a "Refund $X" button on a reopened non-cash bill while its payment is still on the open table;
+  refunding (Stripe refund for phone payments) removes the credit so the table owes the full amount again.

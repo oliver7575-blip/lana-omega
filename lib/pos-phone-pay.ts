@@ -13,10 +13,14 @@ export interface PayItem { itemId: string; name: string; category: string; price
 const total = (items: PayItem[]) => Math.round(items.reduce((s, i) => s + Number(i.price) * i.quantity, 0) * 100) / 100
 
 /** Puts these items in an 'awaiting_payment' tab and opens a Stripe payment page for them (30 minutes). */
-export async function startPhonePayment(db: DB, tenantId: string, slot: number, items: PayItem[]): Promise<
+export async function startPhonePayment(db: DB, tenantId: string, slot: number, items: PayItem[],
+  paidEarlier?: { credit: number; method: string | null; from: string | null }): Promise<
   { ok: true; tabId: string; url: string; amount: number; expiresAt: string } | { ok: false; status: number; message: string }
 > {
-  const amount = total(items)
+  // A reopened bill's earlier (non-cash) payment is taken off: the guest pays only the rest.
+  const credit = Math.max(0, Number(paidEarlier?.credit ?? 0))
+  const amount = Math.round((total(items) - credit) * 100) / 100
+  if (credit > 0 && amount <= 0) return { ok: false, status: 400, message: 'Nothing left to pay — this table was already paid. Tap Paid to close it.' }
   if (!(amount >= 10)) return { ok: false, status: 400, message: 'The amount is too small to pay by phone (minimum $10).' }
   const keys = await stripeFor(tenantId)
   if (!keys) return { ok: false, status: 400, message: 'Stripe is not connected — add the keys under Integrations → Payments (Stripe).' }
@@ -24,6 +28,7 @@ export async function startPhonePayment(db: DB, tenantId: string, slot: number, 
 
   const { data: payTab, error } = await db.from('pos_tabs').insert({
     tenant_id: tenantId, kind: 'table', slot, items, status: 'awaiting_payment', note: 'Pay by phone', pay_amount: amount,
+    ...(credit > 0 ? { credit, credit_method: paidEarlier?.method ?? null, credit_from: paidEarlier?.from ?? null } : {}),
   }).select('id').single()
   if (error || !payTab) return { ok: false, status: 500, message: error?.message ?? 'Could not start the payment' }
 
@@ -31,10 +36,13 @@ export async function startPhonePayment(db: DB, tenantId: string, slot: number, 
   try {
     const s = await stripe<{ id: string; url: string; expires_at: number }>(keys, 'POST', '/checkout/sessions', {
       mode: 'payment',
-      line_items: items.map((i) => ({
-        quantity: i.quantity,
-        price_data: { currency: 'mxn', unit_amount: toCents(Number(i.price)), product_data: { name: i.name } },
-      })),
+      line_items: credit > 0
+        // With an earlier payment the items can't be listed at full price: one line for what is still due.
+        ? [{ quantity: 1, price_data: { currency: 'mxn', unit_amount: toCents(amount), product_data: { name: `Table ${slot} · balance (already paid ${credit.toFixed(2)})` } } }]
+        : items.map((i) => ({
+          quantity: i.quantity,
+          price_data: { currency: 'mxn', unit_amount: toCents(Number(i.price)), product_data: { name: i.name } },
+        })),
       success_url: `https://${appHost()}/pay/thanks`,
       expires_at: expires,
       // Instant methods only (cards, wallets, Link): the table should close while the guest is still there.
@@ -56,24 +64,27 @@ export async function startPhonePayment(db: DB, tenantId: string, slot: number, 
 
 /** Items of an awaiting payment go back onto the table's open tab (merged), and the payment tab is closed. */
 async function returnToTable(db: DB, tenantId: string, payTabId: string) {
-  const { data: pay } = await db.from('pos_tabs').select('slot, items, status').eq('id', payTabId).eq('tenant_id', tenantId).maybeSingle()
+  const { data: pay } = await db.from('pos_tabs').select('slot, items, status, credit, credit_method, credit_from').eq('id', payTabId).eq('tenant_id', tenantId).maybeSingle()
   if (!pay || pay.status !== 'awaiting_payment') return
-  const { data: open } = await db.from('pos_tabs').select('id, items').eq('tenant_id', tenantId).eq('kind', 'table').eq('slot', pay.slot).eq('status', 'open').maybeSingle()
+  const { data: open } = await db.from('pos_tabs').select('id, items, credit').eq('tenant_id', tenantId).eq('kind', 'table').eq('slot', pay.slot).eq('status', 'open').maybeSingle()
+  // An earlier payment that came along goes back to the table too.
+  const credit = Math.round((Number(open?.credit ?? 0) + Number(pay.credit ?? 0)) * 100) / 100
+  const creditFields = Number(pay.credit ?? 0) > 0 ? { credit, credit_method: pay.credit_method, credit_from: pay.credit_from } : {}
   const merged: PayItem[] = ((open?.items as PayItem[] | undefined) ?? []).map((i) => ({ ...i }))
   for (const it of (pay.items as PayItem[]) ?? []) {
     const hit = merged.find((m) => m.itemId === it.itemId)
     if (hit) hit.quantity += it.quantity
     else merged.push({ ...it })
   }
-  if (open) await db.from('pos_tabs').update({ items: merged }).eq('id', open.id)
-  else await db.from('pos_tabs').insert({ tenant_id: tenantId, kind: 'table', slot: pay.slot, items: merged })
+  if (open) await db.from('pos_tabs').update({ items: merged, ...creditFields }).eq('id', open.id)
+  else await db.from('pos_tabs').insert({ tenant_id: tenantId, kind: 'table', slot: pay.slot, items: merged, ...creditFields })
   await db.from('pos_tabs').update({ status: 'void', note: 'Pay by phone · not paid, items back on the table', closed_at: new Date().toISOString() })
     .eq('id', payTabId).eq('status', 'awaiting_payment')
 }
 
 /** Reads the payment page at Stripe and settles the tab: paid / still waiting / expired (items back). */
 export async function checkPhonePayment(db: DB, tenantId: string, payTabId: string): Promise<'paid' | 'waiting' | 'returned' | 'unknown'> {
-  const { data: tab } = await db.from('pos_tabs').select('id, status, pay_session_id, pay_amount').eq('id', payTabId).eq('tenant_id', tenantId).maybeSingle()
+  const { data: tab } = await db.from('pos_tabs').select('id, status, pay_session_id, pay_amount, credit').eq('id', payTabId).eq('tenant_id', tenantId).maybeSingle()
   if (!tab) return 'unknown'
   if (tab.status === 'paid') return 'paid'
   if (tab.status !== 'awaiting_payment') return 'returned'
@@ -88,7 +99,8 @@ export async function checkPhonePayment(db: DB, tenantId: string, payTabId: stri
     await db.from('pos_tabs').update({
       status: 'paid', closed_at: new Date().toISOString(),
       note: `Paid · phone (Stripe${s.payment_intent ? ` ${s.payment_intent}` : ''})`,
-      paid_method: 'stripe', paid_amount: Number(tab.pay_amount), pay_intent: s.payment_intent,
+      // The bill's full value: what was paid now plus any earlier payment that came along with a reopened bill.
+      paid_method: 'stripe', paid_amount: Math.round((Number(tab.pay_amount) + Number(tab.credit ?? 0)) * 100) / 100, pay_intent: s.payment_intent,
     }).eq('id', tab.id).eq('status', 'awaiting_payment')
     return 'paid'
   }

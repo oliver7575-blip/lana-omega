@@ -10,7 +10,7 @@ interface TabBill {
   id: string; slot: number; items: Line[]; status: 'paid' | 'reopened'; note: string | null
   opened_at: string; closed_at: string; reopened_at: string | null; closed_by: string | null
   paid_method: string | null; paid_amount: number | string | null; pay_intent: string | null
-  refunded_amount: number | string; refunded_lines: number[]; refunds: Refund[]
+  refunded_amount: number | string; refunded_lines: number[]; refunds: Refund[]; credit_held?: number; credit?: number | string | null; credit_method?: string | null
 }
 interface RoomCharge {
   id: string; guest_name: string | null; room: string | null; items: Line[]; total: number | string
@@ -68,7 +68,10 @@ export default function ClosedBillsPage() {
       const paid = Number(t.paid_amount ?? 0)
       received += paid; refunded += Number(t.refunded_amount ?? 0)
       const m = t.paid_method ?? 'cash'
-      by[m] = (by[m] ?? 0) + paid - Number(t.refunded_amount ?? 0)
+      // Part of a bill may have been paid earlier (a reopened phone/card payment carried over): count it under that method.
+      const cr = Math.min(paid, Math.max(0, Number(t.credit ?? 0)))
+      if (cr > 0) { const cm = t.credit_method ?? 'stripe'; by[cm] = (by[cm] ?? 0) + cr }
+      by[m] = (by[m] ?? 0) + paid - cr - Number(t.refunded_amount ?? 0)
     }
     for (const c of charges) {
       if (c.status === 'test') continue
@@ -99,12 +102,19 @@ export default function ClosedBillsPage() {
 
   async function reopenTab(t: TabBill) {
     const left = Number(t.paid_amount ?? 0) - Number(t.refunded_amount ?? 0)
-    const how = t.paid_method === 'stripe'
-      ? `${money(left)} is refunded to the guest's card first, so they can pay again.`
-      : `The ${METHOD[t.paid_method ?? 'cash']?.toLowerCase() ?? ''} payment of ${money(left)} is NOT given back automatically — settle it with the guest.`
+    const how = (t.paid_method ?? 'cash') === 'cash'
+      ? `The cash payment of ${money(left)} is refunded automatically — hand the money back. The table owes the full amount again.`
+      : `The ${METHOD[t.paid_method ?? '']?.toLowerCase() ?? ''} payment of ${money(left)} is NOT refunded: it stays on the table as "paid earlier", so the guest only pays what is added. You can still refund it here afterwards.`
     if (!confirm(`Reopen this bill on ${tableName(t.slot)}?\n\nThe items go back on the table. ${how}`)) return
     const j = await post(`/api/pos/closed/${t.id}`, { action: 'reopen' })
-    if (j) flash(`${tableName(j.slot)} is open again${j.refunded ? ` · ${money(j.refunded)} refunded to the card` : ''}`)
+    if (j) flash(`${tableName(j.slot)} is open again${j.refunded ? ` · ${money(j.refunded)} cash refunded` : ''}${j.credit ? ` · ${money(j.credit)} kept as paid earlier` : ''}`)
+  }
+
+  async function refundReopened(t: TabBill) {
+    const amt = Number(t.credit_held ?? 0)
+    if (!confirm(`Refund ${money(amt)}${t.paid_method === 'stripe' ? " to the guest's card" : ' (hand it back yourself)'}?\n\nThe table stays open and owes the full amount again.`)) return
+    const j = await post(`/api/pos/closed/${t.id}`, { action: 'refund' })
+    if (j) flash(`Refunded ${money(j.amount)}`)
   }
 
   async function refundRoom(c: RoomCharge, line?: number) {
@@ -206,6 +216,12 @@ export default function ClosedBillsPage() {
                       Opened {time(t.opened_at)} · closed {time(t.closed_at)}{t.closed_by ? ` by ${t.closed_by}` : ''}
                       {t.reopened_at ? ` · reopened ${time(t.reopened_at)}` : ''}{t.note ? ` · ${t.note.replace(/\s*\(Stripe pi_[^)]*\)/, ' (Stripe)')}` : ''}
                     </p>
+                    {t.status === 'reopened' && (t.paid_method ?? 'cash') !== 'cash' && Number(t.credit_held ?? 0) > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="text-xs" style={{ color: C.mute }}>{money(Number(t.credit_held))} of this payment is still on {tableName(t.slot)} as paid earlier.</span>
+                        <button disabled={busy} onClick={() => refundReopened(t)} className={btn} style={{ background: '#e8b04a', color: C.ink }}>Refund {money(Number(t.credit_held))}</button>
+                      </div>
+                    )}
                     {live && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {!allBack && <button disabled={busy} onClick={() => refundTab(t)} className={btn} style={{ background: C.olive, color: C.ink }}>Refund all</button>}

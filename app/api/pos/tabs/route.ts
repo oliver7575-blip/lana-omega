@@ -8,7 +8,7 @@ export async function GET() {
   if ('error' in c) return c.error
   const { data, error } = await c.db
     .from('pos_tabs')
-    .select('id, kind, slot, items, reservation_id, guest_name, room_label, opened_at')
+    .select('id, kind, slot, items, reservation_id, guest_name, room_label, opened_at, credit, credit_method, credit_from')
     .eq('tenant_id', c.tenantId)
     .eq('status', 'open')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

@@ -23,9 +23,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if ('error' in c) return c.error
   const { id } = await params
   const b = (await req.json().catch(() => ({}))) as Action
-  const { data: tab } = await c.db.from('pos_tabs').select('*').eq('id', id).eq('tenant_id', c.tenantId).eq('status', 'open').maybeSingle()
+  const { data: tab } = await c.db.from('pos_tabs').select('*, credit, credit_method, credit_from').eq('id', id).eq('tenant_id', c.tenantId).eq('status', 'open').maybeSingle()
   if (!tab) return NextResponse.json({ error: 'This tab is already closed.' }, { status: 404 })
   const items = (tab.items as TabItem[]) ?? []
+  // Already paid earlier (a reopened bill paid by phone, card terminal or transfer): taken off what is still due.
+  const credit = Math.round(Number(tab.credit ?? 0) * 100) / 100
+  const paidEarlierMsg = `This table already has an earlier payment of $${credit.toFixed(2)} — settle it here with Paid or Pay by phone (whole table).`
   const close = (status: string, note?: string, extra: Record<string, unknown> = {}) =>
     c.db.from('pos_tabs').update({ status, closed_at: new Date().toISOString(), note: note ?? null, closed_by: c.email || null, ...extra }).eq('id', id)
   // How a bill was settled at the bar (shown and refunded under Closed bills).
@@ -55,6 +58,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (b.action === 'phone') {
     if (tab.kind !== 'table') return NextResponse.json({ error: 'Room tabs are charged to the room.' }, { status: 400 })
     const want = (b.lines ?? []).filter((l) => l.quantity > 0)
+    if (credit > 0 && want.length) return NextResponse.json({ error: paidEarlierMsg }, { status: 409 })
     const remaining: TabItem[] = items.map((i) => ({ ...i }))
     let paying: TabItem[]
     if (want.length) {
@@ -73,7 +77,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!paying.length) return NextResponse.json({ error: 'Nothing to pay on this table.' }, { status: 400 })
     const rest = remaining.filter((r) => r.quantity > 0)
     // Open the payment first; only when that worked are the items taken off the table (so they can't be charged twice).
-    const r = await startPhonePayment(c.db, c.tenantId, tab.slot as number, paying)
+    const r = await startPhonePayment(c.db, c.tenantId, tab.slot as number, paying,
+      credit > 0 ? { credit, method: (tab.credit_method as string | null) ?? null, from: (tab.credit_from as string | null) ?? null } : undefined)
     if (!r.ok) return NextResponse.json({ error: r.message }, { status: r.status })
     if (rest.length) await c.db.from('pos_tabs').update({ items: rest }).eq('id', id)
     else await close('moved', 'Pay by phone')
@@ -84,6 +89,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Repeat until the table is empty. Each paid part is kept as its own closed tab, so the sales report stays exact.
   if (b.action === 'take') {
     if (tab.kind !== 'table') return NextResponse.json({ error: 'Only table tabs can be split.' }, { status: 400 })
+    if (credit > 0) return NextResponse.json({ error: paidEarlierMsg }, { status: 409 })
     const want = (b.lines ?? []).filter((l) => l.quantity > 0)
     if (!want.length) return NextResponse.json({ error: 'Pick the items for this part of the bill.' }, { status: 400 })
     const remaining: TabItem[] = items.map((i) => ({ ...i }))
@@ -128,6 +134,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   if (b.action === 'move') {
+    if (credit > 0) return NextResponse.json({ error: paidEarlierMsg }, { status: 409 })
     const toSlot = Number(b.toSlot)
     if (tab.kind !== 'table' || !(toSlot >= 1 && toSlot <= 8)) return NextResponse.json({ error: 'Only a table tab can slide onto a room.' }, { status: 400 })
     const gErr = await roomGuestError(toSlot, b.reservationId)
@@ -158,7 +165,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const tables = await getTables(c.db, c.tenantId)
     const target = tables.find((t) => t.slot === toSlot)
     if (!target) return NextResponse.json({ error: 'That table does not exist.' }, { status: 400 })
-    const { data: other } = await c.db.from('pos_tabs').select('id, items').eq('tenant_id', c.tenantId).eq('kind', 'table').eq('slot', toSlot).eq('status', 'open').maybeSingle()
+    const { data: other } = await c.db.from('pos_tabs').select('id, items, credit, credit_method').eq('tenant_id', c.tenantId).eq('kind', 'table').eq('slot', toSlot).eq('status', 'open').maybeSingle()
+    // An earlier payment travels with the items to the other table.
+    const movedCredit = credit > 0 ? {
+      credit: Math.round((Number(other?.credit ?? 0) + credit) * 100) / 100,
+      credit_method: Number(other?.credit ?? 0) > 0 && other?.credit_method !== tab.credit_method ? 'mixed' : tab.credit_method,
+      credit_from: tab.credit_from,
+    } : {}
     const merged: TabItem[] = ((other?.items as TabItem[] | undefined) ?? []).map((i) => ({ ...i }))
     for (const it of items) {
       const hit = merged.find((m) => m.itemId === it.itemId)
@@ -166,8 +179,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       else merged.push({ ...it })
     }
     const { error } = other
-      ? await c.db.from('pos_tabs').update({ items: merged }).eq('id', other.id)
-      : await c.db.from('pos_tabs').insert({ tenant_id: c.tenantId, kind: 'table', slot: toSlot, items: merged })
+      ? await c.db.from('pos_tabs').update({ items: merged, ...movedCredit }).eq('id', other.id)
+      : await c.db.from('pos_tabs').insert({ tenant_id: c.tenantId, kind: 'table', slot: toSlot, items: merged, ...movedCredit })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     await close('moved', `Moved to ${target.name}`)
     return NextResponse.json({ ok: true, to: target.name })
