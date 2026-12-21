@@ -1,0 +1,1 @@
+-- Staff shifts & payroll (APPLIED to escalon-pms): hr_employees, hr_shifts, hr_pay_adjustments (RLS by tenant).

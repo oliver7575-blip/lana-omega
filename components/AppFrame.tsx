@@ -13,6 +13,7 @@ import {
   DollarIcon,
   BedIcon,
   HammerIcon,
+  CalendarClockIcon,
   StarIcon,
   CardIcon,
   ListIcon,
@@ -321,6 +322,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           ? !info?.readOnly && item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : !info?.readOnly && item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
         {item('/maintenance', 'Maintenance/Cleaning', HammerIcon, pathname.startsWith('/maintenance'))}
+        {!info?.readOnly && info?.pms === 'omega' && item('/shifts', 'Shifts & payroll', CalendarClockIcon, pathname.startsWith('/shifts'))}
         {!info?.readOnly && info?.pos && item('/pos', 'Bar POS', DollarIcon, pathname.startsWith('/pos'))}
       </div>
 

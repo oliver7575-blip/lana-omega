@@ -54,6 +54,14 @@ export const HammerIcon = ({ className }: P) => (
     <path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91" />
   </svg>
 )
+export const CalendarClockIcon = ({ className }: P) => (
+  <svg {...base} className={className}>
+    <path d="M21 10V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" />
+    <path d="M16 2v4M8 2v4M3 10h18" />
+    <circle cx="17.5" cy="17.5" r="4.5" />
+    <path d="M17.5 15.5v2l1.4 1" />
+  </svg>
+)
 export const BedIcon = ({ className }: P) => (
   <svg {...base} className={className}>
     <path d="M2 4v16" />

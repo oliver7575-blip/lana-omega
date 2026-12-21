@@ -164,3 +164,8 @@ number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.
   so the booking engine, staff form, Lana availability and Channex ARI all treat the room as taken.
 - Calendar: "⛔ Block dates" button (dates, rooms per type, reason, note), "Block instead" while picking dates,
   grey striped bars; click a bar to remove the block. POST/DELETE /api/pms/blocks push ARI to Channex.
+
+### Shifts & payroll (21 Dec)
+- Side panel "Shifts & payroll" (Omega hotels): Schedule (week grid, repeat days, copy last week, ✓/✗ for past shifts),
+  Payroll (week / quincena / month presets, hourly/daily/weekly pay, bonus/tips/advance/deduction, CSV, print),
+  Employees (no login). Gross only — IMSS/ISR not calculated.
