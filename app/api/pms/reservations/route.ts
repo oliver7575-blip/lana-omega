@@ -1,3 +1,4 @@
+import { quoteStay } from '@/lib/pms-quote'
 import { NextResponse, after } from 'next/server'
 import { addDaysIso, pushAriSafe } from '@/lib/pms-channex'
 import { dbError, forbidReadOnly, minStayError, otaNumberError, pmsCaller } from '@/lib/pms-staff'
@@ -56,6 +57,12 @@ export async function POST(req: Request) {
   if (payload.room_type_id && payload.check_in && payload.check_out) {
     const minErr = await minStayError(c, String(payload.room_type_id), String(payload.check_in), String(payload.check_out))
     if (minErr) return NextResponse.json({ error: minErr }, { status: 400 })
+  }
+  // No price typed: when the chosen rate plan has its own nightly prices (PMS → Rates), use them.
+  if (!str('total') && payload.room_type_id && payload.check_in && payload.check_out) {
+    const q = await quoteStay(c.db, c.tenantId, String(payload.check_in), String(payload.check_out))
+    const plan = 'error' in q ? null : q.options.find((o) => o.roomTypeId === payload.room_type_id)?.plans.find((p) => p.kind === String(payload.rate_plan ?? 'standard'))
+    if (plan?.ownPrice) payload.total = String(plan.net)
   }
   const { data, error } = await c.db.rpc('pms_create_reservation', { p_tenant: c.tenantId, p: payload })
   if (error) return dbError(error)

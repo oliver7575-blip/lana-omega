@@ -540,36 +540,13 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
       await noteChannelMoney(db, tenantId, resId, rev, room, net, who)
       ids.push(resId)
     } else {
-      // Modified: move dates / room type if needed, take the channel's price, refresh guest details.
+      // Modified: same reservation (and number) — new dates / stay length / room type, the channel's price, fresh guest details.
       const { data: cur } = await db.from('pms_reservations').select('check_in, check_out, pms_reservation_rooms(room_type_id, room_id)').eq('id', current.id).single()
       const rr = (cur?.pms_reservation_rooms as { room_type_id: string; room_id: string | null }[] | undefined)?.[0]
-      const nightsNow = (new Date(cur!.check_out + 'T00:00:00Z').getTime() - new Date(cur!.check_in + 'T00:00:00Z').getTime()) / DAY
-      const nightsNew = (new Date(checkOut + 'T00:00:00Z').getTime() - new Date(checkIn + 'T00:00:00Z').getTime()) / DAY
-      if (nightsNow !== nightsNew) {
-        // Stay length changed: replace the booking (cancel + recreate keeps all the rules in one place).
-        const { error: cErr } = await db.rpc('pms_cancel_reservation', { p_tenant: tenantId, p_res: current.id, p_by: who })
-        if (cErr) throw new Error(cErr.message)
-        const { data, error } = await db.rpc('pms_create_reservation', {
-          p_tenant: tenantId,
-          p: {
-            room_type_id: typeId, check_in: checkIn, check_out: checkOut, rate_plan: planOf(room.rate_plan_id),
-            source: sourceOf(rev.ota_name), channel_booking_id: rev.ota_reservation_code ?? rev.unique_id ?? '',
-            adults: String(room.occupancy?.adults ?? 1), children: String((room.occupancy?.children ?? 0) + (room.occupancy?.infants ?? 0)),
-            guest_name: guestName, guest_email: rev.customer?.mail ?? '', guest_phone: rev.customer?.phone ?? '',
-            guest_country: rev.customer?.country ?? '', notes: rev.notes ?? '', total: gross > 0 ? String(net) : '', created_by: who,
-          },
-        })
-        if (error) throw new Error(error.message)
-        const resId = (data as { id: string }).id
-        await db.from('pms_reservations').update({ channex_booking_id: cxKey }).eq('id', resId)
-        await noteChannelMoney(db, tenantId, resId, rev, room, net, who)
-        ids.push(resId)
-        continue
-      }
       const sameType = rr?.room_type_id === typeId
       const { error } = await db.rpc('pms_move_reservation', {
         p_tenant: tenantId, p_res: current.id, p_type: typeId, p_room: sameType ? rr?.room_id ?? null : null,
-        p_check_in: checkIn, p_mode: gross > 0 ? 'custom' : 'keep', p_net: gross > 0 ? net : null, p_by: who,
+        p_check_in: checkIn, p_check_out: checkOut, p_mode: gross > 0 ? 'custom' : 'keep', p_net: gross > 0 ? net : null, p_by: who,
       })
       if (error) throw new Error(error.message)
       await db.from('pms_reservations').update({
@@ -619,6 +596,13 @@ export async function pullBookings(tenantId: string): Promise<string> {
 
     if (stored?.result !== 'applied') {
       try {
+        // The stay's old dates free up when a booking changes: send those nights too.
+        const { data: before } = await db.from('pms_reservations').select('check_in, check_out').eq('tenant_id', tenantId)
+          .like('channex_booking_id', `${rev.booking_id}%`).neq('status', 'cancelled')
+        for (const r of before ?? []) {
+          if (!minDate || r.check_in < minDate) minDate = r.check_in
+          if (!maxDate || r.check_out > maxDate) maxDate = r.check_out
+        }
         const ids = await applyRevision(db, tenantId, rev)
         if (rev.status === 'new') newBookings.push(...ids)
         await db.from('pms_channex_revisions').update({ result: 'applied', error: null, reservation_ids: ids, processed_at: new Date().toISOString() })

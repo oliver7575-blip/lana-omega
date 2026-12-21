@@ -17,7 +17,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
   await h.db.rpc('pms_expire_pending', { p_tenant: h.tenant.id, p_minutes: 40 })
   const adults = Math.max(1, Number(url.searchParams.get('adults') || 2))
   const children = Math.max(0, Number(url.searchParams.get('children') || 0))
-  const q = await quoteStay(h.db, h.tenant.id, checkIn, checkOut)
+  const q = await quoteStay(h.db, h.tenant.id, checkIn, checkOut, { online: true })
   if ('error' in q) return NextResponse.json({ hotel, error: q.error }, { status: 400 })
 
   // Party bigger than any single room → the page lets the guest combine rooms.

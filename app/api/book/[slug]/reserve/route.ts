@@ -55,7 +55,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   if ((mine ?? 0) + picks.length > 8 || (all ?? 0) + picks.length > 20) return NextResponse.json({ error: 'Too many unfinished bookings — please try again later or contact us' }, { status: 429 })
 
   // Re-check availability, capacity and price on the server (never trust the browser's numbers).
-  const q = await quoteStay(db, tenant.id, checkIn, checkOut)
+  const q = await quoteStay(db, tenant.id, checkIn, checkOut, { online: true })
   if ('error' in q) return NextResponse.json({ error: q.error }, { status: 400 })
   const perType = new Map<string, number>()
   for (const p of picks) {
@@ -83,6 +83,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
       p_tenant: tenant.id,
       p: {
         room_type_id: p.room_type_id, check_in: checkIn, check_out: checkOut, rate_plan: p.rate, source: 'direct',
+        // A rate plan's own nightly prices (PMS → Rates) — the database alone only knows the Standard price less the discount.
+        ...(plan.ownPrice ? { total: String(plan.net) } : {}),
         adults: String(p.adults), children: String(p.children), guest_name: name, guest_email: email, guest_phone: phone,
         guest_country: s('guest_country', 60), estimated_arrival: /^\d{2}:\d{2}$/.test(s('arrival', 5)) ? s('arrival', 5) : '',
         notes: s('notes', 1000), created_by: 'Booking page',

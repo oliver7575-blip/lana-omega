@@ -7,7 +7,7 @@ export async function GET(req: Request) {
   const a = await apiAuth(req, 'availability:read')
   if (a instanceof NextResponse) return a
   const u = new URL(req.url)
-  const q = await quoteStay(a.db, a.tenantId, u.searchParams.get('check_in') ?? '', u.searchParams.get('check_out') ?? '')
+  const q = await quoteStay(a.db, a.tenantId, u.searchParams.get('check_in') ?? '', u.searchParams.get('check_out') ?? '', { online: true })
   if ('error' in q) return err(400, q.error)
   return NextResponse.json({
     check_in: q.checkIn, check_out: q.checkOut, nights: q.nights, currency: 'MXN', taxes: { iva_pct: q.ivaPct, ish_pct: q.ishPct },
