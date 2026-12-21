@@ -273,6 +273,8 @@ export interface AriScope {
   dates?: Set<string>
   /** Only these room types. Omitted / null = all. */
   typeIds?: Set<string> | null
+  /** Exact changes as "roomTypeId|ratePlanId|date" ('*' = any). When set, only matching values are sent. */
+  keys?: Set<string>
 }
 
 export async function pushAri(tenantId: string, from?: string, to?: string, scope: AriScope = { availability: true, rates: true }): Promise<string> {
@@ -314,14 +316,19 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
     if (!t.channex_room_type_id) continue
     if (scope.typeIds && !scope.typeIds.has(t.id as string)) continue
     const units = (rooms.data ?? []).filter((r) => r.room_type_id === t.id).length
-    if (scope.availability) avail.push(...ranges<AvailabilityValue>(dates.map((d) => {
+    const k = scope.keys
+    const hit = (plan: string, d: string) => !k || k.has(`${t.id}|${plan}|${d}`) || k.has(`*|${plan}|${d}`) || (plan !== '*' && (k.has(`${t.id}|*|${d}`) || k.has(`*|*|${d}`)))
+    const typeDates = k ? dates.filter((d) => hit('*', d)) : dates
+    if (scope.availability && typeDates.length) avail.push(...ranges<AvailabilityValue>(typeDates.map((d) => {
       const free = Math.max(0, units - (soldOf.get(`${t.id}|${d}`) ?? 0))
       return { date: d, key: String(free), value: { property_id: conn.propertyId!, room_type_id: t.channex_room_type_id!, availability: free } }
     })))
     for (const p of scope.rates ? plans.data ?? [] : []) {
       const rp = ((p.channex_rate_plan_ids ?? {}) as Record<string, string>)[t.id]
       if (!rp) continue
-      restr.push(...ranges<RestrictionValue>(dates.map((d) => {
+      const planDates = k ? dates.filter((d) => hit(p.id as string, d)) : dates
+      if (!planDates.length) continue
+      restr.push(...ranges<RestrictionValue>(planDates.map((d) => {
         const r = rateOf.get(`${t.id}|${d}`)
         const o = planOf.get(`${p.id}|${t.id}|${d}`)
         const price = o?.price != null ? Number(o.price)
@@ -366,13 +373,14 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
  * Changes are queued until 12 s pass without a new one, then merged, so several edits close together become one call per kind,
  * with only the changed nights (Channex certification). Without dates: a full push of every night (setup).
  */
-export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[]) {
+export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[], planIds?: string[]) {
   const db = createServiceClient()
   try {
     if (!from || !to) { await pushAri(tenantId); return }
     const kinds = kind === 'all' ? (['availability', 'rates'] as const) : [kind]
     const { data: mine } = await db.from('channex_ari_queue').insert(kinds.map((k) => ({
       tenant_id: tenantId, kind: k, date_from: from, date_to: to < from ? from : to, room_type_ids: typeIds?.length ? typeIds : null,
+      rate_plan_ids: planIds?.length ? planIds : null,
     }))).select('id')
     const myLast = Math.max(...(mine ?? []).map((r) => Number(r.id)))
     // Wait for a quiet moment: while more changes keep arriving, the last one sends everything in one call.
@@ -388,20 +396,27 @@ export async function pushAriSafe(tenantId: string, from?: string, to?: string, 
 /** Takes every queued change of the hotel (atomically) and sends them: at most one call per kind. */
 export async function flushAri(tenantId: string) {
   const db = createServiceClient()
-  const { data: rows } = await db.from('channex_ari_queue').delete().eq('tenant_id', tenantId).select('kind, date_from, date_to, room_type_ids')
+  const { data: rows } = await db.from('channex_ari_queue').delete().eq('tenant_id', tenantId).select('kind, date_from, date_to, room_type_ids, rate_plan_ids')
   if (!rows?.length) return // another request already sent them
   for (const kind of ['availability', 'rates'] as const) {
     const mine = rows.filter((r) => r.kind === kind)
     if (!mine.length) continue
+    // Exactly what changed: room type × rate plan × night (not every combination of them).
     const dates = new Set<string>()
+    const keys = new Set<string>()
     let typeIds: Set<string> | null = new Set()
     for (const r of mine) {
-      for (let d = r.date_from as string; d <= (r.date_to as string); d = addDays(d, 1)) dates.add(d)
+      const ts = (r.room_type_ids as string[] | null) ?? ['*']
+      const ps = kind === 'rates' ? ((r.rate_plan_ids as string[] | null) ?? ['*']) : ['*']
+      for (let d = r.date_from as string; d <= (r.date_to as string); d = addDays(d, 1)) {
+        dates.add(d)
+        for (const t of ts) for (const pl of ps) keys.add(`${t}|${pl}|${d}`)
+      }
       if (!r.room_type_ids) typeIds = null
       else if (typeIds) for (const t of r.room_type_ids as string[]) typeIds.add(t)
     }
     const sorted = [...dates].sort()
-    await pushAri(tenantId, sorted[0], sorted[sorted.length - 1], { availability: kind === 'availability', rates: kind === 'rates', dates, typeIds })
+    await pushAri(tenantId, sorted[0], sorted[sorted.length - 1], { availability: kind === 'availability', rates: kind === 'rates', dates, typeIds, keys })
   }
 }
 
