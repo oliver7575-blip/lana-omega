@@ -45,6 +45,16 @@ export default function StaffPage() {
     setLoading(false)
   }
 
+  // Owners manage everyone; Admins only Observers.
+  const [myRole, setMyRole] = useState<string | null>(null)
+  const isOwner = myRole === 'owner'
+  useEffect(() => {
+    fetch('/api/shell').then((r) => r.json()).then((j: { role?: string }) => {
+      setMyRole(j.role ?? null)
+      if (j.role !== 'owner') setRole('observer')
+    }).catch(() => {})
+  }, [])
+
   useEffect(() => {
     loadStaff()
     fetch('/api/tenants').then((r) => r.json()).then((j: { tenants?: { tenant_id: string; name: string }[] }) => {
@@ -138,7 +148,7 @@ export default function StaffPage() {
               {s.phone ? ` · +${s.phone}` : ''}
             </span>
           </div>
-          <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>
+          {(isOwner || s.role === 'observer') && <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>}
         </div>
       ))}
 
@@ -152,8 +162,8 @@ export default function StaffPage() {
             <label>Role</label>
             <br />
             <select value={role} onChange={(e) => setRole(e.target.value)} style={{ padding: 6 }}>
-              <option value="owner">Owner</option>
-              <option value="admin">Admin</option>
+              {isOwner && <option value="owner">Owner</option>}
+              {isOwner && <option value="admin">Admin</option>}
               <option value="observer">Observer</option>
             </select>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>{ROLE_HELP[role]}</p>

@@ -21,9 +21,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const body = (await req.json().catch(() => ({}))) as { action?: string }
   if (body.action !== 'void') return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   const { data, error } = await c.db.from('pms_invoices').update({ status: 'void', voided_at: new Date().toISOString() })
-    .eq('id', id).eq('tenant_id', c.tenantId).eq('status', 'issued').select('reservation_id, number').maybeSingle()
+    .eq('id', id).eq('tenant_id', c.tenantId).eq('status', 'issued').select('reservation_id, number, folio').maybeSingle()
   if (error) return dbError(error)
   if (!data) return NextResponse.json({ error: 'Invoice not found or already void' }, { status: 404 })
-  await c.db.from('pms_reservation_events').insert({ tenant_id: c.tenantId, reservation_id: data.reservation_id, event_type: 'invoice_void', detail: `Invoice #${data.number} voided`, by_whom: c.who })
+  await c.db.from('pms_reservation_events').insert({ tenant_id: c.tenantId, reservation_id: data.reservation_id, event_type: 'invoice_void', detail: `Invoice ${data.folio ?? `#${data.number}`} voided`, by_whom: c.who })
   return NextResponse.json({ ok: true })
 }

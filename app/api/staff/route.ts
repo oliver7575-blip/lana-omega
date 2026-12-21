@@ -140,6 +140,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Choose a role: Owner, Admin or Observer' }, { status: 400 })
   }
   const finalRole = role
+  // Only an Owner can add Owners or Admins; an Admin can add Observers.
+  if ((finalRole === 'owner' || finalRole === 'admin') && callerRow.role !== 'owner') {
+    return NextResponse.json({ error: 'Only an Owner can add Owners or Admins.' }, { status: 403 })
+  }
   if (finalRole === 'observer' && Array.isArray(body.hotelIds) && body.hotelIds.length === 0) {
     return NextResponse.json({ error: 'Choose at least one hotel for the Observer' }, { status: 400 })
   }
@@ -278,6 +282,11 @@ export async function DELETE(request: Request) {
 
   if (targetRow.tenant_id !== callerRow.tenant_id) {
     return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
+  }
+
+  // Only an Owner can remove Owners or Admins; an Admin can remove Observers.
+  if ((targetRow.role === 'owner' || targetRow.role === 'admin') && callerRow.role !== 'owner') {
+    return NextResponse.json({ error: 'Only an Owner can remove Owners or Admins.' }, { status: 403 })
   }
 
   if (targetRow.role === 'owner') {

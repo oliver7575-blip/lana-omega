@@ -353,7 +353,7 @@ export default function PosPage() {
           <p className="mt-0.5 text-base font-bold">{title}</p>
           <p className="text-[11px]" style={{ color: '#6b6a58' }}>
             {cur?.opened_at && cur.id !== 'pending' ? `Opened ${new Date(cur.opened_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' })}` : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City' })}
-            {cur && cur.id !== 'pending' ? ` · Bill ${cur.id.slice(0, 6).toUpperCase()}` : ''}
+            {cur && cur.id !== 'pending' ? ' · Open bill' : ''}
           </p>
           {sel.kind === 'room' && selGuest && <p className="text-[11px]" style={{ color: '#6b6a58' }}>Guest: {selGuest.guestName}</p>}
         </div>

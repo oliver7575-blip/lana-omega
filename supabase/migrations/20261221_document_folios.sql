@@ -1,0 +1,3 @@
+-- Folios: B26-00042 (bar bills, assigned when paid), H26-00042 (hotel invoices, assigned when issued).
+-- One running number per series per year per hotel (Mexico City year). APPLIED to escalon-pms.
+-- (Same SQL as applied; see doc_counters, next_folio, pos_tabs_assign_folio, pms_invoices_assign_folio.)

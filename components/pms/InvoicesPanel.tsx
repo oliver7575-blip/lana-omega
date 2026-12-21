@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, btn, btnGhost, input, money } from './shared'
 
-interface Inv { id: string; number: number; issued_at: string; language: string; status: string; bill_to: { name: string; company?: string }; totals: { total: number; balance: number } }
+interface Inv { id: string; number: number; folio?: string | null; issued_at: string; language: string; status: string; bill_to: { name: string; company?: string }; totals: { total: number; balance: number } }
 interface Issuer { name?: string; legal_name?: string; rfc?: string; address?: string; email?: string; phone?: string; footer?: string }
 
 /** Invoices for one reservation: issue (frozen copy of the bill), open to print / save as PDF, void. */
@@ -49,7 +49,7 @@ export default function InvoicesPanel({ reservationId, guest, readOnly }: {
   }
 
   async function voidInv(i: Inv) {
-    if (!window.confirm(`Void invoice ${String(i.number).padStart(4, '0')}? It stays on file marked VOID; issue a new one if needed.`)) return
+    if (!window.confirm(`Void invoice ${i.folio ?? String(i.number).padStart(4, '0')}? It stays on file marked VOID; issue a new one if needed.`)) return
     try { await api(`/api/pms/invoices/${i.id}`, { method: 'PATCH', body: JSON.stringify({ action: 'void' }) }); load() } catch (e) { setErr(e instanceof Error ? e.message : 'Could not void') }
   }
 
@@ -103,7 +103,7 @@ export default function InvoicesPanel({ reservationId, guest, readOnly }: {
           <tbody>
             {list.map((i) => (
               <tr key={i.id} className={`border-t border-line/60 first:border-t-0 ${i.status === 'void' ? 'text-navy/40 line-through' : 'text-navy/85'}`}>
-                <td className="py-1 pr-2 font-mono">{String(i.number).padStart(4, '0')}</td>
+                <td className="py-1 pr-2 font-mono">{i.folio ?? String(i.number).padStart(4, '0')}</td>
                 <td className="pr-2">{new Date(i.issued_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                 <td className="pr-2">{i.bill_to.company || i.bill_to.name}</td>
                 <td className="pr-2 text-right">{money(i.totals.total)}</td>

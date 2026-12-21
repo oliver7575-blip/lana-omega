@@ -91,7 +91,7 @@ export default function PosReportsPage() {
 
   function csv() {
     const head = ['date', 'time', 'bill', 'paid', 'place', 'staff', 'category', 'item', 'qty', 'amount_mxn', 'refunded']
-    const rows = filtered.map((l) => [l.day, new Date(l.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' }), l.bill.slice(0, 8),
+    const rows = filtered.map((l) => [l.day, new Date(l.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' }), l.bill,
       METHOD[l.method] ?? l.method, l.place, l.staff, l.category, l.item, l.qty, l.amount.toFixed(2), l.refunded ? 'yes' : ''])
     const text = [head, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')

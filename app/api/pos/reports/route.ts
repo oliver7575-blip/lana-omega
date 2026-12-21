@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   const end = new Date(new Date(`${to}T00:00:00-06:00`).getTime() + 86400000).toISOString()
 
   const [tabs, charges, tables, taxRate] = await Promise.all([
-    c.db.from('pos_tabs').select('id, slot, items, closed_at, closed_by, paid_method, refunded_lines')
+    c.db.from('pos_tabs').select('id, folio, slot, items, closed_at, closed_by, paid_method, refunded_lines')
       .eq('tenant_id', c.tenantId).eq('kind', 'table').eq('status', 'paid').gte('closed_at', start).lt('closed_at', end).limit(5000),
     c.db.from('pos_charges').select('id, room, guest_name, items, status, staff_email, created_at, voided_lines')
       .eq('tenant_id', c.tenantId).in('status', ['posted', 'voided']).gte('created_at', start).lt('created_at', end).limit(5000),
@@ -48,7 +48,7 @@ export async function GET(req: Request) {
     const gone = new Set((t.refunded_lines as number[] | null) ?? [])
     const { day: d, hour } = local(t.closed_at as string)
     ;((t.items as Item[] | null) ?? []).forEach((i, n) => lines.push({
-      bill: t.id as string, source: 'table', at: t.closed_at as string, day: d, hour,
+      bill: (t.folio as string | null) ?? (t.id as string).slice(0, 6).toUpperCase(), source: 'table', at: t.closed_at as string, day: d, hour,
       method: (t.paid_method as string) || 'cash', staff: (t.closed_by as string) || '—', place: tableName(t.slot as number),
       item: i.name, category: i.category || 'Other', qty: Number(i.quantity) || 0,
       amount: Math.round(Number(i.price) * Number(i.quantity) * 100) / 100, refunded: gone.has(n),
@@ -59,7 +59,7 @@ export async function GET(req: Request) {
     const all = ch.status === 'voided'
     const { day: d, hour } = local(ch.created_at as string)
     ;((ch.items as Item[] | null) ?? []).forEach((i, n) => lines.push({
-      bill: ch.id as string, source: 'room', at: ch.created_at as string, day: d, hour,
+      bill: (ch.id as string).slice(0, 6).toUpperCase(), source: 'room', at: ch.created_at as string, day: d, hour,
       method: 'room', staff: (ch.staff_email as string) || '—', place: ch.room ? `Room ${String(ch.room).replace(/^room\s*/i, '')}` : 'Room',
       item: i.name, category: i.category || 'Other', qty: Number(i.quantity) || 0,
       amount: Math.round(Number(i.price) * Number(i.quantity) * 100) / 100, refunded: all || gone.has(n),

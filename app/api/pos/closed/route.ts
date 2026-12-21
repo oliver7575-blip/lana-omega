@@ -16,7 +16,7 @@ export async function GET(req: Request) {
 
   const [tabs, charges] = await Promise.all([
     c.db.from('pos_tabs')
-      .select('id, slot, items, status, note, opened_at, closed_at, reopened_at, closed_by, paid_method, paid_amount, pay_intent, refunded_amount, refunded_lines, refunds, credit, credit_method')
+      .select('id, folio, slot, items, status, note, opened_at, closed_at, reopened_at, closed_by, paid_method, paid_amount, pay_intent, refunded_amount, refunded_lines, refunds, credit, credit_method')
       .eq('tenant_id', c.tenantId).eq('kind', 'table').in('status', ['paid', 'reopened'])
       .gte('closed_at', start).lt('closed_at', end).order('closed_at', { ascending: false }).limit(300),
     c.db.from('pos_charges')

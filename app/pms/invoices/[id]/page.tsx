@@ -4,7 +4,7 @@ import { use, useEffect, useState } from 'react'
 import type { BillTo, InvoiceLine, InvoiceTotals, Issuer } from '@/lib/pms-invoice'
 
 interface Invoice {
-  id: string; number: number; issued_at: string; language: 'es' | 'en'; status: 'issued' | 'void'
+  id: string; number: number; folio?: string | null; issued_at: string; language: 'es' | 'en'; status: 'issued' | 'void'
   issuer: Issuer; bill_to: BillTo; totals: InvoiceTotals
   lines: { stay: { code: string; check_in: string; check_out: string; adults: number; children: number }; charges: InvoiceLine[]; payments: InvoiceLine[] }
 }
@@ -89,7 +89,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
           </div>
           <div className="sm:text-right print:text-right">
             <p className="text-[17px] font-semibold uppercase tracking-wide sm:text-[20px]">{t.title}</p>
-            <p>{t.number}: <span className="font-semibold">{String(inv.number).padStart(4, '0')}</span></p>
+            <p>{t.number}: <span className="font-semibold">{inv.folio ?? String(inv.number).padStart(4, '0')}</span></p>
             <p>{t.date}: {d(inv.issued_at)}</p>
           </div>
         </header>

@@ -7,7 +7,7 @@ import ReceiptPrompt from '@/components/pos/ReceiptPrompt'
 interface Line { itemId?: string; name: string; price: number; quantity: number }
 interface Refund { at: string; by: string | null; amount: number; lines: number[]; method: string; stripe_refund?: string }
 interface TabBill {
-  id: string; slot: number; items: Line[]; status: 'paid' | 'reopened'; note: string | null
+  id: string; folio?: string | null; slot: number; items: Line[]; status: 'paid' | 'reopened'; note: string | null
   opened_at: string; closed_at: string; reopened_at: string | null; closed_by: string | null
   paid_method: string | null; paid_amount: number | string | null; pay_intent: string | null
   refunded_amount: number | string; refunded_lines: number[]; refunds: Refund[]; credit_held?: number; credit?: number | string | null; credit_method?: string | null
@@ -186,6 +186,7 @@ export default function ClosedBillsPage() {
                 <button className="flex w-full flex-wrap items-center justify-between gap-2 p-3 text-left" onClick={() => setOpen(isOpen ? null : t.id)}>
                   <span>
                     <b className="text-base">{tableName(t.slot)}</b>
+                    {t.folio && <span className="ml-2 font-mono text-xs" style={{ color: C.mute }}>{t.folio}</span>}
                     <span className="ml-2 text-sm" style={{ color: C.mute }}>{time(t.closed_at)} · {t.items.reduce((s, i) => s + i.quantity, 0)} items</span>
                   </span>
                   <span className="flex items-center gap-2">

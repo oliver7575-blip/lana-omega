@@ -19,7 +19,7 @@ export async function emailBarReceipt(db: DB, tenantId: string, tabId: string, t
   const email = to.trim()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { ok: false, status: 400, message: 'Enter a valid email address.' }
   const [{ data: t }, { data: hotel }, tables, rate] = await Promise.all([
-    db.from('pos_tabs').select('id, slot, items, status, closed_at, paid_method, paid_amount, refunded_amount, refunded_lines').eq('id', tabId).eq('tenant_id', tenantId).maybeSingle(),
+    db.from('pos_tabs').select('id, folio, slot, items, status, closed_at, paid_method, paid_amount, refunded_amount, refunded_lines').eq('id', tabId).eq('tenant_id', tenantId).maybeSingle(),
     db.from('tenants').select('name').eq('id', tenantId).single(),
     getTables(db, tenantId),
     posTaxRate(db, tenantId),
@@ -50,7 +50,7 @@ export async function emailBarReceipt(db: DB, tenantId: string, tabId: string, t
   const html = `<div style="background:#f1efe9;padding:24px 12px"><div style="max-width:420px;margin:0 auto;background:#f4f1e4;color:#1d2014;padding:22px 22px 18px;border-radius:14px;font-family:Menlo,Consolas,monospace;font-size:13px">
 <p style="text-align:center;margin:0;font-weight:bold;letter-spacing:.3em;text-transform:uppercase;font-size:11px">${esc(name)} · Bar</p>
 <p style="text-align:center;margin:4px 0 0;font-weight:bold;font-size:16px">${L.title}</p>
-<p style="text-align:center;margin:2px 0 0;color:#6b6a58;font-size:11px">${esc(place)} · ${when} · ${String(t.id).slice(0, 6).toUpperCase()}</p>
+<p style="text-align:center;margin:2px 0 0;color:#6b6a58;font-size:11px">${esc(place)} · ${when} · ${esc(String(t.folio ?? String(t.id).slice(0, 6).toUpperCase()))}</p>
 <hr style="border:0;border-top:1px dashed #9c9a84;margin:12px 0">
 <table style="width:100%;border-collapse:collapse">${rows}</table>
 <hr style="border:0;border-top:1px dashed #9c9a84;margin:12px 0">

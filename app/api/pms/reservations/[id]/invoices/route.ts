@@ -7,7 +7,7 @@ export async function GET(_r: Request, { params }: { params: Promise<{ id: strin
   const { id } = await params
   const c = await pmsCaller()
   if (c instanceof NextResponse) return c
-  const { data, error } = await c.db.from('pms_invoices').select('id, number, issued_at, language, bill_to, totals, status')
+  const { data, error } = await c.db.from('pms_invoices').select('id, number, folio, issued_at, language, bill_to, totals, status')
     .eq('tenant_id', c.tenantId).eq('reservation_id', id).order('number', { ascending: false })
   if (error) return dbError(error, 500)
   return NextResponse.json({ invoices: data ?? [] })
@@ -45,9 +45,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { data, error } = await c.db.from('pms_invoices').insert({
       tenant_id: c.tenantId, reservation_id: id, number: n as number, language: body.language === 'en' ? 'en' : 'es',
       issuer, bill_to: billTo, lines: { stay, charges: lines, payments }, totals, created_by: c.who,
-    }).select('id, number').single()
+    }).select('id, number, folio').single()
     if (!error) {
-      await c.db.from('pms_reservation_events').insert({ tenant_id: c.tenantId, reservation_id: id, event_type: 'invoice', detail: `Invoice #${data.number} issued`, by_whom: c.who })
+      await c.db.from('pms_reservation_events').insert({ tenant_id: c.tenantId, reservation_id: id, event_type: 'invoice', detail: `Invoice ${data.folio ?? `#${data.number}`} issued`, by_whom: c.who })
       return NextResponse.json({ invoice: data })
     }
     if (!String(error.message).includes('duplicate')) return dbError(error, 500)
