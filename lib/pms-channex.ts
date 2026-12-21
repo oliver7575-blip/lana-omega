@@ -60,7 +60,10 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
   const { conn, row } = cx
   const steps: string[] = []
 
-  const { data: tenant } = await db.from('tenants').select('name, timezone').eq('id', tenantId).single()
+  const { data: tenant } = await db.from('tenants').select('name, timezone, booking_config').eq('id', tenantId).single()
+  const bc = (tenant?.booking_config ?? {}) as { currency?: string; country?: string }
+  const currency = bc.currency || 'MXN'
+  const typeTitle = (n: string) => (/^[A-Z0-9]{1,2}$/.test(n) ? `Type ${n}` : n)
 
   // Property
   if (!conn.propertyId) {
@@ -69,10 +72,10 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
       body: JSON.stringify({
         property: {
           title: tenant?.name ?? 'Hotel',
-          currency: 'MXN',
+          currency,
           timezone: tenant?.timezone ?? 'America/Mexico_City',
           property_type: 'hotel',
-          country: 'MX',
+          country: bc.country || 'MX',
           // Omega's minimum stay is "minimum nights for arrivals that day".
           settings: { min_stay_type: 'arrival' },
         },
@@ -94,7 +97,7 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
     const body = {
       room_type: {
         property_id: conn.propertyId,
-        title: `Type ${t.name}`,
+        title: typeTitle(t.name as string),
         count_of_rooms: Math.max(1, count),
         occ_adults: Math.max(1, Number(t.max_adults)),
         occ_children: Number(t.max_children) || 0,
@@ -125,10 +128,10 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
         method: 'POST',
         body: JSON.stringify({
           rate_plan: {
-            title: `${p.name} · Type ${t.name}`,
+            title: `${p.name} · ${typeTitle(t.name as string)}`,
             property_id: conn.propertyId,
             room_type_id: t.channex_room_type_id,
-            currency: 'MXN',
+            currency,
             sell_mode: 'per_room',
             rate_mode: 'manual',
             options: [{ occupancy: Math.max(1, Number(t.max_adults)), is_primary: true, rate: 0 }],
@@ -247,18 +250,22 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
   const end = to && to < addDays(today, ARI_DAYS) ? to : addDays(today, ARI_DAYS)
   if (end < start) return 'Nothing to send (past dates)'
 
-  const [types, rooms, rates, sold, plans] = await Promise.all([
+  const [types, rooms, rates, sold, plans, planRates] = await Promise.all([
     db.from('pms_room_types').select('id, name, channex_room_type_id').eq('tenant_id', tenantId).eq('active', true),
     db.from('pms_rooms').select('room_type_id').eq('tenant_id', tenantId).eq('active', true),
-    db.from('pms_rates').select('room_type_id, night, price, min_stay, closed, closed_to_arrival, closed_to_departure')
+    db.from('pms_rates').select('room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
       .eq('tenant_id', tenantId).gte('night', start).lte('night', end).limit(20000),
     db.from('pms_room_nights').select('room_type_id, night').eq('tenant_id', tenantId).gte('night', start).lte('night', end).limit(50000),
-    db.from('pms_rate_plans').select('kind, discount_pct, min_nights, channex_rate_plan_ids').eq('tenant_id', tenantId).eq('active', true),
+    db.from('pms_rate_plans').select('id, kind, discount_pct, min_nights, channex_rate_plan_ids').eq('tenant_id', tenantId).eq('active', true),
+    db.from('pms_plan_rates').select('rate_plan_id, room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
+      .eq('tenant_id', tenantId).gte('night', start).lte('night', end).limit(50000),
   ])
-  const err = types.error || rooms.error || rates.error || sold.error || plans.error
+  const err = types.error || rooms.error || rates.error || sold.error || plans.error || planRates.error
   if (err) throw new Error(err.message)
 
   const rateOf = new Map((rates.data ?? []).map((r) => [`${r.room_type_id}|${r.night}`, r]))
+  // A rate plan's own price / restrictions for a night override the room type's.
+  const planOf = new Map((planRates.data ?? []).map((r) => [`${r.rate_plan_id}|${r.room_type_id}|${r.night}`, r]))
   const soldOf = new Map<string, number>()
   for (const s of sold.data ?? []) soldOf.set(`${s.room_type_id}|${s.night}`, (soldOf.get(`${s.room_type_id}|${s.night}`) ?? 0) + 1)
 
@@ -281,15 +288,19 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
       if (!rp) continue
       restr.push(...ranges<RestrictionValue>(dates.map((d) => {
         const r = rateOf.get(`${t.id}|${d}`)
-        const price = r?.price != null ? Math.round(Number(r.price) * (1 - Number(p.discount_pct) / 100) * 100) / 100 : null
+        const o = planOf.get(`${p.id}|${t.id}|${d}`)
+        const price = o?.price != null ? Number(o.price)
+          : r?.price != null ? Math.round(Number(r.price) * (1 - Number(p.discount_pct) / 100) * 100) / 100 : null
         // No price or closed → not for sale on the channels.
-        const stop = !price || price <= 0 || !!r?.closed
+        const stop = !price || price <= 0 || !!(o?.closed ?? r?.closed)
+        const maxStay = o?.max_stay ?? r?.max_stay ?? null
         const v = {
           property_id: conn.propertyId!, rate_plan_id: rp,
-          ...(stop ? {} : { rate: price!.toFixed(2) }),
-          min_stay_arrival: Math.max(Number(r?.min_stay ?? 1), Number(p.min_nights)),
-          closed_to_arrival: !!r?.closed_to_arrival,
-          closed_to_departure: !!r?.closed_to_departure,
+          ...(price && price > 0 ? { rate: price.toFixed(2) } : {}),
+          min_stay_arrival: Math.max(Number(o?.min_stay ?? r?.min_stay ?? 1), Number(p.min_nights)),
+          max_stay: maxStay ? Number(maxStay) : 0,
+          closed_to_arrival: !!(o?.closed_to_arrival ?? r?.closed_to_arrival),
+          closed_to_departure: !!(o?.closed_to_departure ?? r?.closed_to_departure),
           stop_sell: stop,
         }
         return { date: d, key: JSON.stringify(v), value: v }
@@ -298,14 +309,17 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
   }
 
   const warnings: string[] = []
+  const tasks: string[] = []
   for (const [path, values] of [['/availability', avail], ['/restrictions', restr]] as const) {
     if (!values.length) continue
-    for (let i = 0; i < values.length; i += 500) {
-      const res = await channex<{ meta?: { warnings?: unknown[] } }>(conn, path, { method: 'POST', body: JSON.stringify({ values: values.slice(i, i + 500) }) })
+    // One call per kind (Channex certification); very large full syncs are split in big chunks.
+    for (let i = 0; i < values.length; i += 2000) {
+      const res = await channex<{ data?: { id?: string }[]; meta?: { warnings?: unknown[] } }>(conn, path, { method: 'POST', body: JSON.stringify({ values: values.slice(i, i + 2000) }) })
+      for (const t of res.data ?? []) if (t?.id) tasks.push(`${path.slice(1)} task ${t.id}`)
       for (const w of res.meta?.warnings ?? []) warnings.push(JSON.stringify(w).slice(0, 200))
     }
   }
-  const summary = `${start} → ${end}: ${avail.length} availability + ${restr.length} rate ranges sent${warnings.length ? ` · ${warnings.length} warnings: ${warnings.slice(0, 3).join(' | ')}` : ''}`
+  const summary = `${start} → ${end}: ${avail.length} availability + ${restr.length} rate ranges sent${tasks.length ? ` · ${tasks.join(' · ')}` : ''}${warnings.length ? ` · ${warnings.length} warnings: ${warnings.slice(0, 3).join(' | ')}` : ''}`
   await logChannex(db, tenantId, 'ari', warnings.length === 0, summary)
   return summary
 }
@@ -314,7 +328,7 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
  * Sends a change to Channex after something changed in the PMS (never throws).
  * kind: 'availability' (bookings, blocks), 'rates' (prices, restrictions) or 'all'.
  * `to` is inclusive for rates; for availability give the stay's check-out (the last night is the day before).
- * Changes are queued for a few seconds and merged, so several edits close together become one call per kind,
+ * Changes are queued until 5 s pass without a new one, then merged, so several edits close together become one call per kind,
  * with only the changed nights (Channex certification). Without dates: a full push of every night (setup).
  */
 export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[]) {
@@ -322,10 +336,14 @@ export async function pushAriSafe(tenantId: string, from?: string, to?: string, 
   try {
     if (!from || !to) { await pushAri(tenantId); return }
     const kinds = kind === 'all' ? (['availability', 'rates'] as const) : [kind]
-    await db.from('channex_ari_queue').insert(kinds.map((k) => ({
+    const { data: mine } = await db.from('channex_ari_queue').insert(kinds.map((k) => ({
       tenant_id: tenantId, kind: k, date_from: from, date_to: to < from ? from : to, room_type_ids: typeIds?.length ? typeIds : null,
-    })))
-    await new Promise((r) => setTimeout(r, 3000))
+    }))).select('id')
+    const myLast = Math.max(...(mine ?? []).map((r) => Number(r.id)))
+    // Wait for a quiet moment: while more changes keep arriving, the last one sends everything in one call.
+    await new Promise((r) => setTimeout(r, 5000))
+    const { data: newer } = await db.from('channex_ari_queue').select('id').eq('tenant_id', tenantId).gt('id', myLast).limit(1)
+    if (newer?.length) return
     await flushAri(tenantId)
   } catch (e) {
     await logChannex(db, tenantId, 'ari', false, (e as Error).message).catch(() => {})

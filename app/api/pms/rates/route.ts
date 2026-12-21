@@ -14,15 +14,17 @@ export async function GET(req: Request) {
   const days = Math.min(92, Math.max(1, Number(url.searchParams.get('days') || 31)))
   const to = iso(new Date(new Date(from + 'T00:00:00Z').getTime() + (days - 1) * DAY))
 
-  const [rates, sold] = await Promise.all([
-    c.db.from('pms_rates').select('room_type_id, night, price, min_stay, closed, closed_to_arrival, closed_to_departure')
+  const [rates, sold, planRates] = await Promise.all([
+    c.db.from('pms_rates').select('room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
       .eq('tenant_id', c.tenantId).gte('night', from).lte('night', to),
     c.db.from('pms_room_nights').select('room_type_id, night').eq('tenant_id', c.tenantId).gte('night', from).lte('night', to),
+    c.db.from('pms_plan_rates').select('rate_plan_id, room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
+      .eq('tenant_id', c.tenantId).gte('night', from).lte('night', to),
   ])
-  if (rates.error || sold.error) return dbError(rates.error || sold.error, 500)
+  if (rates.error || sold.error || planRates.error) return dbError(rates.error || sold.error || planRates.error, 500)
   const soldCount: Record<string, number> = {}
   for (const s of sold.data ?? []) soldCount[`${s.room_type_id}|${s.night}`] = (soldCount[`${s.room_type_id}|${s.night}`] ?? 0) + 1
-  return NextResponse.json({ from, to, days, rates: rates.data, sold: soldCount })
+  return NextResponse.json({ from, to, days, rates: rates.data, plan_rates: planRates.data, sold: soldCount })
 }
 
 /**
@@ -36,7 +38,9 @@ export async function POST(req: Request) {
   if (ro) return ro
   const b = (await req.json().catch(() => ({}))) as {
     room_type_ids?: string[]; from?: string; to?: string; weekdays?: number[]
-    price?: number | null; min_stay?: number; closed?: boolean; closed_to_arrival?: boolean; closed_to_departure?: boolean
+    price?: number | null; min_stay?: number | null; max_stay?: number | null; closed?: boolean | null; closed_to_arrival?: boolean | null; closed_to_departure?: boolean | null
+    /** Set to change one rate plan's own values (null in a field = follow the room type again). */
+    rate_plan_id?: string
   }
   if (!b.room_type_ids?.length || !b.from || !b.to || b.to < b.from) {
     return NextResponse.json({ error: 'Pick room types and a date range' }, { status: 400 })
@@ -58,6 +62,29 @@ export async function POST(req: Request) {
     if (!b.weekdays?.length || b.weekdays.includes(d.getUTCDay())) nights.push(iso(d))
   }
 
+  // A rate plan's own price / restrictions.
+  if (b.rate_plan_id) {
+    const { data: plan } = await c.db.from('pms_rate_plans').select('id').eq('tenant_id', c.tenantId).eq('id', b.rate_plan_id).maybeSingle()
+    if (!plan) return NextResponse.json({ error: 'Unknown rate plan' }, { status: 400 })
+    const keys = ['price', 'min_stay', 'max_stay', 'closed', 'closed_to_arrival', 'closed_to_departure'] as const
+    const given = keys.filter((k) => k in b)
+    if (!given.length) return NextResponse.json({ error: 'Nothing to change' }, { status: 400 })
+    const { data: existing } = await c.db.from('pms_plan_rates').select('*').eq('rate_plan_id', plan.id).in('room_type_id', typeIds).gte('night', b.from).lte('night', b.to)
+    const byKey = new Map((existing ?? []).map((r) => [`${r.room_type_id}|${r.night}`, r]))
+    const rows = typeIds.flatMap((typeId) => nights.map((night) => {
+      const old = (byKey.get(`${typeId}|${night}`) ?? {}) as Record<string, unknown>
+      const row: Record<string, unknown> = { tenant_id: c.tenantId, rate_plan_id: plan.id, room_type_id: typeId, night, updated_at: new Date().toISOString() }
+      for (const k of keys) row[k] = given.includes(k) ? (b as Record<string, unknown>)[k] ?? null : old[k] ?? null
+      return row
+    }))
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await c.db.from('pms_plan_rates').upsert(rows.slice(i, i + 500), { onConflict: 'rate_plan_id,room_type_id,night' })
+      if (error) return dbError(error)
+    }
+    after(() => pushAriSafe(c.tenantId, b.from, b.to, 'rates', typeIds))
+    return NextResponse.json({ ok: true, updated: rows.length })
+  }
+
   // Keep the fields not being changed.
   const { data: existing } = await c.db.from('pms_rates').select('*').eq('tenant_id', c.tenantId)
     .in('room_type_id', typeIds).gte('night', b.from).lte('night', b.to)
@@ -69,6 +96,7 @@ export async function POST(req: Request) {
       tenant_id: c.tenantId, room_type_id: typeId, night,
       price: b.price !== undefined ? b.price : old.price ?? null,
       min_stay: b.min_stay ?? old.min_stay ?? 1,
+      max_stay: 'max_stay' in b ? (b.max_stay || null) : old.max_stay ?? null,
       closed: b.closed ?? old.closed ?? false,
       closed_to_arrival: b.closed_to_arrival ?? old.closed_to_arrival ?? false,
       closed_to_departure: b.closed_to_departure ?? old.closed_to_departure ?? false,
