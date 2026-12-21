@@ -45,6 +45,26 @@ export default function PmsCalendarPage() {
   const dragRef = useRef<{ b: Booking; offset: number } | null>(null)
   const dropRef = useRef<string | null>(null)
   const suppressClick = useRef(false)
+  // New reservation by two clicks: the check-in date, then the check-out date (same room row).
+  const [pick, setPick] = useState<{ rowKey: string; roomTypeId: string; roomId: string | null; checkIn: string } | null>(null)
+  const [pickHover, setPickHover] = useState<string | null>(null)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPick(null); setPickHover(null) } }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+  function clickCell(e: React.MouseEvent, roomTypeId: string, roomId: string | null, d: string) {
+    e.preventDefault()
+    if (suppressClick.current || drag) return
+    const rowKey = `${roomTypeId}|${roomId ?? ''}`
+    if (pick && pick.rowKey === rowKey && d > pick.checkIn) {
+      window.location.href = `/pms/reservations/new?check_in=${pick.checkIn}&check_out=${d}&room_type_id=${roomTypeId}${roomId ? `&room_id=${roomId}` : ''}`
+      return
+    }
+    // First click (or a click on another row / an earlier day): this is the check-in.
+    setPick({ rowKey, roomTypeId, roomId, checkIn: d })
+    setPickHover(null)
+  }
 
   useEffect(() => {
     function onMove(e: PointerEvent) {
@@ -154,13 +174,21 @@ export default function PmsCalendarPage() {
       const target = drag && dropAt?.startsWith(rowKey + '|') ? addDays(dropAt.split('|')[2], -drag.offset) : null
       const nights = drag ? nightsBetween(drag.b.checkIn, drag.b.checkOut) : 0
       const lit = target != null && d >= target && d < addDays(target, nights)
+      // Picking dates: the check-in cell, the nights up to the hovered check-out, and the check-out cell.
+      const inPick = pick?.rowKey === rowKey
+      const isIn = inPick && d === pick!.checkIn
+      const end = inPick && pickHover && pickHover > pick!.checkIn ? pickHover : null
+      const isNight = inPick && end != null && d > pick!.checkIn && d < end
+      const isOut = inPick && end === d
       return (
         <a key={d} href={`/pms/reservations/new?check_in=${d}&check_out=${addDays(d, 1)}&room_type_id=${roomTypeId}${roomId ? `&room_id=${roomId}` : ''}`}
           style={{ gridColumn: i + 2, gridRow: 1 }}
           data-cell={`${rowKey}|${d}`}
           draggable={false}
-          onClick={(e) => { if (suppressClick.current || drag) e.preventDefault() }}
-          className={`h-[26px] border-l border-line/60 hover:bg-white/5 ${lit ? 'bg-clay/30' : d === today ? 'bg-clay/10' : ''} ${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? 'bg-white/[0.02]' : ''}`} />
+          title={inPick && d > pick!.checkIn ? `Check-out ${fmtDate(d)} · ${nightsBetween(pick!.checkIn, d)} night${nightsBetween(pick!.checkIn, d) === 1 ? '' : 's'}` : pick ? 'Click the check-in date' : 'Click the check-in date, then the check-out date'}
+          onMouseEnter={() => { if (inPick) setPickHover(d) }}
+          onClick={(e) => clickCell(e, roomTypeId, roomId, d)}
+          className={`h-[26px] border-l border-line/60 hover:bg-white/5 ${isIn ? 'rounded-l-md bg-emerald-500/50' : isNight ? 'bg-emerald-500/25' : isOut ? 'rounded-r-md bg-emerald-500/40 ring-1 ring-inset ring-emerald-300/70' : lit ? 'bg-clay/30' : d === today ? 'bg-clay/10' : ''} ${[0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay()) ? 'bg-white/[0.02]' : ''}`} />
       )
     })
   }
@@ -172,6 +200,12 @@ export default function PmsCalendarPage() {
         <a href="/pms/reservations/new" className="esc-primary rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90"><span className="esc-plus" aria-hidden>+</span> New reservation</a>
       </div>
       <PmsTabs active="calendar" />
+      {pick && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-[13px] text-white">
+          <span>Check-in <b>{fmtDate(pick.checkIn)}</b>{pickHover && pickHover > pick.checkIn ? <> → check-out <b>{fmtDate(pickHover)}</b> · {nightsBetween(pick.checkIn, pickHover)} night{nightsBetween(pick.checkIn, pickHover) === 1 ? '' : 's'}</> : ' — now click the check-out date in the same row'}</span>
+          <button className="ml-auto rounded px-2 py-0.5 text-[12px] text-navy/70 hover:bg-white/10" onClick={() => { setPick(null); setPickHover(null) }}>Cancel (Esc)</button>
+        </div>
+      )}
 
       {data && (
         <div className="esc-kpis mb-3 flex flex-wrap gap-2 text-[12px]">
