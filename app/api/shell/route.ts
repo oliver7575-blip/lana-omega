@@ -32,6 +32,7 @@ export async function GET() {
   return NextResponse.json({
     email: user.email ?? '',
     readOnly: staff.role === 'observer',
+    role: staff.role,
     tenantName: tenant?.name ?? '',
     brand: tenant?.slug === 'lalo' ? 'lalo' : '',
     pms: (pmsRows ?? []).some((r) => r.integration_type === 'pms_cloudbeds') ? 'cloudbeds' : (pmsRows ?? []).some((r) => r.integration_type === 'pms_lodgify') ? 'lodgify' : null,

@@ -137,6 +137,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Choose a role: Owner, Admin, Observer, Cleaning or Maintenance' }, { status: 400 })
   }
   const finalRole = role
+  // Only an Owner can add Owners or Admins; an Admin can add Observers.
+  if ((finalRole === 'owner' || finalRole === 'admin') && callerRow.role !== 'owner') {
+    return NextResponse.json({ error: 'Only an Owner can add Owners or Admins.' }, { status: 403 })
+  }
   if (finalRole === 'observer' && Array.isArray(body.hotelIds) && body.hotelIds.length === 0) {
     return NextResponse.json({ error: 'Choose at least one hotel for the Observer' }, { status: 400 })
   }
@@ -277,6 +281,11 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
   }
 
+  // Only an Owner can remove Owners or Admins; an Admin can remove Observers.
+  if ((targetRow.role === 'owner' || targetRow.role === 'admin') && callerRow.role !== 'owner') {
+    return NextResponse.json({ error: 'Only an Owner can remove Owners or Admins.' }, { status: 403 })
+  }
+
   if (targetRow.role === 'owner') {
     const { count } = await serviceClient
       .from('staff_users')
@@ -312,7 +321,7 @@ export async function DELETE(request: Request) {
   return NextResponse.json({ success: true })
 }
 
-/** Change a panel login's role (Owner / Admin / Observer). PATCH { staffId, role } */
+/** Change a panel login's role (Owner / Admin / Observer). Owners only. PATCH { staffId, role } */
 export async function PATCH(request: Request) {
   const supabase = await createClient()
   const {
@@ -321,8 +330,8 @@ export async function PATCH(request: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { data: callerRow } = await supabase.from('staff_users').select('id, role, tenant_id').eq('auth_uid', user.id).single()
-  if (!callerRow || !['owner', 'admin'].includes(callerRow.role)) {
-    return NextResponse.json({ error: 'Only owners or admins can change roles' }, { status: 403 })
+  if (!callerRow || callerRow.role !== 'owner') {
+    return NextResponse.json({ error: 'Only an Owner can change roles' }, { status: 403 })
   }
 
   const { staffId, role } = (await request.json().catch(() => ({}))) as { staffId?: string; role?: string }
@@ -338,9 +347,6 @@ export async function PATCH(request: Request) {
   if (!PANEL_ROLES.includes(target.role)) return NextResponse.json({ error: 'Cleaning and maintenance logins have no panel role to change' }, { status: 400 })
 
   const touchesOwner = target.role === 'owner' || role === 'owner'
-  if (touchesOwner && callerRow.role !== 'owner') {
-    return NextResponse.json({ error: 'Only an owner can make or change an owner' }, { status: 403 })
-  }
   if (target.role === 'owner') {
     const { count } = await db.from('staff_users').select('id', { count: 'exact', head: true }).eq('tenant_id', callerRow.tenant_id).eq('role', 'owner')
     if ((count ?? 0) <= 1) return NextResponse.json({ error: 'Cannot change the last owner of a hotel' }, { status: 400 })
@@ -350,7 +356,7 @@ export async function PATCH(request: Request) {
   let ids = [target.id as string]
   if (!touchesOwner) {
     const { data: mine } = await supabase.rpc('my_tenants')
-    const managed = ((mine ?? []) as { tenant_id: string; role: string }[]).filter((t) => ['owner', 'admin'].includes(t.role)).map((t) => t.tenant_id)
+    const managed = ((mine ?? []) as { tenant_id: string; role: string }[]).filter((t) => t.role === 'owner').map((t) => t.tenant_id)
     const { data: rows } = await db.from('staff_users').select('id, role, tenant_id').eq('auth_uid', target.auth_uid)
     ids = (rows ?? []).filter((r) => managed.includes(r.tenant_id as string) && PANEL_ROLES.includes(r.role as string) && r.role !== 'owner').map((r) => r.id as string)
     if (!ids.includes(target.id as string)) ids.push(target.id as string)

@@ -1,3 +1,4 @@
+import { ownerOnly } from '@/lib/owner-only'
 import { parseEscalationContacts, type EscalationContact } from '@/lib/escalation-contacts'
 import { normalizePhone } from '@/lib/phone'
 import { NextResponse } from 'next/server'
@@ -39,6 +40,8 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const notOwner = await ownerOnly()
+  if (notOwner) return notOwner
   const supabase = await createClient()
 
   const {

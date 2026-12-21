@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { ownerOnly } from '@/lib/owner-only'
 import { decryptCredentials, type EncryptedPayload } from '@/lib/crypto'
 import { pmsFromIntegration } from '@/lib/pms'
 import { checkInstagram, instagramConnection } from '@/lib/instagram'
@@ -114,6 +115,8 @@ async function checkAnthropicAdmin(credentials: EncryptedPayload): Promise<Check
 const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram']
 
 export async function POST(request: Request) {
+  const notOwner = await ownerOnly()
+  if (notOwner) return notOwner
   const supabase = await createClient()
 
   const {

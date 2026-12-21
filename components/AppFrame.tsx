@@ -32,6 +32,7 @@ const LEGACY = ['/settings', '/staff', '/waitlist', '/integrations', '/automatio
 interface ShellInfo {
   email: string
   readOnly?: boolean
+  role?: string
   tenantName: string
   tenantId?: string
   tenants?: { id: string; name: string }[]
@@ -163,6 +164,16 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     router.refresh()
   }
 
+  // Settings and Integrations: Owner only. Admins see them greyed out, with no link.
+  const notOwner = !!info && info.role !== 'owner'
+  const ownerItem = (href: string, label: string, Icon: typeof MailIcon, active: boolean) => notOwner ? (
+    <span title="Owner only" aria-disabled="true" className="flex cursor-not-allowed select-none items-center gap-3 rounded-lg px-3 py-2 text-sm text-navy/30">
+      <Icon className="shrink-0 opacity-40" />
+      <span className="flex-1">{label}</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+    </span>
+  ) : item(href, label, Icon, active)
+  const ownerBlocked = notOwner && (pathname.startsWith('/settings') || pathname.startsWith('/integrations'))
   const item = (href: string, label: string, Icon: typeof MailIcon, active: boolean, badge?: number) => (
     <Link
       href={href}
@@ -256,7 +267,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {!info?.readOnly && item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
         {!info?.readOnly && item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
         {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
-        {!info?.readOnly && item('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
+        {!info?.readOnly && ownerItem('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
         {info?.brand === 'lalo'
           ? !info?.readOnly && item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : !info?.readOnly && item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
@@ -269,7 +280,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {item('/waitlist', 'Waitlist', ListIcon, pathname.startsWith('/waitlist'))}
         {!info?.readOnly && item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
         {!info?.readOnly && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
-        {!info?.readOnly && item('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
+        {!info?.readOnly && ownerItem('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
         <EnableNotifications compact />
         <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
           <div className="inline-flex rounded-full border border-line p-[2px]">
@@ -336,7 +347,14 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className={`min-w-0 flex-1 ${pinned ? 'md:pl-[192px]' : ''}`}>
-        {selfStyled ? (
+        {ownerBlocked ? (
+          <div className="p-2 md:p-3"><div className="min-h-[calc(100vh-1.5rem)] rounded-2xl p-5" style={{ background: HOLO_BG }}>
+            <div className="mx-auto mt-16 max-w-md text-center">
+              <p className="text-lg font-semibold text-white">Owner only</p>
+              <p className="mt-1 text-sm text-navy/60">Settings and Integrations can only be opened by the hotel&apos;s Owner.</p>
+            </div>
+          </div></div>
+        ) : selfStyled ? (
           children
         ) : (
           // Every other page sits in the same Soirée-blue card as the calendar.

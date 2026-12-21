@@ -29,6 +29,9 @@ export default function StaffPage() {
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [role, setRole] = useState('admin')
+  // Owners manage everyone; Admins only Observers (and cleaning / maintenance logins).
+  const [myRole, setMyRole] = useState<string | null>(null)
+  const isOwner = myRole === 'owner'
   const [phone, setPhone] = useState('+52')
   const [username, setUsername] = useState('')
   const [hotels, setHotels] = useState<{ id: string; name: string }[]>([])
@@ -46,6 +49,10 @@ export default function StaffPage() {
   }
 
   useEffect(() => {
+    fetch('/api/shell').then((r) => r.json()).then((j: { role?: string }) => {
+      setMyRole(j.role ?? null)
+      if (j.role !== 'owner') setRole('observer')
+    }).catch(() => {})
     loadStaff()
     fetch('/api/tenants').then((r) => r.json()).then((j: { tenants?: { tenant_id: string; name: string }[] }) => {
       const list = (j.tenants ?? []).map((t) => ({ id: t.tenant_id, name: t.name }))
@@ -152,14 +159,14 @@ export default function StaffPage() {
             </span>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {['owner', 'admin', 'observer'].includes(s.role) && (
+            {isOwner && ['owner', 'admin', 'observer'].includes(s.role) && (
               <select aria-label="Change role" value={s.role} onChange={(e) => handleRole(s.id, s.full_name || s.email, e.target.value)}>
                 <option value="owner">Owner</option>
                 <option value="admin">Admin</option>
                 <option value="observer">Observer</option>
               </select>
             )}
-          <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>
+          {(isOwner || !['owner', 'admin'].includes(s.role)) && <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>}
           </div>
         </div>
       ))}
@@ -174,8 +181,8 @@ export default function StaffPage() {
             <label>Role</label>
             <br />
             <select value={role} onChange={(e) => setRole(e.target.value)} style={{ padding: 6 }}>
-              <option value="owner">Owner</option>
-              <option value="admin">Admin</option>
+              {isOwner && <option value="owner">Owner</option>}
+              {isOwner && <option value="admin">Admin</option>}
               <option value="observer">Observer</option>
               <option value="cleaning">Cleaning</option>
               <option value="maintenance">Maintenance</option>
