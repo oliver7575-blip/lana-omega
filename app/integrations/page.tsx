@@ -228,7 +228,8 @@ export default function IntegrationsPage() {
   return (
     <main className="w-full max-w-3xl">
       <h1 className="mb-1 text-[20px] font-semibold leading-tight tracking-tight text-white">Integrations</h1>
-      <p className="mb-5 text-[12.5px] text-navy/55">Connect the services Omega works with. Keys are encrypted and never shown again after saving.</p>
+      <p className="mb-2 text-[12.5px] text-navy/55">Connect the services Omega works with. Keys are encrypted and never shown again after saving.</p>
+      <p className="mb-5 text-[12.5px]"><a href="/developers" className="underline">API keys for other systems →</a></p>
       {message && (
         <p className={`mb-4 rounded-md px-3 py-2 text-[13px] ${message.startsWith('Error') || message.startsWith('Test failed') ? 'bg-red-500/10 text-red-300' : 'bg-emerald-400/10 text-emerald-200'}`}>{message}</p>
       )}

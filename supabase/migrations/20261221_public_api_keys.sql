@@ -1,0 +1,1 @@
+-- Public API keys (APPLIED to escalon-pms): api_keys (sha256 hash only, scopes, revoked_at). Used by /api/v1/*.

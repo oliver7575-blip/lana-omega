@@ -3,6 +3,8 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server
 import { bookingSlugForHost } from './lib/booking-domains'
 
 export async function middleware(request: NextRequest, event: NextFetchEvent) {
+  // Public API (/api/v1): authenticated by the hotel's API key in the route itself, never by a login.
+  if (request.nextUrl.pathname.startsWith('/api/v1/')) return NextResponse.next()
   // The hotel's own booking address (e.g. book.escalon.mx): only the booking page, its API and payment pages.
   const bookingSlug = bookingSlugForHost(request.headers.get('host'))
   if (bookingSlug) {
