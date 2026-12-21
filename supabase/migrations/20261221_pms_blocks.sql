@@ -1,0 +1,2 @@
+-- Blocked dates (pms_blocks): a room out of sale. Holds pms_room_nights + pms_room_assignments like a booking
+-- (block_id instead of reservation_room_id), so every availability check sees it. pms_create_block(...). APPLIED to escalon-pms.

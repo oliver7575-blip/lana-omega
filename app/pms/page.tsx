@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PmsTabs, SOURCE_BAR, SOURCES, addDays, api, btnGhost, fmtDate, hotelToday, nightsBetween, weekday } from '@/components/pms/shared'
 import MoveDialog, { type MoveTarget } from '@/components/pms/MoveDialog'
+import BlockDialog, { BLOCK_REASONS, type BlockDraft } from '@/components/pms/BlockDialog'
 
 interface Booking {
   reservationId: string; reservationRoomId: string; code: string; status: string; source: string
@@ -13,6 +14,7 @@ interface CalData {
   roomTypes: { id: string; name: string }[]
   rooms: { id: string; name: string; room_type_id: string }[]
   bookings: Booking[]
+  blocks: { id: string; roomId: string; roomTypeId: string; from: string; to: string; reason: string; note: string | null; by: string | null }[]
   rates: { room_type_id: string; night: string; price: number | null; min_stay: number; closed: boolean }[]
   summary: { arrivals: number; arrived: number; departures: number; departed: number; inHouse: number; occupied: number; totalRooms: number }
 }
@@ -117,6 +119,28 @@ export default function PmsCalendarPage() {
   useEffect(load, [load])
 
   const dates = Array.from({ length: DAYS }, (_, i) => addDays(from, i))
+  const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null)
+
+  async function removeBlock(id: string, label: string) {
+    if (!window.confirm(`Remove this block (${label})? The room is for sale again on those dates.`)) return
+    try { await api(`/api/pms/blocks?id=${id}`, { method: 'DELETE' }); load() } catch (e) { setError((e as Error).message) }
+  }
+
+  function blockBar(k: CalData['blocks'][number]) {
+    const start = k.from < from ? 0 : dates.indexOf(k.from)
+    const endIdx = k.to > dates[DAYS - 1] ? DAYS : dates.indexOf(k.to)
+    if (start < 0 || endIdx <= start) return null
+    const why = BLOCK_REASONS[k.reason] ?? k.reason
+    const label = `${why}${k.note ? ` · ${k.note}` : ''} · ${fmtDate(k.from)}–${fmtDate(k.to)}`
+    return (
+      <button key={k.id} type="button" onClick={() => removeBlock(k.id, label)}
+        title={`Blocked: ${label}${k.by ? ` · by ${k.by}` : ''}. Click to remove.`}
+        style={{ gridColumn: `${start + 2} / ${endIdx + 2}`, gridRow: 1, backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,.10) 0 6px, transparent 6px 12px)' }}
+        className={`relative z-10 mx-[2px] my-[3px] truncate rounded bg-[#5b5b62] px-1.5 text-left text-[11px] leading-[20px] text-white/90 ${drag ? 'pointer-events-none' : ''}`}>
+        ⛔ {why}{k.note ? ` · ${k.note}` : ''}
+      </button>
+    )
+  }
 
   async function saveMinStay(typeId: string, night: string, value: string, old: number) {
     const min = value.trim() === '' ? 1 : Math.floor(Number(value))
@@ -197,13 +221,23 @@ export default function PmsCalendarPage() {
     <div className="w-full">
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Calendar</h1>
+        <span className="flex gap-2">
+        <button type="button" onClick={() => setBlockDraft({ from: today, to: addDays(today, 1), roomIds: [] })}
+          className="rounded-md border border-line px-3 py-1 text-[13px] text-white hover:bg-white/5">⛔ Block dates</button>
         <a href="/pms/reservations/new" className="esc-primary rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90"><span className="esc-plus" aria-hidden>+</span> New reservation</a>
+        </span>
       </div>
       <PmsTabs active="calendar" />
       {pick && (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-[13px] text-white">
           <span>Check-in <b>{fmtDate(pick.checkIn)}</b>{pickHover && pickHover > pick.checkIn ? <> → check-out <b>{fmtDate(pickHover)}</b> · {nightsBetween(pick.checkIn, pickHover)} night{nightsBetween(pick.checkIn, pickHover) === 1 ? '' : 's'}</> : ' — now click the check-out date in the same row'}</span>
-          <button className="ml-auto rounded px-2 py-0.5 text-[12px] text-navy/70 hover:bg-white/10" onClick={() => { setPick(null); setPickHover(null) }}>Cancel (Esc)</button>
+          {pick.roomId && (
+            <button className="ml-auto rounded border border-white/20 px-2 py-0.5 text-[12px] text-white hover:bg-white/10"
+              onClick={() => { setBlockDraft({ from: pick.checkIn, to: pickHover && pickHover > pick.checkIn ? pickHover : addDays(pick.checkIn, 1), roomIds: [pick.roomId!] }); setPick(null); setPickHover(null) }}>
+              ⛔ Block instead
+            </button>
+          )}
+          <button className={`${pick.roomId ? '' : 'ml-auto '}rounded px-2 py-0.5 text-[12px] text-navy/70 hover:bg-white/10`} onClick={() => { setPick(null); setPickHover(null) }}>Cancel (Esc)</button>
         </div>
       )}
 
@@ -296,6 +330,7 @@ export default function PmsCalendarPage() {
                       <div style={{ gridColumn: 1, gridRow: 1 }} className="truncate px-2 text-[12px] leading-[26px] text-white">{r.name}</div>
                       {cells(t.id, r.id)}
                       {data.bookings.filter((b) => b.roomId === r.id).map((b) => bar(b, b.reservationRoomId))}
+                      {(data.blocks ?? []).filter((k) => k.roomId === r.id).map(blockBar)}
                     </div>
                   ))}
                   {unassigned.map((lane, i) => (
@@ -311,7 +346,11 @@ export default function PmsCalendarPage() {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-navy/45">Click an empty day to start a booking there. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
+      <p className="mt-2 text-[11px] text-navy/45">Click a check-in day, then the check-out day, to start a booking (or ⛔ Block instead). Grey striped bars are blocked dates — click one to remove it. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
+      {blockDraft && data && (
+        <BlockDialog draft={blockDraft} roomTypes={data.roomTypes} rooms={data.rooms}
+          onClose={() => setBlockDraft(null)} onDone={() => { setBlockDraft(null); load() }} />
+      )}
       {move && data && (
         <MoveDialog target={move} roomTypes={data.roomTypes} rooms={data.rooms}
           onClose={() => setMove(null)} onDone={() => { setMove(null); load() }} />

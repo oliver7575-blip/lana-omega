@@ -158,3 +158,9 @@ number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.
   Pay by phone then charges only the balance (one Stripe line). Split / Slide to room are blocked while a credit exists.
 - Closed bills shows a "Refund $X" button on a reopened non-cash bill while its payment is still on the open table;
   refunding (Stripe refund for phone payments) removes the credit so the table owes the full amount again.
+
+### Block dates (21 Dec)
+- `pms_blocks` + `pms_create_block()`: a block holds pms_room_nights / pms_room_assignments (block_id) like a booking,
+  so the booking engine, staff form, Lana availability and Channex ARI all treat the room as taken.
+- Calendar: "⛔ Block dates" button (dates, rooms per type, reason, note), "Block instead" while picking dates,
+  grey striped bars; click a bar to remove the block. POST/DELETE /api/pms/blocks push ARI to Channex.
