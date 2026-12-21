@@ -193,3 +193,10 @@ html[data-theme="light"] [style*="color: rgb(110, 231, 183)"] { color: #0e7a56 !
 html[data-theme="light"] [style*="color: rgb(147, 197, 253)"] { color: #2456b8 !important; }
 html[data-theme="light"] [style*="background: rgb(22, 40, 92)"] { background: rgba(255, 255, 255, 0.75) !important; }
 html[data-theme="light"] [style*="background: rgb(31, 59, 45)"] { background: #e6f5f0 !important; }
+
+/* -100 shades (used on banners) were missing: dark enough to read on light backgrounds. */
+html[data-theme="light"] .text-amber-100:not([class*="bg-gradient"] *) { color:#7a4f00 !important }
+html[data-theme="light"] .text-emerald-100:not([class*="bg-gradient"] *) { color:#0b6b4b !important }
+html[data-theme="light"] .text-red-100:not([class*="bg-gradient"] *) { color:#9a2f25 !important }
+html[data-theme="light"] .text-sky-100:not([class*="bg-gradient"] *) { color:#1d5f8a !important }
+html[data-theme="light"] .text-sky-200:not([class*="bg-gradient"] *) { color:#1d5f8a !important }
