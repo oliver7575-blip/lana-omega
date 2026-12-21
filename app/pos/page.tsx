@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SplitDialog from '@/components/pos/SplitDialog'
 import PhonePayDialog, { type PhonePay } from '@/components/pos/PhonePayDialog'
+import ReceiptPrompt from '@/components/pos/ReceiptPrompt'
 import SiteBackdrop, { AREA_KINDS, DEFAULT_AREAS, DEFAULT_ROOM_SPOTS, MAP_ASPECT, SiteAreas, defaultTableSpot, type AreaKind, type MapArea } from '@/components/pos/SiteBackdrop'
 
 interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
@@ -61,6 +62,8 @@ export default function PosPage() {
   const [confirmCharge, setConfirmCharge] = useState(false)
   const [splitOpen, setSplitOpen] = useState(false)
   const [phonePay, setPhonePay] = useState<PhonePay | null>(null)
+  // After a bill is paid: offer to email the receipt.
+  const [receipt, setReceipt] = useState<{ tabId: string; label: string; amount: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -385,7 +388,7 @@ export default function PosPage() {
       {sel.kind === 'table' ? (
         <TableActions disabled={!cur || busy} canSplit={count >= 2}
           onSlide={() => cur && setPicker({ for: 'slide', tabId: cur.id })}
-          onPaid={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}
+          onPaid={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
           onPhone={() => cur && payByPhone(cur.id, sel.slot)}
           onSplit={() => { setError(null); setSplitOpen(true) }} />
       ) : (
@@ -574,7 +577,7 @@ export default function PosPage() {
               <div className="mt-3 lg:hidden">
                 <TableActions disabled={busy} canSplit={count >= 2}
                   onSlide={() => setPicker({ for: 'slide', tabId: cur.id })}
-                  onPaid={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setSel(null); setSheet(false) } }}
+                  onPaid={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
                   onPhone={() => payByPhone(cur.id, sel.slot)}
                   onSplit={() => { setError(null); setSplitOpen(true) }} />
               </div>
@@ -665,10 +668,11 @@ export default function PosPage() {
           onClose={() => setSplitOpen(false)}
         />
       )}
+      {receipt && <ReceiptPrompt tabId={receipt.tabId} label={receipt.label} amount={receipt.amount} onClose={() => setReceipt(null)} />}
       {phonePay && (
         <PhonePayDialog
           pay={phonePay}
-          onPaid={() => { flash(`${phonePay.label} paid by phone · ${money(phonePay.amount)}`); loadTabs() }}
+          onPaid={() => { flash(`${phonePay.label} paid by phone · ${money(phonePay.amount)}`); setReceipt({ tabId: phonePay.payTabId, label: phonePay.label, amount: phonePay.amount }); setPhonePay(null); loadTabs() }}
           onReturned={() => loadTabs()}
           onClose={() => setPhonePay(null)}
         />

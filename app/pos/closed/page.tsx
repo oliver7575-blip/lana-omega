@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import ReceiptPrompt from '@/components/pos/ReceiptPrompt'
 
 interface Line { itemId?: string; name: string; price: number; quantity: number }
 interface Refund { at: string; by: string | null; amount: number; lines: number[]; method: string; stripe_refund?: string }
@@ -35,6 +36,7 @@ export default function ClosedBillsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [receipt, setReceipt] = useState<{ tabId: string; label: string; amount: number } | null>(null)
 
   const load = useCallback(async () => {
     setError(null)
@@ -156,6 +158,7 @@ export default function ClosedBillsPage() {
       {toast && <p className="mt-3 rounded-xl px-4 py-3" style={{ background: 'rgba(140,154,63,.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
       {error && <p className="mt-3 rounded-xl px-4 py-3 text-red-200" style={{ background: 'rgba(200,60,60,.15)' }}>{error}</p>}
 
+      {receipt && <ReceiptPrompt tabId={receipt.tabId} label={receipt.label} amount={receipt.amount} onClose={() => setReceipt(null)} />}
       <ul className="mt-4 space-y-2">
         {bills.length === 0 && <li style={{ color: C.mute }}>No closed bills in this period.</li>}
         {bills.map((x) => {
@@ -205,6 +208,7 @@ export default function ClosedBillsPage() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         {!allBack && <button disabled={busy} onClick={() => refundTab(t)} className={btn} style={{ background: C.olive, color: C.ink }}>Refund all</button>}
                         {!allBack && <button disabled={busy} onClick={() => reopenTab(t)} className={btn} style={{ background: 'rgba(255,255,255,.08)' }}>Reopen on {tableName(t.slot)}</button>}
+                        <button disabled={busy} onClick={() => setReceipt({ tabId: t.id, label: tableName(t.slot), amount: paid })} className={btn} style={{ background: 'rgba(255,255,255,.08)' }}>Email receipt</button>
                       </div>
                     )}
                   </div>
