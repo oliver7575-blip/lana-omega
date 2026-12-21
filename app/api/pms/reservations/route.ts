@@ -1,5 +1,5 @@
 import { NextResponse, after } from 'next/server'
-import { pushAriSafe } from '@/lib/pms-channex'
+import { addDaysIso, pushAriSafe } from '@/lib/pms-channex'
 import { dbError, forbidReadOnly, minStayError, otaNumberError, pmsCaller } from '@/lib/pms-staff'
 
 const SELECT =
@@ -65,6 +65,6 @@ export async function POST(req: Request) {
     const { data: prof } = await c.db.from('guest_profiles').select('id').eq('id', b.profile_id).eq('tenant_id', c.tenantId).is('merged_into', null).maybeSingle()
     if (prof) await c.db.from('pms_reservations').update({ profile_id: prof.id }).eq('id', resId).eq('tenant_id', c.tenantId)
   }
-  after(() => pushAriSafe(c.tenantId, String(payload.check_in), String(payload.check_out)))
+  after(() => pushAriSafe(c.tenantId, String(payload.check_in), addDaysIso(String(payload.check_out), -1), 'availability'))
   return NextResponse.json(data)
 }

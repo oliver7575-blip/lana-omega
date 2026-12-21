@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server'
 import { dbError, forbidReadOnly, pmsCaller } from '@/lib/pms-staff'
-import { pushAriSafe } from '@/lib/pms-channex'
+import { addDaysIso, pushAriSafe } from '@/lib/pms-channex'
 
 const REASONS = ['maintenance', 'owner', 'private', 'other']
 const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
     if (error) failed.push(error.message)
     else made.push(String(data))
   }
-  if (made.length) after(() => pushAriSafe(c.tenantId, String(b.from), String(b.to)))
+  if (made.length) after(() => pushAriSafe(c.tenantId, String(b.from), addDaysIso(String(b.to), -1), 'availability'))
   if (!made.length) return NextResponse.json({ error: failed.join(' · ') }, { status: 409 })
   return NextResponse.json({ ok: true, blocked: made.length, failed })
 }
@@ -45,6 +45,6 @@ export async function DELETE(req: Request) {
   const { data, error } = await c.db.from('pms_blocks').delete().eq('id', id).eq('tenant_id', c.tenantId).select('start_date, end_date').maybeSingle()
   if (error) return dbError(error)
   if (!data) return NextResponse.json({ error: 'Block not found' }, { status: 404 })
-  after(() => pushAriSafe(c.tenantId, data.start_date as string, data.end_date as string))
+  after(() => pushAriSafe(c.tenantId, data.start_date as string, addDaysIso(data.end_date as string, -1), 'availability'))
   return NextResponse.json({ ok: true })
 }

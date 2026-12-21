@@ -169,3 +169,10 @@ number needed — Airbnb hides/blocks them anyway). Code: `lib/channex-messages.
 - Side panel "Shifts & payroll" (Omega hotels): Schedule (week grid, repeat days, copy last week, ✓/✗ for past shifts),
   Payroll (week / quincena / month presets, hourly/daily/weekly pay, bonus/tips/advance/deduction, CSV, print),
   Employees (no login). Gross only — IMSS/ISR not calculated.
+
+### Channex certification prep (21 Dec)
+- Production needs Channex PMS certification (docs: pms-certification-tests). Oliver contacted Channex 21 Dec.
+- ARI changes now queue (channex_ari_queue) and flush after ~3 s: one /availability call for bookings/blocks,
+  one /restrictions call for price/restriction edits, only the changed nights and room types.
+- Booking pulls push availability for the booked nights only (was ±31 days, both kinds).
+- Already in place: property type + timezone, 500-day full sync, booking_revisions feed + ack, webhooks.

@@ -228,7 +228,16 @@ function ranges<T extends { date_from: string; date_to: string }>(items: { date:
  * Pushes availability + rates/restrictions for [from, to] (inclusive). Defaults to today + ARI_DAYS.
  * Returns a short summary. Throws only on setup problems; Channex warnings are logged.
  */
-export async function pushAri(tenantId: string, from?: string, to?: string): Promise<string> {
+export interface AriScope {
+  availability?: boolean
+  rates?: boolean
+  /** Only these nights (inside from–to). Omitted = every night in the range. */
+  dates?: Set<string>
+  /** Only these room types. Omitted / null = all. */
+  typeIds?: Set<string> | null
+}
+
+export async function pushAri(tenantId: string, from?: string, to?: string, scope: AriScope = { availability: true, rates: true }): Promise<string> {
   const db = createServiceClient()
   const cx = await channexFor(db, tenantId)
   if (!cx || !cx.conn.propertyId) return 'Channex not set up'
@@ -254,18 +263,20 @@ export async function pushAri(tenantId: string, from?: string, to?: string): Pro
   for (const s of sold.data ?? []) soldOf.set(`${s.room_type_id}|${s.night}`, (soldOf.get(`${s.room_type_id}|${s.night}`) ?? 0) + 1)
 
   const dates: string[] = []
-  for (let d = start; d <= end; d = addDays(d, 1)) dates.push(d)
+  for (let d = start; d <= end; d = addDays(d, 1)) if (!scope.dates || scope.dates.has(d)) dates.push(d)
+  if (!dates.length) return 'Nothing to send'
 
   const avail: AvailabilityValue[] = []
   const restr: RestrictionValue[] = []
   for (const t of types.data ?? []) {
     if (!t.channex_room_type_id) continue
+    if (scope.typeIds && !scope.typeIds.has(t.id as string)) continue
     const units = (rooms.data ?? []).filter((r) => r.room_type_id === t.id).length
-    avail.push(...ranges<AvailabilityValue>(dates.map((d) => {
+    if (scope.availability) avail.push(...ranges<AvailabilityValue>(dates.map((d) => {
       const free = Math.max(0, units - (soldOf.get(`${t.id}|${d}`) ?? 0))
       return { date: d, key: String(free), value: { property_id: conn.propertyId!, room_type_id: t.channex_room_type_id!, availability: free } }
     })))
-    for (const p of plans.data ?? []) {
+    for (const p of scope.rates ? plans.data ?? [] : []) {
       const rp = ((p.channex_rate_plan_ids ?? {}) as Record<string, string>)[t.id]
       if (!rp) continue
       restr.push(...ranges<RestrictionValue>(dates.map((d) => {
@@ -288,6 +299,7 @@ export async function pushAri(tenantId: string, from?: string, to?: string): Pro
 
   const warnings: string[] = []
   for (const [path, values] of [['/availability', avail], ['/restrictions', restr]] as const) {
+    if (!values.length) continue
     for (let i = 0; i < values.length; i += 500) {
       const res = await channex<{ meta?: { warnings?: unknown[] } }>(conn, path, { method: 'POST', body: JSON.stringify({ values: values.slice(i, i + 500) }) })
       for (const w of res.meta?.warnings ?? []) warnings.push(JSON.stringify(w).slice(0, 200))
@@ -298,12 +310,45 @@ export async function pushAri(tenantId: string, from?: string, to?: string): Pro
   return summary
 }
 
-/** Fire-and-forget ARI push used after changes in the PMS (never throws). */
-export async function pushAriSafe(tenantId: string, from?: string, to?: string) {
+/**
+ * Sends a change to Channex after something changed in the PMS (never throws).
+ * kind: 'availability' (bookings, blocks), 'rates' (prices, restrictions) or 'all'.
+ * `to` is inclusive for rates; for availability give the stay's check-out (the last night is the day before).
+ * Changes are queued for a few seconds and merged, so several edits close together become one call per kind,
+ * with only the changed nights (Channex certification). Without dates: a full push of every night (setup).
+ */
+export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[]) {
+  const db = createServiceClient()
   try {
-    await pushAri(tenantId, from, to)
+    if (!from || !to) { await pushAri(tenantId); return }
+    const kinds = kind === 'all' ? (['availability', 'rates'] as const) : [kind]
+    await db.from('channex_ari_queue').insert(kinds.map((k) => ({
+      tenant_id: tenantId, kind: k, date_from: from, date_to: to < from ? from : to, room_type_ids: typeIds?.length ? typeIds : null,
+    })))
+    await new Promise((r) => setTimeout(r, 3000))
+    await flushAri(tenantId)
   } catch (e) {
-    await logChannex(createServiceClient(), tenantId, 'ari', false, (e as Error).message).catch(() => {})
+    await logChannex(db, tenantId, 'ari', false, (e as Error).message).catch(() => {})
+  }
+}
+
+/** Takes every queued change of the hotel (atomically) and sends them: at most one call per kind. */
+export async function flushAri(tenantId: string) {
+  const db = createServiceClient()
+  const { data: rows } = await db.from('channex_ari_queue').delete().eq('tenant_id', tenantId).select('kind, date_from, date_to, room_type_ids')
+  if (!rows?.length) return // another request already sent them
+  for (const kind of ['availability', 'rates'] as const) {
+    const mine = rows.filter((r) => r.kind === kind)
+    if (!mine.length) continue
+    const dates = new Set<string>()
+    let typeIds: Set<string> | null = new Set()
+    for (const r of mine) {
+      for (let d = r.date_from as string; d <= (r.date_to as string); d = addDays(d, 1)) dates.add(d)
+      if (!r.room_type_ids) typeIds = null
+      else if (typeIds) for (const t of r.room_type_ids as string[]) typeIds.add(t)
+    }
+    const sorted = [...dates].sort()
+    await pushAri(tenantId, sorted[0], sorted[sorted.length - 1], { availability: kind === 'availability', rates: kind === 'rates', dates, typeIds })
   }
 }
 
@@ -519,7 +564,7 @@ export async function pullBookings(tenantId: string): Promise<string> {
   }
 
   // Bookings change availability on every channel: push the affected dates back out.
-  if (minDate && maxDate) await pushAriSafe(tenantId, addDays(minDate, -31), addDays(maxDate, 31))
+  if (minDate && maxDate) await pushAriSafe(tenantId, minDate, addDays(maxDate, -1), 'availability')
   // New OTA bookings: Lana welcomes the guest in the Booking.com / Airbnb chat (once per booking).
   if (newBookings.length) {
     const { sendOtaWelcome } = await import('./channex-messages')
@@ -542,3 +587,6 @@ export async function webhookSecret(tenantId: string): Promise<string | null> {
   if (!cx) return null
   return decryptCredentials<{ webhook_secret?: string }>(cx.row.credentials).webhook_secret ?? null
 }
+
+/** YYYY-MM-DD plus n days (exported for the API routes). */
+export const addDaysIso = addDays

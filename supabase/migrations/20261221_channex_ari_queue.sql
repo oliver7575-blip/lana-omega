@@ -1,0 +1,1 @@
+-- channex_ari_queue (APPLIED to escalon-pms): PMS changes wait ~3 s and are merged into one call per kind.

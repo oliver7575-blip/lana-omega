@@ -79,6 +79,6 @@ export async function POST(req: Request) {
     const { error } = await c.db.from('pms_rates').upsert(rows.slice(i, i + 500), { onConflict: 'room_type_id,night' })
     if (error) return dbError(error)
   }
-  after(() => pushAriSafe(c.tenantId, b.from, b.to))
+  after(() => pushAriSafe(c.tenantId, b.from, b.to, 'rates', typeIds))
   return NextResponse.json({ ok: true, updated: rows.length })
 }
