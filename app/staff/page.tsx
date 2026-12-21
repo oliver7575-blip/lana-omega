@@ -83,6 +83,23 @@ export default function StaffPage() {
     loadStaff()
   }
 
+  async function handleRole(staffId: string, who: string, newRole: string) {
+    setMessage(null)
+    const res = await fetch('/api/staff', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ staffId, role: newRole }),
+    })
+    const json = await res.json()
+    if (!res.ok) {
+      setMessage(`Error: ${json.error}`)
+      loadStaff()
+      return
+    }
+    setMessage(`${who} is now ${ROLE_LABEL[newRole]}. They may need to sign out and back in.`)
+    loadStaff()
+  }
+
   async function handleRemove(staffId: string, staffEmail: string, staffRole: string) {
     if (!confirm(`Remove ${staffEmail}? This deletes their account entirely.`)) return
     setMessage(null)
@@ -134,7 +151,16 @@ export default function StaffPage() {
               {s.phone ? ` · +${s.phone}` : ''}
             </span>
           </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {['owner', 'admin', 'observer'].includes(s.role) && (
+              <select aria-label="Change role" value={s.role} onChange={(e) => handleRole(s.id, s.full_name || s.email, e.target.value)}>
+                <option value="owner">Owner</option>
+                <option value="admin">Admin</option>
+                <option value="observer">Observer</option>
+              </select>
+            )}
           <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>
+          </div>
         </div>
       ))}
 
