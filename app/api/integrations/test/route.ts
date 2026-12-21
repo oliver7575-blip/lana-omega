@@ -1,3 +1,4 @@
+import { ownerOnly } from '@/lib/owner-only'
 import { NextResponse } from 'next/server'
 import { channex, channexConn } from '@/lib/channex'
 import { createClient } from '@/lib/supabase/server'
@@ -134,6 +135,8 @@ async function checkStripe(credentials: unknown, tenantId: string): Promise<Chec
 const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram', 'channel_channex', 'payments_stripe']
 
 export async function POST(request: Request) {
+  const notOwner = await ownerOnly()
+  if (notOwner) return notOwner
   const supabase = await createClient()
 
   const {

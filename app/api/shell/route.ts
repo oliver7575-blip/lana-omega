@@ -32,6 +32,7 @@ export async function GET() {
   return NextResponse.json({
     email: user.email ?? '',
     readOnly: staff.role === 'observer',
+    role: staff.role,
     tenantName: tenant?.name ?? '',
     pos: (tenant?.channel_settings as { pos?: boolean } | null)?.pos === true,
     brand: tenant?.slug === 'lalo' ? 'lalo' : tenant?.slug === 'escalon' ? 'escalon' : '',

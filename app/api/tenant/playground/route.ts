@@ -1,3 +1,4 @@
+import { ownerOnly } from '@/lib/owner-only'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { generateReply } from '@/lib/anthropic'
@@ -11,6 +12,8 @@ interface PlaygroundMessage {
 }
 
 export async function POST(request: Request) {
+  const notOwner = await ownerOnly()
+  if (notOwner) return notOwner
   const supabase = await createClient()
 
   const {
