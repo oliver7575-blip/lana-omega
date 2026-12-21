@@ -134,24 +134,34 @@ export default function RatesPage() {
               </div>
             ))}
           </div>
-          {types.map((t) => {
+          {types.map((t, ti) => {
             const units = rooms.filter((r) => r.room_type_id === t.id && r.active).length
             return (
               <div key={t.id} className="grid border-b border-line/60" style={{ gridTemplateColumns: cols }}>
                 <div className="px-2 py-1 text-[12px] text-white">Type {t.name}<div className="text-[10px] text-navy/45">{units} rooms</div></div>
-                {dates.map((d) => {
+                {dates.map((d, di) => {
                   const r = rates.get(`${t.id}|${d}`)
                   const s = sold[`${t.id}|${d}`] ?? 0
                   return (
                     <div key={`${d}-${r?.price ?? ''}`} className={`border-l border-line/60 px-0.5 py-0.5 text-center ${r?.closed ? 'bg-red-500/10' : s >= units && units > 0 ? 'bg-amber-500/10' : ''}`}>
-                      <input defaultValue={r?.price ?? ''} placeholder="—" inputMode="decimal"
+                      <input defaultValue={r?.price ?? ''} placeholder="—" inputMode="decimal" data-cell={`${ti}-${di}`}
+                        onFocus={(e) => e.currentTarget.select()}
                         onBlur={(e) => saveCell(t.id, d, e.target.value)}
-                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                        onKeyDown={(e) => {
+                          // Spreadsheet keys: Tab / Shift+Tab → next / previous night (wraps to the next room type), Enter → same night, next room type.
+                          let to: [number, number] | null = null
+                          if (e.key === 'Tab') to = e.shiftKey ? (di > 0 ? [ti, di - 1] : [ti - 1, dates.length - 1]) : (di < dates.length - 1 ? [ti, di + 1] : [ti + 1, 0])
+                          else if (e.key === 'Enter') to = e.shiftKey ? [ti - 1, di] : [ti + 1, di]
+                          if (!to) return
+                          const next = document.querySelector<HTMLInputElement>(`input[data-cell="${to[0]}-${to[1]}"]`)
+                          e.preventDefault()
+                          if (next) { next.focus(); next.select() } else (e.target as HTMLInputElement).blur()
+                        }}
                         className="w-full rounded bg-transparent text-center text-[12px] text-white placeholder:text-red-300/60 focus:bg-paper focus:outline-none" />
                       <div className="flex items-center justify-center gap-0.5 text-[9px] leading-tight text-navy/45">
                         <span>{s}/{units}</span>
                         <span>·</span>
-                        <input key={`min-${d}-${r?.min_stay ?? 1}`} defaultValue={r?.min_stay ?? 1} inputMode="numeric" title="Minimum nights when arriving this day"
+                        <input key={`min-${d}-${r?.min_stay ?? 1}`} defaultValue={r?.min_stay ?? 1} inputMode="numeric" tabIndex={-1} title="Minimum nights when arriving this day"
                           onBlur={(e) => saveMinStay(t.id, d, e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
                           className={`w-5 rounded bg-transparent text-center focus:bg-paper focus:text-white focus:outline-none ${(r?.min_stay ?? 1) > 1 ? 'font-semibold text-amber-200' : ''}`} />
