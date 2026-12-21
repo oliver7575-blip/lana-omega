@@ -41,10 +41,15 @@ export default function EmailPage() {
             {' '}Answered or handled emails move to <a href="/email-inquiries" className="underline">Automised Email inquiries</a>.
           </p>
         </div>
+        <div className="flex items-center gap-2">
+        <button onClick={() => { setTab('new'); setMsg(null) }} className="esc-primary flex items-center gap-2 rounded-lg bg-clay px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
+          <span aria-hidden>✉</span> New email
+        </button>
         <div className="flex rounded-lg border border-line p-0.5">
-          {([['inbox', 'Inbox'], ['sent', 'Sent'], ['new', '+ New email']] as const).map(([k, l]) => (
+          {([['inbox', 'Inbox'], ['sent', 'Sent']] as const).map(([k, l]) => (
             <button key={k} onClick={() => { setTab(k); setMsg(null) }} className={`rounded-md px-3 py-1 text-xs ${tab === k ? 'bg-surface text-white' : 'text-navy/50 hover:text-navy'}`}>{l}</button>
           ))}
+        </div>
         </div>
       </div>
       {account && !account.connected && <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">Connect Email (SMTP) under Integrations to send emails.</p>}
@@ -53,6 +58,7 @@ export default function EmailPage() {
 
       {tab === 'new' && (
         <form onSubmit={send} className="mt-5 max-w-2xl space-y-2">
+          <h2 className="text-[15px] font-semibold text-white">New email</h2>
           <input className={field} type="email" placeholder="To" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
           <input className={field} placeholder="Cc (optional, separate with commas)" value={f.cc} onChange={(e) => setF({ ...f, cc: e.target.value })} />
           <input className={field} placeholder="Subject" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
