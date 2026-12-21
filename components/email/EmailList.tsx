@@ -56,7 +56,7 @@ export default function EmailList({ mode, onSent }: { mode: 'inbox' | 'handled';
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all')
   const view: 'new' | 'done' = mode === 'inbox' ? 'new' : 'done'
   const [replyFor, setReplyFor] = useState<string | null>(null)
-  const [draft, setDraft] = useState({ subject: '', body: '', cc: '' })
+  const [draft, setDraft] = useState({ subject: '', body: '', cc: '', signature: true })
   const [sending, setSending] = useState(false)
   const [sendErr, setSendErr] = useState<string | null>(null)
   const [showAutomated, setShowAutomated] = useState(false)
@@ -291,7 +291,7 @@ export default function EmailList({ mode, onSent }: { mode: 'inbox' | 'handled';
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {e.from_email && mode === 'inbox' && (
                       <button
-                        onClick={() => { setReplyFor(e.id); setSendErr(null); setDraft({ subject: replySubject ?? '', body: e.reply_status !== 'sent' && e.reply_text ? e.reply_text : '', cc: '' }) }}
+                        onClick={() => { setReplyFor(e.id); setSendErr(null); setDraft({ subject: replySubject ?? '', body: e.reply_status !== 'sent' && e.reply_text ? e.reply_text : '', cc: '', signature: true }) }}
                         className="rounded-lg bg-clay px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
                       >
                         Reply
@@ -321,11 +321,12 @@ export default function EmailList({ mode, onSent }: { mode: 'inbox' | 'handled';
                       <input value={draft.subject} onChange={(ev) => setDraft({ ...draft, subject: ev.target.value })} className="mt-2 w-full rounded-md border border-line bg-paper px-2 py-1.5 text-sm text-white" placeholder="Subject" />
                       <input value={draft.cc} onChange={(ev) => setDraft({ ...draft, cc: ev.target.value })} className="mt-2 w-full rounded-md border border-line bg-paper px-2 py-1.5 text-sm text-white" placeholder="Cc (optional)" />
                       <textarea value={draft.body} onChange={(ev) => setDraft({ ...draft, body: ev.target.value })} rows={8} className="mt-2 w-full rounded-md border border-line bg-paper px-2 py-1.5 text-sm text-white" placeholder="Your message" />
+                      <label className="mt-1 flex items-center gap-2 text-xs text-navy/60"><input type="checkbox" checked={draft.signature} onChange={(ev) => setDraft({ ...draft, signature: ev.target.checked })} /> Add signature (set it under Email → Signature)</label>
                       {sendErr && <p className="mt-1 text-xs text-red-300">{sendErr}</p>}
                       <div className="mt-2 flex gap-2">
                         <button disabled={sending} onClick={async () => {
                           setSending(true); setSendErr(null)
-                          const r = await fetch('/api/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: e.from_email, cc: draft.cc, subject: draft.subject, body: draft.body, replyToId: e.id }) })
+                          const r = await fetch('/api/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: e.from_email, cc: draft.cc, subject: draft.subject, body: draft.body, replyToId: e.id, signature: draft.signature }) })
                           const j = await r.json().catch(() => ({}))
                           setSending(false)
                           if (!r.ok) { setSendErr(j.error ?? 'Could not send'); return }

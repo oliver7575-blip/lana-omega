@@ -11,7 +11,16 @@ export default function EmailPage() {
   const [sent, setSent] = useState<Sent[] | null>(null)
   const [account, setAccount] = useState<{ connected: boolean; from: string | null; fromName: string | null } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
-  const [f, setF] = useState({ to: '', cc: '', subject: '', body: '' })
+  const [f, setF] = useState({ to: '', cc: '', subject: '', body: '', signature: true })
+  const [sig, setSig] = useState<{ text: string; enabled: boolean } | null>(null)
+  const [sigOpen, setSigOpen] = useState(false)
+  const [sigMsg, setSigMsg] = useState<string | null>(null)
+  useEffect(() => { fetch('/api/email/signature').then((r) => r.json()).then(setSig).catch(() => {}) }, [])
+  async function saveSig() {
+    if (!sig) return
+    const r = await fetch('/api/email/signature', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sig) })
+    setSigMsg(r.ok ? 'Signature saved' : 'Could not save')
+  }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -27,7 +36,7 @@ export default function EmailPage() {
     const j = await r.json().catch(() => ({}))
     setBusy(false)
     if (!r.ok) { setMsg({ ok: false, text: j.error ?? 'Could not send' }); return }
-    setMsg({ ok: true, text: `Sent to ${f.to}` }); setF({ to: '', cc: '', subject: '', body: '' }); loadSent()
+    setMsg({ ok: true, text: `Sent to ${f.to}` }); setF({ to: '', cc: '', subject: '', body: '', signature: true }); loadSent()
   }
 
   const field = 'w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-white placeholder:text-navy/40'
@@ -42,6 +51,7 @@ export default function EmailPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+        <button onClick={() => { setSigOpen(!sigOpen); setSigMsg(null) }} className="rounded-lg border border-line px-3 py-2 text-sm text-navy hover:bg-white/5">Signature</button>
         <button onClick={() => { setTab('new'); setMsg(null) }} className="esc-primary flex items-center gap-2 rounded-lg bg-clay px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
           <span aria-hidden>✉</span> New email
         </button>
@@ -52,6 +62,16 @@ export default function EmailPage() {
         </div>
         </div>
       </div>
+      {sigOpen && sig && (
+        <div className="mt-4 max-w-2xl rounded-lg border border-line bg-surface/40 p-3">
+          <p className="text-sm font-semibold text-white">Email signature</p>
+          <p className="text-[12px] text-navy/55">Added under every email sent from here (new emails and replies). <code>{'{name}'}</code> becomes the name of the person sending.</p>
+          <textarea rows={5} className="mt-2 w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-white" value={sig.text} onChange={(e) => setSig({ ...sig, text: e.target.value })}
+            placeholder={'{name}\nHotel Escalón · San Agustinillo, Oaxaca\ninfo@escalon.mx · escalon.mx'} />
+          <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={sig.enabled} onChange={(e) => setSig({ ...sig, enabled: e.target.checked })} /> Add it to outgoing emails</label>
+          <div className="mt-2 flex items-center gap-2"><button onClick={saveSig} className="rounded-lg bg-clay px-3 py-1.5 text-sm text-white">Save signature</button>{sigMsg && <span className="text-[12px] text-navy/60">{sigMsg}</span>}</div>
+        </div>
+      )}
       {account && !account.connected && <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-200">Connect Email (SMTP) under Integrations to send emails.</p>}
 
       {tab === 'inbox' && <div className="mt-2"><EmailList mode="inbox" onSent={loadSent} /></div>}
@@ -63,6 +83,12 @@ export default function EmailPage() {
           <input className={field} placeholder="Cc (optional, separate with commas)" value={f.cc} onChange={(e) => setF({ ...f, cc: e.target.value })} />
           <input className={field} placeholder="Subject" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
           <textarea className={field} rows={12} placeholder="Message" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
+          {sig?.enabled && sig.text.trim() && (
+            <label className="flex items-start gap-2 text-sm text-navy/70">
+              <input type="checkbox" className="mt-1" checked={f.signature} onChange={(e) => setF({ ...f, signature: e.target.checked })} />
+              <span>Add signature<span className="mt-0.5 block whitespace-pre-wrap text-[12px] text-navy/45">{sig.text}</span></span>
+            </label>
+          )}
           {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-300' : 'text-red-300'}`}>{msg.text}</p>}
           <button disabled={busy} className="rounded-lg bg-clay px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send'}</button>
         </form>

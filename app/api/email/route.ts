@@ -26,7 +26,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const c = await posCaller()
   if ('error' in c) return c.error
-  const b = (await req.json().catch(() => ({}))) as { to?: string; cc?: string; subject?: string; body?: string; replyToId?: string }
+  const b = (await req.json().catch(() => ({}))) as { to?: string; cc?: string; subject?: string; body?: string; replyToId?: string; signature?: boolean }
   const to = String(b.to ?? '').trim()
   const cc = String(b.cc ?? '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean)
   const subject = String(b.subject ?? '').trim().slice(0, 300)
@@ -40,13 +40,24 @@ export async function POST(req: Request) {
     const { data } = await c.db.from('inbound_emails').select('id, message_id').eq('tenant_id', c.tenantId).eq('id', b.replyToId).maybeSingle()
     if (data) reply = { id: data.id as string, message_id: (data.message_id as string | null) ?? null }
   }
-  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#222">${esc(body).replace(/\n/g, '<br>')}</div>`
+  // The hotel's signature ({name} = the person sending), unless switched off for this email.
+  let sig = ''
+  if (b.signature !== false) {
+    const { data: t } = await c.db.from('tenants').select('channel_settings').eq('id', c.tenantId).single()
+    const s = ((t?.channel_settings ?? {}) as { email_signature?: { text?: string; enabled?: boolean } }).email_signature
+    if (s?.enabled !== false && s?.text?.trim()) {
+      const { data: me } = await c.db.from('staff_users').select('full_name').eq('tenant_id', c.tenantId).eq('email', c.email).maybeSingle()
+      sig = s.text.trim().replace(/\{name\}/g, (me?.full_name as string | null) || c.email.split('@')[0])
+    }
+  }
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#222">${esc(body).replace(/\n/g, '<br>')}${sig ? `<br><br><div style="color:#555;border-top:1px solid #ddd;padding-top:8px;margin-top:8px">${esc(sig).replace(/\n/g, '<br>')}</div>` : ''}</div>`
+  const textBody = sig ? `${body}\n\n--\n${sig}` : body
   const recipients = [to, ...cc].join(', ')
   const res = await sendTenantEmail(c.tenantId, recipients, subject, html, {
-    text: body, ...(reply?.message_id ? { inReplyTo: reply.message_id, references: reply.message_id } : {}),
+    text: textBody, ...(reply?.message_id ? { inReplyTo: reply.message_id, references: reply.message_id } : {}),
   })
   await c.db.from('outbound_emails').insert({
-    tenant_id: c.tenantId, to_email: to, cc: cc.join(', ') || null, subject, body_text: body, reply_to_email_id: reply?.id ?? null,
+    tenant_id: c.tenantId, to_email: to, cc: cc.join(', ') || null, subject, body_text: textBody, reply_to_email_id: reply?.id ?? null,
     sent_by: c.email, status: res.success ? 'sent' : 'failed', error: res.success ? null : res.error ?? 'Send failed',
   })
   if (!res.success) return NextResponse.json({ error: res.error ?? 'Could not send the email' }, { status: 502 })
