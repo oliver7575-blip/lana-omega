@@ -63,6 +63,8 @@ export default function ClosedBillsPage() {
     const by: Record<string, number> = {}
     let received = 0, refunded = 0, rooms = 0
     for (const t of tabs) {
+      // A reopened bill was undone (its items went back on the table and were paid again on a new bill): not a sale.
+      if (t.status !== 'paid') continue
       const paid = Number(t.paid_amount ?? 0)
       received += paid; refunded += Number(t.refunded_amount ?? 0)
       const m = t.paid_method ?? 'cash'
