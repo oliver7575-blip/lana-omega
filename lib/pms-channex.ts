@@ -140,13 +140,31 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
         }),
       })
       ids[t.id] = res.data.id
-      steps.push(`Rate plan ${p.name} · Type ${t.name} created`)
+      steps.push(`Rate plan ${p.name} · ${typeTitle(t.name as string)} created`)
     }
     await db.from('pms_rate_plans').update({ channex_rate_plan_ids: ids }).eq('id', p.id)
   }
 
   // Booking webhook (shared secret header, checked by /api/webhooks/channex/[tenantId]).
-  const creds = decryptCredentials<{ api_key: string; webhook_secret?: string; webhook_id?: string }>(row.credentials)
+  const creds = decryptCredentials<{ api_key: string; webhook_secret?: string; webhook_id?: string; message_webhook_id?: string }>(row.credentials)
+  // A webhook ID saved for another property (e.g. credentials copied from another hotel) doesn't count.
+  const belongsHere = async (id?: string) => {
+    if (!id) return false
+    try {
+      const w = await channex<{ data: { attributes?: { property_id?: string } } }>(conn, `/webhooks/${id}`)
+      return w.data?.attributes?.property_id === conn.propertyId
+    } catch { return false }
+  }
+  if (!(await belongsHere(creds.webhook_id)) || !(await belongsHere(creds.message_webhook_id))) {
+    const fixed = { ...creds }
+    if (!(await belongsHere(creds.webhook_id))) delete fixed.webhook_id
+    if (!(await belongsHere(creds.message_webhook_id))) delete fixed.message_webhook_id
+    if (fixed.webhook_id !== creds.webhook_id || fixed.message_webhook_id !== creds.message_webhook_id) {
+      await db.from('tenant_integrations').update({ credentials: encryptCredentials(fixed) }).eq('id', row.id)
+      creds.webhook_id = fixed.webhook_id
+      creds.message_webhook_id = fixed.message_webhook_id
+    }
+  }
   if (!creds.webhook_id) {
     const secret = randomBytes(24).toString('hex')
     const res = await channex<{ data: { id: string } }>(conn, '/webhooks', {
