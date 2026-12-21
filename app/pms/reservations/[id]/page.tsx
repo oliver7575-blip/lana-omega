@@ -1,5 +1,6 @@
 'use client'
 
+import FacturaLinkPanel from '@/components/pms/FacturaLinkPanel'
 import { Fragment, use, useCallback, useEffect, useMemo, useState } from 'react'
 import InvoicesPanel from '@/components/pms/InvoicesPanel'
 import OnlineCheckinPanel from '@/components/pms/OnlineCheckinPanel'
@@ -400,6 +401,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         </section>
 
         <InvoicesPanel reservationId={r.id} guest={{ name: r.guest_name, email: r.guest_email }} />
+        <FacturaLinkPanel reservationId={r.id} guestEmail={r.guest_email} country={r.guest_country} />
 
         {r.source === 'direct' && (
           <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">

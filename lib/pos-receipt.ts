@@ -2,6 +2,8 @@
  * Emailed receipt for a paid bar bill (table bill or a paid part of a split bill).
  * Prices include IVA; the receipt shows the IVA part, any refunds and how it was paid. Not a CFDI.
  */
+import { ensureRequest, facturaUrl } from './cfdi'
+import { senhubFor } from './senhub'
 import type { createServiceClient } from './supabase/service'
 import { sendTenantEmail } from './email'
 import { getTables } from './pos-tables'
@@ -28,6 +30,12 @@ export async function emailBarReceipt(db: DB, tenantId: string, tabId: string, t
   if (t.status !== 'paid') return { ok: false, status: 400, message: 'Only paid bills have a receipt.' }
 
   const es = lang === 'es'
+  // With invoicing connected, the receipt carries the guest's own factura link.
+  let factura: string | null = null
+  if (await senhubFor(tenantId)) {
+    const req = await ensureRequest(db, tenantId, 'pos_tab', tabId).catch(() => null)
+    if (req && req.status !== 'in_global') factura = facturaUrl(req.token)
+  }
   const name = (hotel?.name as string) || 'Hotel'
   const place = tables.find((x) => x.slot === t.slot)?.name ?? `Table ${t.slot}`
   const items = (t.items as Item[]) ?? []
@@ -60,8 +68,8 @@ ${line(`<b style="font-size:16px">${L.totalL}</b>`, `<b style="font-size:16px">$
 ${line(L.paidL, esc(method), 'color:#6b6a58')}
 ${refunded > 0 ? line(L.refL, `−${money(refunded)}`, 'color:#8a5a00') : ''}
 </table>
-<p style="text-align:center;margin:14px 0 0;color:#6b6a58;font-size:11px">${L.thanks}<br>${L.note}</p></div></div>`
-  const text = `${name} · ${L.title}\n${place} · ${when}\n\n${items.map((i) => `${i.quantity}× ${i.name}  ${money(Number(i.price) * i.quantity)}`).join('\n')}\n\n${L.totalL}: ${money(total)} MXN (${L.ivaL}: ${money(iva)})\n${L.paidL}: ${method}${refunded > 0 ? `\n${L.refL}: ${money(refunded)}` : ''}\n\n${L.note}`
+<p style="text-align:center;margin:14px 0 0;color:#6b6a58;font-size:11px">${L.thanks}<br>${factura ? '' : L.note}</p>${factura ? `<p style="text-align:center;margin:14px 0 0"><a href="${factura}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#5e3d8f;color:#fff;text-decoration:none;font-family:Arial,sans-serif;font-size:13px;font-weight:bold">${es ? '¿Necesitas factura? Solicítala aquí' : 'Need a Mexican tax invoice (factura)? Request it here'}</a></p>` : ''}</div></div>`
+  const text = `${name} · ${L.title}\n${place} · ${when}\n\n${items.map((i) => `${i.quantity}× ${i.name}  ${money(Number(i.price) * i.quantity)}`).join('\n')}\n\n${L.totalL}: ${money(total)} MXN (${L.ivaL}: ${money(iva)})\n${L.paidL}: ${method}${refunded > 0 ? `\n${L.refL}: ${money(refunded)}` : ''}\n\n${factura ? `${es ? 'Factura' : 'Tax invoice (factura)'}: ${factura}` : L.note}`
 
   const sent = await sendTenantEmail(tenantId, email, L.subject, html, { text })
   if (!sent.success) return { ok: false, status: 502, message: /not connected|missing/i.test(sent.error ?? '') ? 'The hotel email is not connected yet (Integrations → Email).' : sent.error ?? 'Could not send the email.' }

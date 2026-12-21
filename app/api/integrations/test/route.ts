@@ -1,3 +1,4 @@
+import { senhub, senhubFor } from '@/lib/senhub'
 import { ownerOnly } from '@/lib/owner-only'
 import { NextResponse } from 'next/server'
 import { channex, channexConn } from '@/lib/channex'
@@ -132,7 +133,23 @@ async function checkStripe(credentials: unknown, tenantId: string): Promise<Chec
   return { ok: true, detail: `Key accepted (${json.livemode ? 'LIVE' : 'test mode'}) · webhook address: /api/webhooks/stripe/${tenantId}` }
 }
 
-const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram', 'channel_channex', 'payments_stripe']
+/** SenHub: the key works and the emisor's CSD (uploaded in SenHub's panel) is active. */
+async function checkSenhub(tenantId: string): Promise<CheckResult> {
+  const conn = await senhubFor(tenantId)
+  if (!conn) return { ok: false, error: 'Not connected' }
+  try {
+    const r = await senhub<unknown>(conn, '/csd')
+    const list = (Array.isArray(r) ? r : ((r as { items?: unknown[]; data?: unknown[] })?.items ?? (r as { data?: unknown[] })?.data ?? [])) as { rfc?: string }[]
+    const mode = conn.sandbox ? 'test mode' : 'LIVE'
+    if (!conn.emisor.rfc || !conn.emisor.cp || !conn.emisor.regimen) return { ok: false, error: `Key accepted (${mode}), but fill in RFC emisor, régimen fiscal and código postal` }
+    const has = list.some((c) => (c.rfc ?? '').toUpperCase() === conn.emisor.rfc)
+    return has ? { ok: true, detail: `Key accepted (${mode}) · CSD active for ${conn.emisor.rfc}` } : { ok: true, detail: `Key accepted (${mode}) · no active CSD for ${conn.emisor.rfc} yet — upload your e.FIRMA / CSD in SenHub's panel` }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+}
+
+const TESTABLE_TYPES = ['whatsapp', 'pms_cloudbeds', 'pms_lodgify', 'transcription_deepgram', 'costs_anthropic', 'instagram', 'channel_channex', 'payments_stripe', 'invoicing_senhub']
 
 export async function POST(request: Request) {
   const notOwner = await ownerOnly()
@@ -183,6 +200,8 @@ export async function POST(request: Request) {
               ? await checkChannex(row)
             : integrationType === 'payments_stripe'
               ? await checkStripe(row.credentials, String(row.tenant_id))
+            : integrationType === 'invoicing_senhub'
+              ? await checkSenhub(String(row.tenant_id))
             : await checkCloudbeds(row.credentials, row.config as Record<string, string> | null)
   } catch (err) {
     result = { ok: false, error: err instanceof Error ? err.message : 'Check failed unexpectedly' }

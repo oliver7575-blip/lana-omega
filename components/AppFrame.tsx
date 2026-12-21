@@ -26,7 +26,7 @@ import {
 } from './Icons'
 
 // Pages shown without the sidebar.
-const BARE = ['/book/', '/pay/', '/checkin/', '/pms/invoices/', '/login', '/signup', '/forgot-password', '/reset-password', '/resend-confirmation', '/widget-test', '/cleaner']
+const BARE = ['/book/', '/pay/', '/checkin/', '/factura/', '/pms/invoices/', '/login', '/signup', '/forgot-password', '/reset-password', '/resend-confirmation', '/widget-test', '/cleaner']
 // Older pages with plain markup get Beta's dark theme through .legacy-dark.
 const LEGACY = ['/settings', '/staff', '/waitlist', '/integrations', '/automations']
 
@@ -298,6 +298,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
               {sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
               {sub('/pms/channels', 'Channels', pathname.startsWith('/pms/channels'))}
               {sub('/pms/reports', 'Reports', pathname.startsWith('/pms/reports'))}
+              {sub('/pms/facturas', 'Facturas', pathname.startsWith('/pms/facturas'))}
             </div>
           </>
         ) : (

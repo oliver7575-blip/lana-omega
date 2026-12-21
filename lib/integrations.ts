@@ -8,6 +8,7 @@ export const INTEGRATION_TYPES = [
   'costs_anthropic',
   'channel_channex',
   'payments_stripe',
+  'invoicing_senhub',
 ] as const
 export type IntegrationType = (typeof INTEGRATION_TYPES)[number]
 
@@ -139,6 +140,21 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { key: 'webhook_secret', label: 'Webhook signing secret (whsec_…) — optional, payments are also checked every few minutes', type: 'password' },
     ],
     configFields: [],
+  },
+  {
+    // CFDI 4.0 (facturas) through SenHub, pay per timbre. Key: SenHub panel → API Keys (sk_test_… / sk_live_…).
+    // The CSD / e.FIRMA is uploaded in SenHub's own panel, never here.
+    type: 'invoicing_senhub',
+    label: 'Facturación CFDI (SenHub)',
+    group: 'payments',
+    description: 'Facturas for guests (they request them with the link on their receipt) and the monthly factura global.',
+    credentialFields: [{ key: 'api_key', label: 'SenHub API key (sk_test_… or sk_live_…)', type: 'password' }],
+    configFields: [
+      { key: 'emisor_rfc', label: 'RFC emisor', type: 'text' },
+      { key: 'emisor_nombre', label: 'Nombre / razón social (exactly as on the Constancia)', type: 'text' },
+      { key: 'emisor_regimen', label: 'Régimen fiscal (code, e.g. 612 or 626)', type: 'text' },
+      { key: 'lugar_expedicion', label: 'Código postal de expedición', type: 'text' },
+    ],
   },
   {
     // Powers the Claude figures on the Costs page. Needs an Admin key
