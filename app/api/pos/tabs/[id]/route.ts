@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createCharge } from '@/lib/pos-charge'
 import { posCaller } from '@/lib/pos-auth'
 import { startPhonePayment } from '@/lib/pos-phone-pay'
+import { getTables } from '@/lib/pos-tables'
 import { omegaInHouseGuests, usesOmegaPms } from '@/lib/pos-omega'
 import type { TabItem } from '../route'
 
@@ -9,6 +10,7 @@ export const maxDuration = 30
 
 type Action =
   | { action: 'move'; toSlot: number; reservationId?: string }
+  | { action: 'move_table'; toSlot: number }
   | { action: 'paid'; method?: string }
   | { action: 'take'; lines: { itemId: string; quantity: number }[]; then: 'paid' | 'room'; method?: string; toSlot?: number; reservationId?: string }
   | { action: 'void' }
@@ -146,6 +148,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     await close('moved', `Moved to room ${toSlot}`)
     return NextResponse.json({ ok: true })
+  }
+
+  // A table's tab dragged onto another table: its items join that table's tab (one is opened if it has none).
+  if (b.action === 'move_table') {
+    const toSlot = Number(b.toSlot)
+    if (tab.kind !== 'table') return NextResponse.json({ error: 'Only a table tab can move to another table.' }, { status: 400 })
+    if (!Number.isInteger(toSlot) || toSlot === tab.slot) return NextResponse.json({ error: 'Pick another table.' }, { status: 400 })
+    const tables = await getTables(c.db, c.tenantId)
+    const target = tables.find((t) => t.slot === toSlot)
+    if (!target) return NextResponse.json({ error: 'That table does not exist.' }, { status: 400 })
+    const { data: other } = await c.db.from('pos_tabs').select('id, items').eq('tenant_id', c.tenantId).eq('kind', 'table').eq('slot', toSlot).eq('status', 'open').maybeSingle()
+    const merged: TabItem[] = ((other?.items as TabItem[] | undefined) ?? []).map((i) => ({ ...i }))
+    for (const it of items) {
+      const hit = merged.find((m) => m.itemId === it.itemId)
+      if (hit) hit.quantity += it.quantity
+      else merged.push({ ...it })
+    }
+    const { error } = other
+      ? await c.db.from('pos_tabs').update({ items: merged }).eq('id', other.id)
+      : await c.db.from('pos_tabs').insert({ tenant_id: c.tenantId, kind: 'table', slot: toSlot, items: merged })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    await close('moved', `Moved to ${target.name}`)
+    return NextResponse.json({ ok: true, to: target.name })
   }
 
   if (b.action === 'charge') {

@@ -64,7 +64,7 @@ export default function PosPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [drag, setDrag] = useState<{ tabId: string; slot: number; x: number; y: number; over: number | null; blocked?: number | null } | null>(null)
+  const [drag, setDrag] = useState<{ tabId: string; slot: number; x: number; y: number; over: number | null; blocked?: number | null; overTable?: number | null } | null>(null)
   const dragRef = useRef<{ tabId: string; slot: number; sx: number; sy: number; moved: boolean } | null>(null)
 
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500) }
@@ -263,6 +263,14 @@ export default function PosPage() {
     }
   }
 
+  /** A table's tab dropped on another table: everything joins that table's tab. */
+  async function moveToTable(tabId: string, fromSlot: number, toSlot: number) {
+    if (await act(tabId, { action: 'move_table', toSlot })) {
+      flash(`${tableName(fromSlot)} → ${tableName(toSlot)}`)
+      if (sel?.kind === 'table' && sel.slot === fromSlot) setSel({ kind: 'table', slot: toSlot })
+    }
+  }
+
   async function slide(tabId: string, fromSlot: number, toSlot: number) {
     // A table bill can only go onto a room with a checked-in guest (it ends up on that guest's bill).
     const g = guestOfRoom(toSlot)
@@ -293,19 +301,26 @@ export default function PosPage() {
     if (!d) return
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 10) return
     d.moved = true
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-room-slot]') as HTMLElement | null
+    const under = document.elementFromPoint(e.clientX, e.clientY)
+    const el = under?.closest('[data-room-slot]') as HTMLElement | null
     const n = el ? Number(el.dataset.roomSlot) : null
+    // Another table: the tab can be dropped there too (its items join that table's tab).
+    const tEl = under?.closest('[data-table-slot]') as HTMLElement | null
+    const t = tEl ? Number(tEl.dataset.tableSlot) : null
     // Rooms without a checked-in guest don't light up as a place to drop.
-    setDrag({ tabId: d.tabId, slot: d.slot, x: e.clientX, y: e.clientY, over: n && guestOfRoom(n) ? n : null, blocked: n && !guestOfRoom(n) ? n : null })
+    setDrag({ tabId: d.tabId, slot: d.slot, x: e.clientX, y: e.clientY, over: n && guestOfRoom(n) ? n : null, blocked: n && !guestOfRoom(n) ? n : null, overTable: t && t !== d.slot ? t : null })
   }
   function onUp(e: React.PointerEvent) {
     const d = dragRef.current
     dragRef.current = null
     if (!d) return
     if (!d.moved) { setSel({ kind: 'table', slot: d.slot }); setError(null); return }
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-room-slot]') as HTMLElement | null
+    const under = document.elementFromPoint(e.clientX, e.clientY)
+    const el = under?.closest('[data-room-slot]') as HTMLElement | null
+    const tEl = under?.closest('[data-table-slot]') as HTMLElement | null
     setDrag(null)
     if (el) slide(d.tabId, d.slot, Number(el.dataset.roomSlot))
+    else if (tEl && Number(tEl.dataset.tableSlot) !== d.slot) moveToTable(d.tabId, d.slot, Number(tEl.dataset.tableSlot))
   }
 
   const filtered = (guests ?? []).filter((g) => `${g.room} ${g.guestName}`.toLowerCase().includes(search.trim().toLowerCase()))
@@ -406,7 +421,7 @@ export default function PosPage() {
           <span className="text-xs" style={{ color: C.mute }}>
             {shape ? 'Drag an area to move it · tap it and pull the dots to make it smaller or larger'
               : arrange ? 'Drag tables and rooms to where they are, then tap Done'
-              : 'Tap a table or room to open its tab · drag a table with a tab onto a room to move it over'}
+              : 'Tap a table or room to open its tab · drag a table with a tab onto a room or another table to move it over'}
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
             {!shape && (
@@ -460,9 +475,9 @@ export default function PosPage() {
                   <SizeDot onDown={(e) => arrDown(e, `t${n}`, 'resize')} onMove={arrMove} onUp={arrUp} />
                 </div>
               ) : (
-                <div key={`t${n}`} className="select-none" style={{ ...box, touchAction: t ? 'none' : 'auto', opacity: drag?.tabId === t?.id ? 0.35 : 1 }}
+                <div key={`t${n}`} data-table-slot={n} className="select-none" style={{ ...box, touchAction: t ? 'none' : 'auto', opacity: drag?.tabId === t?.id ? 0.35 : 1 }}
                   onPointerDown={t ? (e) => onDown(e, t) : undefined} onPointerMove={t ? onMove : undefined} onPointerUp={t ? onUp : undefined} onPointerCancel={() => { dragRef.current = null; setDrag(null) }}>
-                  <Tile small table label={tb.name} sub="" total={t ? tabTotal(t) : null} count={tabCount(t)} onClick={t ? undefined : () => { setSel({ kind: 'table', slot: n }); setError(null) }} />
+                  <Tile small table active={drag?.overTable === n} label={tb.name} sub="" total={t ? tabTotal(t) : null} count={tabCount(t)} onClick={t ? undefined : () => { setSel({ kind: 'table', slot: n }); setError(null) }} />
                 </div>
               )
             })}
@@ -541,7 +556,7 @@ export default function PosPage() {
 
       {drag && (
         <div className="pointer-events-none fixed z-[90] rounded-2xl px-4 py-3 text-base font-semibold shadow-2xl" style={{ left: drag.x - 60, top: drag.y - 30, background: C.olive, color: C.ink }}>
-          {tableName(drag.slot)}{drag.over ? ` → Room ${drag.over}` : drag.blocked ? ` · Room ${drag.blocked} has no guest` : ''}
+          {tableName(drag.slot)}{drag.over ? ` → Room ${drag.over}` : drag.overTable ? ` → ${tableName(drag.overTable)}` : drag.blocked ? ` · Room ${drag.blocked} has no guest` : ''}
         </div>
       )}
 
