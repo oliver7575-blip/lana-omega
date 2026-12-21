@@ -128,7 +128,7 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   }
 
   // Observers never see the Costs area (page or data).
-  const observerBlockedPages = ['/settings', '/staff', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales', '/observer-log']
+  const observerBlockedPages = ['/settings', '/staff', '/email', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales', '/observer-log']
   if (isObserver && !path.startsWith('/api/') && observerBlockedPages.some((b) => path === b || path.startsWith(b + '/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/'

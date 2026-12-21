@@ -1,0 +1,1 @@
+-- outbound_emails (APPLIED to escalon-pms): emails staff send from Email → New email / Reply.
