@@ -265,3 +265,21 @@ html[data-brand='escalon'] .esc-cal .border-line {
 html[data-brand='escalon'] .esc-cal .border-line\/60 {
   border-color: #cbc4b5 !important;
 }
+
+/* ---------- Bar POS · "Violeta Noche" (chosen on the design canvas) ---------- */
+html[data-brand='escalon'] {
+  --pos-bg: #1b1724; --pos-bg-rgb: 27, 23, 36; --pos-panel: #241f30;
+  --pos-glow-1: #2e2442; --pos-glow-2: #241d35;
+  --pos-text: #f1edf7; --pos-mute: #a59eb5;
+  --pos-accent: #7d5bb3; --pos-accent-rgb: 125, 91, 179; --pos-accent-hi: #c7b3ec; --pos-accent-hi-rgb: 199, 179, 236; --pos-accent-lo: #9474c9;
+  --pos-on-accent: #ffffff; --pos-line-rgb: 199, 179, 236;
+  --pos-slide-bg: linear-gradient(180deg, #f6d46a, #f2c94c); --pos-slide-ink: #2a2000; --pos-slide-glow: rgba(242, 201, 76, .25); --pos-slide-dot: rgba(42, 32, 0, .12);
+  --pos-cat-on: #f2c94c; --pos-cat-on-ink: #2a2000;
+  --pos-tile-active: #5e3d8f; --pos-tile-open: #46306b; --pos-tile-small: #2b2538; --pos-tile-room: #30264a; --pos-room-line: rgba(199, 179, 236, .6);
+  --pos-map-bg: #211c2c; --pos-leaf-1: #211c2c; --pos-leaf-2: #211c2c; --pos-area-label: rgba(241, 237, 247, .6);
+  --pos-area-palapa: #3a2f22; --pos-area-palapa-line: #5a4831;
+  --pos-area-deck: #2c2636;
+  --pos-area-pool: linear-gradient(135deg, #1d4655, #173845); --pos-area-pool-line: #24566a;
+  --pos-area-garden: #263222;
+  --pos-area-building: #262033; --pos-area-building-line: #3a3348;
+}

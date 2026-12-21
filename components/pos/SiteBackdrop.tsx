@@ -42,16 +42,16 @@ const TABLE_SPOTS = [
 export const defaultTableSpot = (i: number) => TABLE_SPOTS[i] ?? { x: 0.36 + ((i * 0.07) % 0.26), y: 0.1 + ((Math.floor(i / 4) * 0.2) % 0.8) }
 
 const LOOK: Record<AreaKind, React.CSSProperties> = {
-  palapa: { background: 'repeating-linear-gradient(96deg, #7a5d34 0 7px, #9a7a48 7px 9px)', border: '1px solid #a8874f' },
-  deck: { background: '#3b3e38' },
+  palapa: { background: 'var(--pos-area-palapa)', border: '1px solid var(--pos-area-palapa-line)' },
+  deck: { background: 'var(--pos-area-deck)' },
   pool: {
-    background: 'repeating-linear-gradient(170deg, rgba(255,255,255,0) 0 14px, rgba(255,255,255,.12) 14px 16px), linear-gradient(135deg, #2aa7a0, #13706d)',
-    border: '1px solid rgba(127,208,201,.55)',
+    background: 'var(--pos-area-pool)',
+    border: '1px solid var(--pos-area-pool-line)',
   },
-  garden: { background: 'linear-gradient(#4a3e2b, #3d3324)' },
-  building: { background: '#4b4e4a', border: '1.5px solid rgba(196,138,74,.75)' },
+  garden: { background: 'var(--pos-area-garden)' },
+  building: { background: 'var(--pos-area-building)', border: '1.5px solid var(--pos-area-building-line)' },
   bar: { background: '#3a2e22', border: '1px solid #8c6a44' },
-  lounge: { background: '#2f3a22', border: '1px solid rgba(179,194,95,.5)' },
+  lounge: { background: '#2f3a22', border: '1px solid rgba(var(--pos-accent-hi-rgb),.5)' },
   beach: { background: 'linear-gradient(#a8936a, #8f7b55)' },
 }
 
@@ -63,8 +63,8 @@ export default function SiteBackdrop() {
   ]
   return (
     <svg viewBox="0 0 100 62.5" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-      <rect width="100" height="62.5" fill="#17220f" />
-      {leaves.map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.9} fill={i % 3 ? '#22331a' : '#2a3d1d'} />)}
+      <rect width="100" height="62.5" style={{ fill: 'var(--pos-map-bg)' }} />
+      {leaves.map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.9} style={{ fill: i % 3 ? 'var(--pos-leaf-1)' : 'var(--pos-leaf-2)' }} />)}
     </svg>
   )
 }
@@ -121,7 +121,7 @@ export function SiteAreas({ areas, editing, selected, canvasRef, onSelect, onCha
   }
 
   const handleStyle = (h: Handle): React.CSSProperties => {
-    const s: React.CSSProperties = { position: 'absolute', width: 20, height: 20, borderRadius: 10, background: '#b3c25f', border: '2px solid #12150d', touchAction: 'none', zIndex: 2 }
+    const s: React.CSSProperties = { position: 'absolute', width: 20, height: 20, borderRadius: 10, background: 'var(--pos-accent-hi)', border: '2px solid var(--pos-bg)', touchAction: 'none', zIndex: 2 }
     const mid = 'calc(50% - 10px)'
     if (h.includes('n')) s.top = -10
     if (h.includes('s')) s.bottom = -10
@@ -143,11 +143,11 @@ export function SiteAreas({ areas, editing, selected, canvasRef, onSelect, onCha
             style={{
               ...(LOOK[a.kind] ?? LOOK.lounge), left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%`,
               touchAction: editing ? 'none' : undefined, cursor: editing ? 'move' : undefined,
-              outline: sel ? '2px solid #b3c25f' : editing ? '1px dashed rgba(179,194,95,.6)' : undefined, outlineOffset: 2,
+              outline: sel ? '2px solid var(--pos-accent-hi)' : editing ? '1px dashed rgba(var(--pos-accent-hi-rgb),.6)' : undefined, outlineOffset: 2,
             }}
             onPointerDown={(e) => down(e, a, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null }}>
             <span className="pointer-events-none absolute inset-x-0 top-2.5 truncate px-1 text-center text-[10px] font-semibold uppercase tracking-[0.25em]"
-              style={{ color: 'rgba(239,238,222,.65)', textShadow: '0 1px 2px rgba(0,0,0,.6)' }}>{a.label}</span>
+              style={{ color: 'var(--pos-area-label)', textShadow: '0 1px 2px rgba(0,0,0,.6)' }}>{a.label}</span>
             {sel && HANDLES.map((h) => (
               <span key={h} style={handleStyle(h)} onPointerDown={(e) => down(e, a, h)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null }} />
             ))}

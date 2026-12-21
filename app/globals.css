@@ -227,3 +227,22 @@ body {
 .legacy-dark p { margin-bottom: 0.35rem; }
 .legacy-dark textarea { line-height: 1.4; }
 .legacy-dark label { font-size: 12px; }
+
+/* ---------- Bar POS colours (default: olive "Selva"; Escalón overrides in brand-escalon.css) ---------- */
+:root {
+  --pos-bg: #12150d; --pos-bg-rgb: 18, 21, 13; --pos-panel: #1a1f12;
+  --pos-glow-1: #2b3219; --pos-glow-2: #232a15;
+  --pos-text: #efeede; --pos-mute: #9aa085;
+  --pos-accent: #8c9a3f; --pos-accent-rgb: 140, 154, 63; --pos-accent-hi: #b3c25f; --pos-accent-hi-rgb: 179, 194, 95; --pos-accent-lo: #a3b24a;
+  --pos-on-accent: #12150d; --pos-line-rgb: 210, 220, 160;
+  --pos-slide-bg: linear-gradient(180deg, #a3b24a, #8c9a3f); --pos-slide-ink: #12150d; --pos-slide-glow: rgba(140, 154, 63, .28); --pos-slide-dot: rgba(18, 21, 13, .14);
+  --pos-cat-on: #f4f1e4; --pos-cat-on-ink: #1d2014;
+  --pos-tile-active: #5d6a2a; --pos-tile-open: #46521f; --pos-tile-small: #262c1b; --pos-tile-room: #3a3d39; --pos-room-line: rgba(196, 138, 74, .75);
+  --pos-map-bg: #17220f; --pos-leaf-1: #22331a; --pos-leaf-2: #2a3d1d; --pos-area-label: rgba(239, 238, 222, .65);
+  --pos-area-palapa: repeating-linear-gradient(96deg, #7a5d34 0 7px, #9a7a48 7px 9px); --pos-area-palapa-line: #a8874f;
+  --pos-area-deck: #3b3e38;
+  --pos-area-pool: repeating-linear-gradient(170deg, rgba(255,255,255,0) 0 14px, rgba(255,255,255,.12) 14px 16px), linear-gradient(135deg, #2aa7a0, #13706d);
+  --pos-area-pool-line: rgba(127, 208, 201, .55);
+  --pos-area-garden: linear-gradient(#4a3e2b, #3d3324);
+  --pos-area-building: #4b4e4a; --pos-area-building-line: rgba(196, 138, 74, .75);
+}

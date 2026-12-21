@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 
 interface TabItem { itemId: string; name: string; category: string; price: number; quantity: number }
 
-const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(210,220,160,0.16)', olive: '#8c9a3f', oliveHi: '#b3c25f', cream: '#efeede', mute: '#9aa085', ink: '#12150d' }
+const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(var(--pos-line-rgb),0.16)', olive: 'var(--pos-accent)', oliveHi: 'var(--pos-accent-hi)', cream: 'var(--pos-text)', mute: 'var(--pos-mute)', ink: 'var(--pos-on-accent)' }
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
 /**
@@ -49,7 +49,7 @@ export default function SplitDialog({ title, items, rooms, busy, onTake, onPhone
 
   return (
     <div className="fixed inset-0 z-[96] flex items-end justify-center bg-black/75 p-3 sm:items-center" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl p-4" style={{ background: '#1a1f12', border: `1px solid ${C.line}`, color: C.cream }} onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl p-4" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}`, color: C.cream }} onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-lg font-semibold">Split · {title} · {money(total)}</h3>
           <button onClick={onClose} className="rounded-full px-4 py-2 text-sm" style={{ background: C.card }}>Close</button>

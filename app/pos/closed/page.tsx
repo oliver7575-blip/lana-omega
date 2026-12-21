@@ -18,7 +18,7 @@ interface RoomCharge {
 }
 type Bill = { kind: 'table'; at: string; b: TabBill } | { kind: 'room'; at: string; b: RoomCharge }
 
-const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(210,220,160,0.16)', olive: '#8c9a3f', oliveHi: '#b3c25f', cream: '#efeede', mute: '#9aa085', ink: '#12150d' }
+const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(var(--pos-line-rgb),0.16)', olive: 'var(--pos-accent)', oliveHi: 'var(--pos-accent-hi)', cream: 'var(--pos-text)', mute: 'var(--pos-mute)', ink: 'var(--pos-on-accent)' }
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' })
 const mxDay = (offset = 0) => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
@@ -167,7 +167,7 @@ export default function ClosedBillsPage() {
         </p>
       )}
 
-      {toast && <p className="mt-3 rounded-xl px-4 py-3" style={{ background: 'rgba(140,154,63,.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
+      {toast && <p className="mt-3 rounded-xl px-4 py-3" style={{ background: 'rgba(var(--pos-accent-rgb),.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
       {error && <p className="mt-3 rounded-xl px-4 py-3 text-red-200" style={{ background: 'rgba(200,60,60,.15)' }}>{error}</p>}
 
       {receipt && <ReceiptPrompt tabId={receipt.tabId} label={receipt.label} amount={receipt.amount} onClose={() => setReceipt(null)} />}
@@ -193,7 +193,7 @@ export default function ClosedBillsPage() {
                     <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'rgba(255,255,255,.08)' }}>{METHOD[t.paid_method ?? 'cash'] ?? t.paid_method}</span>
                     {t.status === 'reopened' && <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-amber-200" style={{ background: 'rgba(230,190,70,.16)' }}>Reopened</span>}
                     {t.status === 'reopened' && refunded > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-amber-200" style={{ background: 'rgba(230,190,70,.16)' }}>{(t.paid_method ?? 'cash') === 'cash' ? 'Cash refunded' : 'Refunded'} {money(refunded)}</span>}
-                    {t.status === 'reopened' && Number(t.credit_held ?? 0) > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'rgba(140,154,63,.25)' }}>Kept on table</span>}
+                    {t.status === 'reopened' && Number(t.credit_held ?? 0) > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'rgba(var(--pos-accent-rgb),.25)' }}>Kept on table</span>}
                     {live && refunded > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-amber-200" style={{ background: 'rgba(230,190,70,.16)' }}>{allBack ? 'Refunded' : `Refunded ${money(refunded)}`}</span>}
                     <b className={allBack || t.status === 'reopened' ? 'line-through opacity-60' : ''}>{money(paid)}</b>
                     <span style={{ color: C.mute }}>{isOpen ? '▴' : '▾'}</span>

@@ -32,7 +32,7 @@ const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? c
 
 // Olive palette
 const C = {
-  card: 'rgba(255,255,255,0.045)', line: 'rgba(210,220,160,0.16)', olive: '#8c9a3f', oliveHi: '#b3c25f', cream: '#efeede', mute: '#9aa085', ink: '#12150d',
+  card: 'rgba(255,255,255,0.045)', line: 'rgba(var(--pos-line-rgb),0.16)', olive: 'var(--pos-accent)', oliveHi: 'var(--pos-accent-hi)', cream: 'var(--pos-text)', mute: 'var(--pos-mute)', ink: 'var(--pos-on-accent)',
 }
 
 /** Bar board: 8 rooms + 8 tables. Open a tab, add items, slide a table tab onto a room, charge the room. */
@@ -441,7 +441,7 @@ export default function PosPage() {
           <Link href="/pos/manage" className="no-underline" style={{ color: C.mute }}>Menu · Tables · Mode</Link>
         </div>
       </header>
-      {toast && <p className="mt-3 rounded-xl px-4 py-3 text-base" style={{ background: 'rgba(140,154,63,.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
+      {toast && <p className="mt-3 rounded-xl px-4 py-3 text-base" style={{ background: 'rgba(var(--pos-accent-rgb),.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
       {guestError && <p className="mt-3 text-sm text-red-300">Could not load checked-in guests: {guestError} <button className="underline" onClick={loadGuests}>Retry</button></p>}
 
       <section className="mt-6">
@@ -472,7 +472,7 @@ export default function PosPage() {
             <SiteBackdrop />
             <SiteAreas areas={areas} editing={shape} selected={areaSel} canvasRef={canvasRef} onSelect={setAreaSel}
               onChange={setAreas} onCommit={(next) => saveAreas(next)} />
-            {arrange && <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: 'radial-gradient(rgba(179,194,95,.28) 1px, transparent 1px)', backgroundSize: '24px 24px' }} />}
+            {arrange && <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: 'radial-gradient(rgba(var(--pos-accent-hi-rgb),.28) 1px, transparent 1px)', backgroundSize: '24px 24px' }} />}
             {/* While shaping areas, tables and rooms fade and let the areas underneath be grabbed. */}
             <div className="absolute inset-0" style={{ pointerEvents: shape ? 'none' : undefined, opacity: shape ? 0.35 : 1, zIndex: 2 }}>
             {SLOTS.map((n) => {
@@ -533,7 +533,7 @@ export default function PosPage() {
                 <input value={selArea.label} maxLength={30} onChange={(e) => setAreas((as) => as.map((a) => (a.id === selArea.id ? { ...a, label: e.target.value } : a)))}
                   onBlur={() => saveAreas(areas)} className="w-40 rounded-lg bg-transparent px-3 py-2" style={{ border: `1px solid ${C.line}` }} />
                 <select value={selArea.kind} onChange={(e) => changeArea(selArea.id, { kind: e.target.value as AreaKind })}
-                  className="rounded-lg px-3 py-2" style={{ background: '#1a1f12', border: `1px solid ${C.line}`, color: C.cream }}>
+                  className="rounded-lg px-3 py-2" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}`, color: C.cream }}>
                   {AREA_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.name}</option>)}
                 </select>
                 <button onClick={() => { const i = areas.findIndex((a) => a.id === selArea.id); const next = [...areas.slice(0, i), ...areas.slice(i + 1), areas[i]]; setAreas(next); saveAreas(next) }}
@@ -542,7 +542,7 @@ export default function PosPage() {
               </>
             ) : <span style={{ color: C.mute }}>Tap an area to rename, change or delete it.</span>}
             <span className="ml-auto flex flex-wrap items-center gap-2">
-              <select value={newKind} onChange={(e) => setNewKind(e.target.value as AreaKind)} className="rounded-lg px-3 py-2" style={{ background: '#1a1f12', border: `1px solid ${C.line}`, color: C.cream }}>
+              <select value={newKind} onChange={(e) => setNewKind(e.target.value as AreaKind)} className="rounded-lg px-3 py-2" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}`, color: C.cream }}>
                 {AREA_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.name}</option>)}
               </select>
               <button onClick={addArea} className="rounded-lg px-3 py-2 font-semibold" style={{ background: C.olive, color: C.ink }}>+ Add area</button>
@@ -555,7 +555,7 @@ export default function PosPage() {
 
       {adding && (
         <div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/75 p-3 sm:items-center" onClick={() => setAdding(false)}>
-          <div className="w-full max-w-md rounded-3xl p-5" style={{ background: '#1a1f12', border: `1px solid ${C.line}` }} onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-md rounded-3xl p-5" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}` }} onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-semibold">New table</h3>
             <p className="mt-1 text-sm" style={{ color: C.mute }}>For example "Pool 1", "Lounge" or "Patio 2".</p>
             <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addTable()} placeholder="Name"
@@ -570,7 +570,7 @@ export default function PosPage() {
       )}
 
       {drag && (
-        <div className="fixed inset-x-0 top-0 z-[89] p-2" style={{ background: 'rgba(18,21,13,.96)', borderBottom: `1px solid ${C.line}`, paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
+        <div className="fixed inset-x-0 top-0 z-[89] p-2" style={{ background: 'rgba(var(--pos-bg-rgb),.96)', borderBottom: `1px solid ${C.line}`, paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
           <p className="mb-1 text-center text-xs" style={{ color: C.mute }}>Drop on a room with a checked-in guest</p>
           <div className="grid grid-cols-4 gap-2">
             {SLOTS.map((n) => (
@@ -591,7 +591,7 @@ export default function PosPage() {
 
       {/* Tab screen */}
       {sel && (
-        <div className="fixed inset-0 z-[80] overflow-y-auto" style={{ background: '#12150d' }}>
+        <div className="fixed inset-0 z-[80] overflow-y-auto" style={{ background: 'var(--pos-bg)' }}>
           <div className="mx-auto max-w-[1400px] px-4 pb-28 pt-4 md:px-6 lg:pb-8" style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
             <div className="flex items-center justify-between">
               <button onClick={() => { setSel(null); setSheet(false) }} className="rounded-full px-4 py-2 text-sm" style={{ background: C.card, border: `1px solid ${C.line}` }}>← Board</button>
@@ -614,7 +614,7 @@ export default function PosPage() {
                     <div className="flex gap-2 overflow-x-auto pb-2">
                       {categories.map((c) => (
                         <button key={c} onClick={() => setCategory(c)} className="shrink-0 rounded-md px-4 py-2.5 text-sm font-bold uppercase tracking-[0.18em]"
-                          style={{ fontFamily: PAPER_FONT, ...(c === activeCat ? { background: '#f4f1e4', color: '#1d2014' } : { background: 'transparent', color: C.cream, border: '1px dashed rgba(244,241,228,.35)' }) }}>{c}</button>
+                          style={{ fontFamily: PAPER_FONT, ...(c === activeCat ? { background: 'var(--pos-cat-on)', color: 'var(--pos-cat-on-ink)' } : { background: 'transparent', color: C.cream, border: '1px dashed rgba(244,241,228,.35)' }) }}>{c}</button>
                       ))}
                     </div>
                     <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -672,7 +672,7 @@ export default function PosPage() {
           )}
           {sheet && (
             <div className="fixed inset-0 z-[85] flex items-end bg-black/70 lg:hidden" onClick={() => setSheet(false)}>
-              <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl p-4" style={{ background: '#1a1f12', border: `1px solid ${C.line}`, paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
+              <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl p-4" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}`, paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
                 <div className="mb-3 flex items-center justify-between"><b className="text-lg">{title}</b><button onClick={() => setSheet(false)} className="rounded-full px-4 py-2 text-sm" style={{ background: C.card }}>Close</button></div>
                 {tabPanel}
               </div>
@@ -717,7 +717,7 @@ export default function PosPage() {
       {/* Pickers */}
       {picker && (
         <div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/75 p-3 sm:items-center" onClick={() => setPicker(null)}>
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl p-4" style={{ background: '#1a1f12', border: `1px solid ${C.line}` }} onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl p-4" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}` }} onClick={(e) => e.stopPropagation()}>
             {picker.for === 'slide' ? (
               <>
                 <h3 className="mb-3 text-lg font-semibold">Slide this tab to which room?</h3>
@@ -750,7 +750,7 @@ export default function PosPage() {
 
       {confirmCharge && sel && selGuest && (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-3">
-          <div className="w-full max-w-md rounded-3xl p-5" style={{ background: '#1a1f12', border: `1px solid ${C.line}` }}>
+          <div className="w-full max-w-md rounded-3xl p-5" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}` }}>
             <h2 className="text-xl font-semibold">Charge {money(total)}?</h2>
             <p className="mt-1 text-base" style={{ color: C.mute }}>To <b style={{ color: C.cream }}>Room {sel.slot}</b> · {selGuest.guestName}</p>
             <ul className="mt-3 space-y-1 text-sm">{(cur?.items ?? []).map((i) => <li key={i.itemId}>{i.quantity} × {i.name}</li>)}</ul>
@@ -784,8 +784,8 @@ function Tile({ label, sub, total, count, dim, active, table, room, compact, sma
   const fs = (h: number, w: number, min: number, max: number) => `clamp(${min}px, min(${h}cqh, ${w}cqw), ${max}px)`
   const style: React.CSSProperties = {
     // On the map: tables and rooms sit on top of the drawing, so they are solid (not see-through).
-    background: active ? '#5d6a2a' : open ? '#46521f' : small ? '#262c1b' : room ? '#3a3d39' : 'rgba(255,255,255,0.04)',
-    border: `1px solid ${active ? '#b3c25f' : open ? 'rgba(179,194,95,.85)' : room ? 'rgba(196,138,74,.75)' : small ? 'rgba(210,220,160,.45)' : 'rgba(210,220,160,.14)'}`,
+    background: active ? 'var(--pos-tile-active)' : open ? 'var(--pos-tile-open)' : small ? 'var(--pos-tile-small)' : room ? 'var(--pos-tile-room)' : 'rgba(255,255,255,0.04)',
+    border: `1px solid ${active ? 'var(--pos-accent-hi)' : open ? 'rgba(var(--pos-accent-hi-rgb),.85)' : room ? 'var(--pos-room-line)' : small ? 'rgba(var(--pos-line-rgb),.45)' : 'rgba(var(--pos-line-rgb),.14)'}`,
     boxShadow: onMap ? '0 4px 14px rgba(0,0,0,.45)' : undefined,
     opacity: dim && !onMap ? 0.6 : 1,
     transform: active ? 'scale(1.03)' : undefined,
@@ -794,9 +794,9 @@ function Tile({ label, sub, total, count, dim, active, table, room, compact, sma
     // A table: name in the middle; with an open tab the total under it and the item count in the corner.
     return (
       <button {...(rest as object)} onClick={onClick} className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-[22cqh] text-center transition" style={{ ...style, padding: '0 8cqw', lineHeight: 1.1 }}>
-        <span className="max-w-full truncate font-semibold" style={{ color: '#efeede', fontSize: fs(open ? 30 : 36, 15, 8, 15) }}>{label}</span>
+        <span className="max-w-full truncate font-semibold" style={{ color: 'var(--pos-text)', fontSize: fs(open ? 30 : 36, 15, 8, 15) }}>{label}</span>
         {open && (
-          <span className="max-w-full truncate font-bold" style={{ color: '#b3c25f', fontSize: fs(28, 14, 8, 14) }}>
+          <span className="max-w-full truncate font-bold" style={{ color: 'var(--pos-accent-hi)', fontSize: fs(28, 14, 8, 14) }}>
             {money(total!)}<span style={{ color: '#cfd8a0', fontWeight: 600 }}> · {count}</span>
           </span>
         )}
@@ -807,12 +807,12 @@ function Tile({ label, sub, total, count, dim, active, table, room, compact, sma
     return (
       <button {...(rest as object)} onClick={onClick} className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[12cqh] text-left transition" style={{ ...style, padding: '8cqh 8cqw', lineHeight: 1.15 }}>
         <span className="flex items-center justify-between gap-1">
-          <span className="truncate font-semibold" style={{ color: '#efeede', fontSize: fs(16, 11, 8, 16) }}>{label}</span>
-          {open && <span className="shrink-0 rounded-full font-bold" style={{ fontSize: fs(11, 8, 7, 12), padding: '0 0.5em', background: '#8c9a3f', color: '#12150d' }}>{count}</span>}
+          <span className="truncate font-semibold" style={{ color: 'var(--pos-text)', fontSize: fs(16, 11, 8, 16) }}>{label}</span>
+          {open && <span className="shrink-0 rounded-full font-bold" style={{ fontSize: fs(11, 8, 7, 12), padding: '0 0.5em', background: 'var(--pos-accent)', color: 'var(--pos-on-accent)' }}>{count}</span>}
         </span>
         <span className="min-w-0">
-          <span className="block truncate" style={{ color: '#9aa085', fontSize: fs(12, 8.5, 7, 12) }}>{sub}</span>
-          {open && <span className="block truncate font-semibold" style={{ color: '#b3c25f', fontSize: fs(15, 10, 8, 16) }}>{money(total!)}</span>}
+          <span className="block truncate" style={{ color: 'var(--pos-mute)', fontSize: fs(12, 8.5, 7, 12) }}>{sub}</span>
+          {open && <span className="block truncate font-semibold" style={{ color: 'var(--pos-accent-hi)', fontSize: fs(15, 10, 8, 16) }}>{money(total!)}</span>}
         </span>
       </button>
     )
@@ -820,12 +820,12 @@ function Tile({ label, sub, total, count, dim, active, table, room, compact, sma
   return (
     <button {...(rest as object)} onClick={onClick} className={`relative flex w-full flex-col justify-between overflow-hidden text-left transition ${compact ? 'h-full rounded-2xl p-3' : 'min-h-[112px] rounded-2xl p-4'}`} style={style}>
       <span className="flex items-center justify-between">
-        <span className={`truncate font-semibold ${compact ? 'text-base' : 'text-lg'}`} style={{ color: '#efeede' }}>{label}</span>
-        {open && <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: '#8c9a3f', color: '#12150d' }}>{count}</span>}
+        <span className={`truncate font-semibold ${compact ? 'text-base' : 'text-lg'}`} style={{ color: 'var(--pos-text)' }}>{label}</span>
+        {open && <span className="rounded-full px-2 py-0.5 text-xs font-bold" style={{ background: 'var(--pos-accent)', color: 'var(--pos-on-accent)' }}>{count}</span>}
       </span>
       <span>
-        <span className={`block truncate ${compact ? 'text-xs' : 'text-sm'}`} style={{ color: '#9aa085' }}>{sub}</span>
-        {open && <span className={`block font-semibold ${compact ? 'text-base' : 'mt-1 text-lg'}`} style={{ color: '#b3c25f' }}>{money(total!)}</span>}
+        <span className={`block truncate ${compact ? 'text-xs' : 'text-sm'}`} style={{ color: 'var(--pos-mute)' }}>{sub}</span>
+        {open && <span className={`block font-semibold ${compact ? 'text-base' : 'mt-1 text-lg'}`} style={{ color: 'var(--pos-accent-hi)' }}>{money(total!)}</span>}
       </span>
     </button>
   )
@@ -836,7 +836,7 @@ function Btn({ children, solid, disabled, onClick }: { children: React.ReactNode
     <button disabled={disabled} onClick={onClick}
       className="rounded-2xl px-4 py-3.5 text-base font-semibold tracking-tight transition hover:brightness-110 active:scale-[0.98] disabled:opacity-30 disabled:active:scale-100"
       style={solid
-        ? { background: 'linear-gradient(180deg, #a3b24a, #8c9a3f)', color: C.ink, boxShadow: '0 6px 18px rgba(140,154,63,.28), inset 0 1px 0 rgba(255,255,255,.25)' }
+        ? { background: 'linear-gradient(180deg, var(--pos-accent-lo), var(--pos-accent))', color: C.ink, boxShadow: '0 6px 18px rgba(var(--pos-accent-rgb),.28), inset 0 1px 0 rgba(255,255,255,.25)' }
         : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.09)', color: C.cream, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.05)' }}>
       {children}
     </button>
@@ -856,18 +856,18 @@ function TableActions({ disabled, canSplit, onSlide, onPaid, onPhone, onSplit }:
     <div className="flex flex-col gap-2">
       <button disabled={disabled} onClick={onSlide}
         className="flex items-center justify-between rounded-2xl py-3.5 pl-4 pr-3 text-base font-semibold transition hover:brightness-110 active:scale-[0.98] disabled:opacity-30"
-        style={{ background: 'linear-gradient(180deg, #a3b24a, #8c9a3f)', color: C.ink, boxShadow: '0 6px 18px rgba(140,154,63,.28), inset 0 1px 0 rgba(255,255,255,.25)' }}>
+        style={{ background: 'var(--pos-slide-bg)', color: 'var(--pos-slide-ink)', boxShadow: '0 6px 18px var(--pos-slide-glow), inset 0 1px 0 rgba(255,255,255,.25)' }}>
         <span className="flex items-center gap-2.5">
           <svg width="20" height="20" viewBox="0 0 24 24" {...ICON}><path d="M3 20h18M5 20V9l7-5 7 5v11" /><path d="M10 20v-5h4v5" /></svg>
           Slide to room
         </span>
-        <span className="flex h-8 w-8 items-center justify-center rounded-full" style={{ background: 'rgba(18,21,13,.14)' }}>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full" style={{ background: 'var(--pos-slide-dot)' }}>
           <svg width="16" height="16" viewBox="0 0 24 24" {...ICON} strokeWidth={2.2}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </span>
       </button>
       <div className="grid grid-cols-3 gap-2">
         <button disabled={disabled} onClick={onPaid} className={tile} style={tileStyle}>
-          <span className={iconWrap} style={{ background: 'rgba(179,194,95,.16)', color: C.oliveHi }}>
+          <span className={iconWrap} style={{ background: 'rgba(var(--pos-accent-hi-rgb),.16)', color: C.oliveHi }}>
             <svg width="18" height="18" viewBox="0 0 24 24" {...ICON}><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v.01M18 14.5v.01" /></svg>
           </span>
           Pay cash

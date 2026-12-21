@@ -106,7 +106,7 @@ export default function StockTab() {
                       <span className="text-sm font-semibold">{action.first ? 'How many do you have now?' : action.kind === 'received' ? 'Received' : action.kind === 'count' ? 'Counted now' : 'Wasted'}</span>
                       <input autoFocus inputMode="decimal" className={`${input} w-24`} value={action.qty} onChange={(e) => setAction({ ...action, qty: e.target.value })} placeholder="Qty" />
                       <input className={`${input} min-w-[160px] flex-1`} value={action.note} onChange={(e) => setAction({ ...action, note: e.target.value })} placeholder="Note (optional — supplier, reason…)" />
-                      <button className="rounded-lg bg-[#8c9a3f] px-3 py-1.5 text-sm font-bold text-black">Save</button>
+                      <button className="rounded-lg bg-[color:var(--pos-accent)] px-3 py-1.5 text-sm font-bold text-black">Save</button>
                       <button type="button" className="text-sm text-white/60" onClick={async () => {
                         // Cancelling the starting count switches counting off again.
                         if (action.first) await call('PATCH', { itemId: i.id, track_stock: false })

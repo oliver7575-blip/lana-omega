@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 
-const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(210,220,160,0.16)', olive: '#8c9a3f', cream: '#efeede', mute: '#9aa085', ink: '#12150d' }
+const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(var(--pos-line-rgb),0.16)', olive: 'var(--pos-accent)', cream: 'var(--pos-text)', mute: 'var(--pos-mute)', ink: 'var(--pos-on-accent)' }
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
 export interface PhonePay { payTabId: string; url: string; amount: number; expiresAt: string; label: string }
@@ -55,7 +55,7 @@ export default function PhonePayDialog({ pay, onPaid, onReturned, onClose }: {
 
   return (
     <div className="fixed inset-0 z-[98] flex items-center justify-center bg-black/80 p-3" onClick={status !== 'waiting' ? onClose : undefined}>
-      <div className="w-full max-w-sm rounded-3xl p-5 text-center" style={{ background: '#1a1f12', border: `1px solid ${C.line}`, color: C.cream }} onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-sm rounded-3xl p-5 text-center" style={{ background: 'var(--pos-panel)', border: `1px solid ${C.line}`, color: C.cream }} onClick={(e) => e.stopPropagation()}>
         <p className="text-sm" style={{ color: C.mute }}>{pay.label}</p>
         <p className="mb-3 text-3xl font-semibold">{money(pay.amount)}</p>
         {status === 'waiting' && (

@@ -29,7 +29,7 @@ export default function PosManagePage() {
       </div>
       <div className="mt-3 flex gap-2">
         {(['menu', 'stock', 'tables', 'charges', 'mode'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${tab === t ? 'bg-[#8c9a3f] text-[#12150d]' : 'bg-white/10'}`}>{t}</button>
+          <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${tab === t ? 'bg-[color:var(--pos-accent)] text-[color:var(--pos-on-accent)]' : 'bg-white/10'}`}>{t}</button>
         ))}
       </div>
       <div className="mt-4">
@@ -77,7 +77,7 @@ function MenuTab() {
         <input className={`${input} w-36`} placeholder="Category" list="pos-cats" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} />
         <datalist id="pos-cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         <input className={`${input} w-28`} placeholder="Price" inputMode="decimal" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} />
-        <button className="rounded-lg bg-[#8c9a3f] px-4 py-2 text-sm font-bold text-black">Add</button>
+        <button className="rounded-lg bg-[color:var(--pos-accent)] px-4 py-2 text-sm font-bold text-black">Add</button>
       </form>
 
       {categories.map((c) => (
@@ -131,7 +131,7 @@ function ChargesTab() {
   }
 
   const badge: Record<Charge['status'], string> = {
-    test: 'bg-amber-300/20 text-amber-200', posted: 'bg-emerald-300/20 text-[#b3c25f]', failed: 'bg-red-300/20 text-red-200', voided: 'bg-white/10 text-white/60',
+    test: 'bg-amber-300/20 text-amber-200', posted: 'bg-emerald-300/20 text-[color:var(--pos-accent-hi)]', failed: 'bg-red-300/20 text-red-200', voided: 'bg-white/10 text-white/60',
   }
   return (
     <div>
@@ -163,7 +163,7 @@ function ChargesTab() {
             </ul>
             <p className="mt-2 text-xs text-white/50">{when(c.created_at)}{c.staff_email ? ` · ${c.staff_email}` : ''}</p>
             {c.error && <p className="mt-1 text-sm text-red-300">{c.error}</p>}
-            {canRefund && c.items.length - gone.size > 1 && <button onClick={() => refund(c.id)} className="mt-2 rounded-lg bg-[#8c9a3f] px-3 py-1.5 text-sm font-semibold text-[#12150d]">Refund all</button>}
+            {canRefund && c.items.length - gone.size > 1 && <button onClick={() => refund(c.id)} className="mt-2 rounded-lg bg-[color:var(--pos-accent)] px-3 py-1.5 text-sm font-semibold text-[color:var(--pos-on-accent)]">Refund all</button>}
           </li>
           )
         })}
@@ -203,20 +203,20 @@ function ModeTab() {
     <div className="max-w-xl space-y-6">
       {error && <p className="text-red-300">{error}</p>}
       <div>
-        <p className="text-base">Mode: <b className={testMode ? 'text-amber-200' : 'text-[#b3c25f]'}>{testMode ? 'TEST (nothing is sent to the room bill)' : 'LIVE (charges go to the room bill)'}</b></p>
-        <button onClick={() => setLive(testMode)} className="mt-3 rounded-xl bg-[#8c9a3f] px-4 py-3 text-sm font-bold text-[#12150d]">{testMode ? 'Go live' : 'Back to test mode'}</button>
+        <p className="text-base">Mode: <b className={testMode ? 'text-amber-200' : 'text-[color:var(--pos-accent-hi)]'}>{testMode ? 'TEST (nothing is sent to the room bill)' : 'LIVE (charges go to the room bill)'}</b></p>
+        <button onClick={() => setLive(testMode)} className="mt-3 rounded-xl bg-[color:var(--pos-accent)] px-4 py-3 text-sm font-bold text-[color:var(--pos-on-accent)]">{testMode ? 'Go live' : 'Back to test mode'}</button>
       </div>
       <div>
         <p className="text-base font-semibold">Live test lock</p>
         <p className="mt-1 text-sm text-white/70">
           While a reservation is chosen here, live mode only accepts charges for that one reservation, so a wrong tap can never reach a real guest. Choose your test reservation (it must be checked in), then go live. Remove the lock only when testing is finished.
         </p>
-        <select value={lock ?? ''} onChange={(e) => put({ lockReservationId: e.target.value || null })} className={`${input} mt-3 w-full bg-[#12150d]`}>
+        <select value={lock ?? ''} onChange={(e) => put({ lockReservationId: e.target.value || null })} className={`${input} mt-3 w-full bg-[color:var(--pos-bg)]`}>
           <option value="">No lock — all checked-in guests</option>
           {lock && !locked && <option value={lock}>Reservation {lock} (not checked in now)</option>}
           {guests.map((g) => <option key={g.reservationID} value={g.reservationID}>{g.room} · {g.guestName}</option>)}
         </select>
-        {lock && <p className="mt-2 text-sm text-[#b3c25f]">Locked to {locked ? `${locked.room} · ${locked.guestName}` : `reservation ${lock}`}.</p>}
+        {lock && <p className="mt-2 text-sm text-[color:var(--pos-accent-hi)]">Locked to {locked ? `${locked.room} · ${locked.guestName}` : `reservation ${lock}`}.</p>}
       </div>
     </div>
   )
@@ -241,7 +241,7 @@ function TablesTab() {
       {error && <p className="mt-2 text-red-300">{error}</p>}
       <form className="mt-3 flex gap-2" onSubmit={async (e) => { e.preventDefault(); if (name.trim()) { await call('POST', { name }); setName('') } }}>
         <input className={`${input} flex-1`} placeholder="New table name (e.g. Pool 1)" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="rounded-lg bg-[#8c9a3f] px-4 py-2 text-sm font-bold text-[#12150d]">Add</button>
+        <button className="rounded-lg bg-[color:var(--pos-accent)] px-4 py-2 text-sm font-bold text-[color:var(--pos-on-accent)]">Add</button>
       </form>
       <ul className="mt-4 space-y-2">
         {tables.map((t) => <TableRow key={t.slot} table={t} onRename={(n) => call('POST', { slot: t.slot, name: n })} onDelete={() => { if (confirm(`Remove ${t.name}?`)) call('DELETE', undefined, `?slot=${t.slot}`) }} />)}
@@ -255,7 +255,7 @@ function TableRow({ table, onRename, onDelete }: { table: { slot: number; name: 
   return (
     <li className="flex items-center gap-2">
       <input className={`${input} flex-1`} value={name} onChange={(e) => setName(e.target.value)} />
-      {name.trim() !== table.name && name.trim() && <button onClick={() => onRename(name)} className="rounded-lg bg-[#8c9a3f] px-3 py-2 text-sm font-semibold text-[#12150d]">Save</button>}
+      {name.trim() !== table.name && name.trim() && <button onClick={() => onRename(name)} className="rounded-lg bg-[color:var(--pos-accent)] px-3 py-2 text-sm font-semibold text-[color:var(--pos-on-accent)]">Save</button>}
       <button onClick={onDelete} className="rounded-lg px-2 py-2 text-sm text-red-300">Remove</button>
     </li>
   )

@@ -8,7 +8,7 @@ interface Line {
   item: string; category: string; qty: number; amount: number; refunded: boolean
 }
 
-const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(210,220,160,0.16)', olive: '#8c9a3f', oliveHi: '#b3c25f', cream: '#efeede', mute: '#9aa085', ink: '#12150d' }
+const C = { card: 'rgba(255,255,255,0.045)', line: 'rgba(var(--pos-line-rgb),0.16)', olive: 'var(--pos-accent)', oliveHi: 'var(--pos-accent-hi)', cream: 'var(--pos-text)', mute: 'var(--pos-mute)', ink: 'var(--pos-on-accent)' }
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const mxDay = (offset = 0) => new Date(Date.now() + offset * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
 const monthStart = () => `${mxDay().slice(0, 8)}01`
@@ -102,7 +102,7 @@ export default function PosReportsPage() {
 
   const presets: [string, string, string][] = [['Today', mxDay(), mxDay()], ['Yesterday', mxDay(-1), mxDay(-1)], ['7 days', mxDay(-6), mxDay()], ['30 days', mxDay(-29), mxDay()], ['This month', monthStart(), mxDay()]]
   const chip = (on: boolean): React.CSSProperties => ({ background: on ? C.olive : C.card, color: on ? C.ink : C.cream, border: `1px solid ${on ? C.olive : C.line}` })
-  const sel: React.CSSProperties = { background: '#1a1f12', border: `1px solid ${C.line}`, color: C.cream, colorScheme: 'dark' }
+  const sel: React.CSSProperties = { background: 'var(--pos-panel)', border: `1px solid ${C.line}`, color: C.cream, colorScheme: 'dark' }
   const anyFilter = methods.length || source !== 'all' || category || staff || place || itemQ || hours[0] !== 0 || hours[1] !== 23
   const maxDay = Math.max(1, ...byDay.map((d) => d.amount))
   const maxHour = Math.max(1, ...byHour.map((d) => d.amount))

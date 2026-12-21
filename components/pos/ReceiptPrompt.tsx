@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-const C = { panel: '#1a1f12', line: 'rgba(210,220,160,0.16)', olive: '#8c9a3f', oliveHi: '#b3c25f', cream: '#efeede', mute: '#9aa085', ink: '#12150d' }
+const C = { panel: 'var(--pos-panel)', line: 'rgba(var(--pos-line-rgb),0.16)', olive: 'var(--pos-accent)', oliveHi: 'var(--pos-accent-hi)', cream: 'var(--pos-text)', mute: 'var(--pos-mute)', ink: 'var(--pos-on-accent)' }
 
 /** After a bill is paid (or from Closed bills): email the receipt to the guest. */
 export default function ReceiptPrompt({ tabId, label, amount, onClose }: { tabId: string; label: string; amount: number; onClose: () => void }) {
@@ -30,7 +30,7 @@ export default function ReceiptPrompt({ tabId, label, amount, onClose }: { tabId
         <p className="text-sm" style={{ color: C.oliveHi }}>✓ Paid · {label}</p>
         <h2 className="mt-1 text-2xl font-semibold">Send a receipt?</h2>
         <p className="mt-1 text-sm" style={{ color: C.mute }}>${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN · the guest gets the receipt by email.</p>
-        {sent ? <p className="mt-4 rounded-xl px-4 py-3" style={{ background: 'rgba(140,154,63,.2)', border: `1px solid ${C.olive}` }}>✓ Receipt sent to {email}</p> : (
+        {sent ? <p className="mt-4 rounded-xl px-4 py-3" style={{ background: 'rgba(var(--pos-accent-rgb),.2)', border: `1px solid ${C.olive}` }}>✓ Receipt sent to {email}</p> : (
           <>
             <label className="mt-4 block text-sm" style={{ color: C.mute }}>Guest email
               <input type="email" inputMode="email" autoComplete="off" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com"
