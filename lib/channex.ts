@@ -23,11 +23,18 @@ export function channexConn(credentials: unknown, config: unknown): ChannexConn 
 }
 
 export async function channex<T = unknown>(conn: ChannexConn, path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(conn.base + path, {
-    ...init,
-    headers: { 'user-api-key': conn.apiKey, Accept: 'application/json', 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-    signal: init?.signal ?? AbortSignal.timeout(15000),
-  })
+  let res: Response
+  // Rate limited (429): wait as Channex asks (Retry-After) and try again, up to 3 times.
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(conn.base + path, {
+      ...init,
+      headers: { 'user-api-key': conn.apiKey, Accept: 'application/json', 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      signal: init?.signal ?? AbortSignal.timeout(15000),
+    })
+    if (res.status !== 429 || attempt >= 3) break
+    const wait = Math.min(60, Math.max(2, Number(res.headers.get('retry-after')) || 10 * (attempt + 1)))
+    await new Promise((r) => setTimeout(r, wait * 1000))
+  }
   const text = await res.text()
   if (!res.ok) throw new Error(`Channex ${res.status}: ${text.slice(0, 300)}`)
   return (text ? JSON.parse(text) : {}) as T
