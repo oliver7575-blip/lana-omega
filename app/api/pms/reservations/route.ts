@@ -41,7 +41,11 @@ export async function POST(req: Request) {
   const ro = forbidReadOnly(c)
   if (ro) return ro
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>
-  if (!String(b.guest_name ?? '').trim()) return NextResponse.json({ error: 'Guest name is required' }, { status: 400 })
+  const str = (k: string) => String(b[k] ?? '').trim()
+  if (!str('guest_name')) return NextResponse.json({ error: 'Guest name is required' }, { status: 400 })
+  if (!str('guest_email') && !str('guest_phone')) return NextResponse.json({ error: 'Enter an email or a phone number' }, { status: 400 })
+  if (!str('guest_country')) return NextResponse.json({ error: 'Country is required' }, { status: 400 })
+  if (!str('estimated_arrival')) return NextResponse.json({ error: 'Estimated arrival time is required' }, { status: 400 })
   const allowed = ['room_type_id', 'room_id', 'check_in', 'check_out', 'rate_plan', 'source', 'channel_booking_id', 'adults', 'children',
     'guest_name', 'guest_email', 'guest_phone', 'guest_country', 'estimated_arrival', 'notes', 'total']
   const payload: Record<string, unknown> = Object.fromEntries(allowed.filter((k) => b[k] !== undefined && b[k] !== null).map((k) => [k, String(b[k])]))

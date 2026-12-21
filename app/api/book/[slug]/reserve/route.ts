@@ -37,6 +37,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     children: Math.max(0, Math.floor(Number(r.children) || 0)),
   }))
   if (!picks.length) return NextResponse.json({ error: 'Choose a room' }, { status: 400 })
+  if (!s('guest_country', 60) || !/^\d{2}:\d{2}$/.test(s('arrival', 5)))
+    return NextResponse.json({ error: lang === 'es' ? 'Indica tu país y la hora estimada de llegada.' : 'Please enter your country and estimated arrival time.' }, { status: 400 })
   if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || phone.replace(/\D/g, '').length < 8) {
     return NextResponse.json({ error: 'Please enter your name, a valid email and a phone number' }, { status: 400 })
   }

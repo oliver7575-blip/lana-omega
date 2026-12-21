@@ -50,7 +50,7 @@ function Booking({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null)
   const [cart, setCart] = useState<Item[]>([])
   const [details, setDetails] = useState(false)
-  const [g, setG] = useState({ guest_name: '', guest_email: '', guest_phone: '', guest_country: '', arrival: '', notes: '' })
+  const [g, setG] = useState({ first_name: '', last_name: '', guest_email: '', guest_phone: '', guest_country: '', arrival: '', notes: '' })
   const [accept, setAccept] = useState(false)
   const [paying, setPaying] = useState(false)
 
@@ -99,7 +99,7 @@ function Booking({ slug }: { slug: string }) {
       const r = await fetch(`/api/book/${slug}/reserve`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...g, check_in: avail.checkIn, check_out: avail.checkOut, accept_policy: accept, lang,
+          ...g, guest_name: `${g.first_name.trim()} ${g.last_name.trim()}`, check_in: avail.checkIn, check_out: avail.checkOut, accept_policy: accept, lang,
           rooms: cart.map((it, i) => ({ room_type_id: it.room.roomTypeId, rate: it.rate.kind, adults: split[i].adults, children: split[i].children })),
         }),
       })
@@ -216,8 +216,15 @@ function Booking({ slug }: { slug: string }) {
         <section className="mt-6 grid gap-4 sm:grid-cols-[1fr_280px]">
           <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
             <h2 className="font-serif text-[22px] text-stone-900">{t.yourDetails}</h2>
-            {([['guest_name', t.name, 'text'], ['guest_email', t.email, 'email'], ['guest_phone', t.phone, 'tel'], ['guest_country', t.country, 'text'], ['arrival', t.arrival, 'time']] as const).map(([k, label, type]) => (
-              <label key={k} className="block text-[13px] text-stone-600">{label}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {([['first_name', t.firstName, 'given-name'], ['last_name', t.lastName, 'family-name']] as const).map(([k, label, ac]) => (
+                <label key={k} className="block text-[13px] text-stone-600">{label} *
+                  <input type="text" autoComplete={ac} className={field} value={g[k]} onChange={(e) => setG({ ...g, [k]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+            {([['guest_email', t.email, 'email'], ['guest_phone', t.phone, 'tel'], ['guest_country', t.country, 'text'], ['arrival', t.arrival, 'time']] as const).map(([k, label, type]) => (
+              <label key={k} className="block text-[13px] text-stone-600">{label} *
                 <input type={type} className={field} value={g[k]} onChange={(e) => setG({ ...g, [k]: e.target.value })} />
               </label>
             ))}
@@ -241,7 +248,7 @@ function Booking({ slug }: { slug: string }) {
               <div className="mt-2 flex justify-between" style={{ color: OLIVE }}><span>{t.payNow}</span><span className="font-semibold">{money(dueNow)}</span></div>
               {dueNow < total - 0.005 && <div className="flex justify-between text-stone-500"><span>{t.payLater}</span><span>{money(Math.round((total - dueNow) * 100) / 100)}</span></div>}
             </div>
-            <button onClick={pay} disabled={paying || !accept || !split || !g.guest_name || !g.guest_email || !g.guest_phone}
+            <button onClick={pay} disabled={paying || !accept || !split || !g.first_name.trim() || !g.last_name.trim() || !g.guest_email || !g.guest_phone || !g.guest_country.trim() || !g.arrival}
               className="mt-2 w-full rounded-lg px-4 py-3 text-[15px] font-medium text-white disabled:opacity-50" style={{ background: OLIVE }}>
               {paying ? t.processing : t.pay(money(dueNow))}
             </button>

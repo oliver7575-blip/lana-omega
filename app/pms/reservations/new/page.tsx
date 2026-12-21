@@ -21,7 +21,7 @@ function NewReservation() {
   const [source, setSource] = useState('direct')
   const [quote, setQuote] = useState<QuoteOption[] | null>(null)
   const [quoteErr, setQuoteErr] = useState<string | null>(null)
-  const [f, setF] = useState({ guest_name: '', guest_phone: '', guest_email: '', guest_country: '', adults: '2', children: '0', estimated_arrival: '', channel_booking_id: '', notes: '', total: '' })
+  const [f, setF] = useState({ first_name: '', last_name: '', guest_phone: '', guest_email: '', guest_country: '', adults: '2', children: '0', estimated_arrival: '', channel_booking_id: '', notes: '', total: '' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // "New reservation for this guest" from a guest profile: fill in their details.
@@ -32,7 +32,7 @@ function NewReservation() {
     api<{ guest: { name: string; phone: string | null; email: string | null; country: string | null } }>(`/api/pms/guests/${profileId}`)
       .then(({ guest: g }) => {
         setProfileName(g.name)
-        setF((x) => ({ ...x, guest_name: g.name, guest_phone: g.phone ?? '', guest_email: g.email ?? '', guest_country: g.country ?? '' }))
+        setF((x) => ({ ...x, first_name: g.name.trim().split(/\s+/)[0] ?? '', last_name: g.name.trim().split(/\s+/).slice(1).join(' '), guest_phone: g.phone ?? '', guest_email: g.email ?? '', guest_country: g.country ?? '' }))
       }).catch(() => {})
   }, [profileId])
 
@@ -56,13 +56,17 @@ function NewReservation() {
   async function save() {
     setError(null)
     if (!typeId) return setError('Pick a room type')
-    if (!f.guest_name.trim()) return setError('Guest name is required')
+    if (!f.first_name.trim() || !f.last_name.trim()) return setError('First name and last name are required')
+    if (!f.guest_email.trim() && !f.guest_phone.trim()) return setError('Enter an email or a phone number')
+    if (f.guest_email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.guest_email.trim())) return setError('That email address doesn\'t look right')
+    if (!f.guest_country.trim()) return setError('Country is required')
+    if (!f.estimated_arrival) return setError('Estimated arrival time is required')
     if (isOta && !f.channel_booking_id.trim()) return setError(`Enter the ${SOURCES[source]} reservation number`)
     setSaving(true)
     try {
       const r = await api<{ id: string }>('/api/pms/reservations', {
         method: 'POST',
-        body: JSON.stringify({ ...f, check_in: checkIn, check_out: checkOut, room_type_id: typeId, room_id: roomId || undefined, rate_plan: plan, source, total: f.total || undefined, profile_id: profileId || undefined }),
+        body: JSON.stringify({ ...f, guest_name: `${f.first_name.trim()} ${f.last_name.trim()}`, check_in: checkIn, check_out: checkOut, room_type_id: typeId, room_id: roomId || undefined, rate_plan: plan, source, total: f.total || undefined, profile_id: profileId || undefined }),
       })
       window.location.href = `/pms/reservations/${r.id}`
     } catch (e) {
@@ -137,11 +141,14 @@ function NewReservation() {
           </section>
 
           <section className="grid gap-2 rounded-lg border border-line bg-surface/40 p-3 text-[12px] text-navy/60 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 sm:col-span-2">Guest name *<input className={input} value={f.guest_name} onChange={set('guest_name')} />{profileName && <span className="text-[11px] text-emerald-300">Linked to guest profile: {profileName}</span>}</label>
-            <label className="flex flex-col gap-1">Phone (WhatsApp)<input className={input} value={f.guest_phone} onChange={set('guest_phone')} placeholder="+52 …" /></label>
-            <label className="flex flex-col gap-1">Email<input className={input} value={f.guest_email} onChange={set('guest_email')} /></label>
-            <label className="flex flex-col gap-1">Country<input className={input} value={f.guest_country} onChange={set('guest_country')} /></label>
-            <label className="flex flex-col gap-1">Estimated arrival<input type="time" className={input} value={f.estimated_arrival} onChange={set('estimated_arrival')} /></label>
+            <label className="flex flex-col gap-1">First name *<input className={input} value={f.first_name} onChange={set('first_name')} autoComplete="off" /></label>
+            <label className="flex flex-col gap-1">Last name *<input className={input} value={f.last_name} onChange={set('last_name')} autoComplete="off" /></label>
+            {profileName && <p className="-mt-1 text-[11px] text-emerald-300 sm:col-span-2">Linked to guest profile: {profileName}</p>}
+            <label className="flex flex-col gap-1">Phone (WhatsApp) *<input className={input} value={f.guest_phone} onChange={set('guest_phone')} placeholder="+52 …" /></label>
+            <label className="flex flex-col gap-1">Email *<input type="email" className={input} value={f.guest_email} onChange={set('guest_email')} /></label>
+            <p className="-mt-1 text-[11px] text-navy/55 sm:col-span-2">* Phone or email — at least one of the two.</p>
+            <label className="flex flex-col gap-1">Country *<input className={input} value={f.guest_country} onChange={set('guest_country')} /></label>
+            <label className="flex flex-col gap-1">Estimated arrival *<input type="time" className={input} value={f.estimated_arrival} onChange={set('estimated_arrival')} /></label>
             <label className="flex flex-col gap-1">Adults<input type="number" min={1} className={input} value={f.adults} onChange={set('adults')} /></label>
             <label className="flex flex-col gap-1">Children<input type="number" min={0} className={input} value={f.children} onChange={set('children')} /></label>
             {(isOta || source === 'other') && (
