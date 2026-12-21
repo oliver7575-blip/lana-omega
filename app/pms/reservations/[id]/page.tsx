@@ -273,7 +273,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <div className="my-2 border-t border-dashed" style={{ borderColor: PAPER.rule }} />
             <table className="w-full table-fixed text-[11.5px] tabular-nums">
               <colgroup>
-                <col style={{ width: 46 }} /><col /><col className="hidden sm:table-column" style={{ width: 64 }} /><col className="hidden sm:table-column" style={{ width: 54 }} /><col className="hidden sm:table-column" style={{ width: 46 }} /><col style={{ width: 72 }} /><col style={{ width: 40 }} />
+                <col style={{ width: 46 }} /><col /><col className="hidden sm:table-column" style={{ width: 64 }} /><col className="hidden sm:table-column" style={{ width: 54 }} /><col className="hidden sm:table-column" style={{ width: 46 }} /><col style={{ width: 72 }} /><col style={{ width: 58 }} />
               </colgroup>
               <thead>
                 <tr className="text-left text-[10px] font-bold uppercase" style={{ color: PAPER.mute }}>
@@ -342,10 +342,10 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                     <td className="pt-1.5 text-right" style={{ textDecoration: 'none' }}>
                       {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
                       {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && refundLeft(l) > 0.004 && (
-                        <button className="text-[10.5px] hover:underline" style={{ color: PAPER.refund }} disabled={busy} onClick={() => {
+                        <button className="rounded-full px-2 py-0.5 text-[10.5px] font-bold hover:opacity-80" style={{ color: '#fff', background: PAPER.refund, textDecoration: 'none' }} disabled={busy} onClick={() => {
                           const v = prompt(`Refund how much to the guest's card? (max ${refundLeft(l).toFixed(2)})`, refundLeft(l).toFixed(2))
                           if (v && Number(v) > 0) act({ action: 'stripe_refund', line_id: l.id, amount: Number(v) }, `Refund ${money(Number(v))} to the guest's card via Stripe? This cannot be undone.`)
-                        }}>refund</button>
+                        }}>Refund</button>
                       )}
                     </td>
                   </tr>
