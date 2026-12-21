@@ -2,6 +2,7 @@
 
 import { Fragment, use, useCallback, useEffect, useMemo, useState } from 'react'
 import InvoicesPanel from '@/components/pms/InvoicesPanel'
+import OnlineCheckinPanel from '@/components/pms/OnlineCheckinPanel'
 import { PmsTabs, SOURCES, StatusPill, api, btn, btnGhost, fmtDate, hotelToday, input, money, nightsBetween } from '@/components/pms/shared'
 
 interface Detail {
@@ -252,6 +253,11 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             </div>
           )}
         </section>
+
+        <div className="lg:col-span-2">
+          <OnlineCheckinPanel reservationId={r.id} guestName={r.guest_name} guestPhone={r.guest_phone} guestEmail={r.guest_email}
+            closed={['cancelled', 'no_show', 'checked_out'].includes(r.status)} onChange={load} />
+        </div>
 
         <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
           {/* The guest bill as a printed receipt — same paper look as the bar POS bill. Colours are inline so the panel theme can't recolour the paper. */}

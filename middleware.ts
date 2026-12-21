@@ -7,7 +7,7 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   const bookingSlug = bookingSlugForHost(request.headers.get('host'))
   if (bookingSlug) {
     const p = request.nextUrl.pathname
-    if (p.startsWith('/api/book/') || p.startsWith('/api/payments/') || p.startsWith('/pay/') || p.startsWith('/_next/')) return NextResponse.next()
+    if (p.startsWith('/api/book/') || p.startsWith('/api/payments/') || p.startsWith('/pay/') || p.startsWith('/checkin/') || p.startsWith('/api/checkin/') || p.startsWith('/_next/')) return NextResponse.next()
     if (p.startsWith(`/book/${bookingSlug}`)) {
       // Old-style links on the own domain: drop the prefix.
       const url = request.nextUrl.clone()
@@ -61,6 +61,8 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   const isPayPage = path.startsWith('/pay/')
   // Public booking engine.
   const isBookingPage = path.startsWith('/book/')
+  // Guests' online check-in (opened by their private link, no login).
+  const isCheckinPage = path.startsWith('/checkin/')
 
   const isPublicPage =
     isLoginPage ||
@@ -72,7 +74,8 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     isCleanerLogin ||
     isAuthCallback ||
     isPayPage ||
-    isBookingPage
+    isBookingPage ||
+    isCheckinPage
 
   // Observer: sees everything an Admin sees but can change nothing. Every request that is not a plain read is refused here,
   // before any page or API route runs (a few per-person settings that change no hotel data are allowed).
