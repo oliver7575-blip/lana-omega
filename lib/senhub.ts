@@ -74,8 +74,9 @@ export async function timbrar(conn: SenhubConn, p: {
     forma_pago: p.formaPago, metodo_pago: 'PUE', receptor: p.receptor, conceptos: p.conceptos,
     ...(conn.sandbox ? { sandbox: true } : {}),
     ...(p.global ? { informacion_global: p.global } : {}),
-    // Hotel tax (ISH, Oaxaca) is a local tax: it travels in the local-taxes complement.
-    ...(p.ish && p.ish.importe > 0 ? { impuestos_locales: [{ imp_loc_trasladado: 'ISH', tasa_de_traslado: p.ish.tasa, importe: p.ish.importe }] } : {}),
+    // Hotel tax (ISH, Oaxaca) is a local tax: Complemento de Impuestos Locales 1.0 — tasa in percent (3.0 = 3 %),
+    // importe explicit, at most one local traslado per CFDI.
+    ...(p.ish && p.ish.importe > 0 ? { impuestos_locales: { traslados_locales: [{ imp_loc_trasladado: 'ISH', tasa_de_traslado: p.ish.tasa, importe: p.ish.importe }], retenciones_locales: [] } } : {}),
   }
   const r = await senhub<{ uuid: string }>(conn, '/timbrado/timbrar', { method: 'POST', body: JSON.stringify(body), idempotencyKey: p.idempotencyKey ?? randomUUID() })
   if (!r?.uuid) throw new SenhubError('SenHub did not return a UUID')
