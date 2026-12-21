@@ -3,7 +3,7 @@
  * every request carries the emisor data and an Idempotency-Key so a retry never stamps twice.
  * Keys: sk_test_… = sandbox (never charges, cannot cancel real CFDI), sk_live_… = production.
  */
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { createServiceClient } from './supabase/service'
 import { decryptCredentials, type EncryptedPayload } from './crypto'
 
@@ -78,7 +78,10 @@ export async function timbrar(conn: SenhubConn, p: {
     // importe explicit, at most one local traslado per CFDI.
     ...(p.ish && p.ish.importe > 0 ? { impuestos_locales: { traslados_locales: [{ imp_loc_trasladado: 'ISH', tasa_de_traslado: p.ish.tasa, importe: p.ish.importe }], retenciones_locales: [] } } : {}),
   }
-  const r = await senhub<{ uuid: string }>(conn, '/timbrado/timbrar', { method: 'POST', body: JSON.stringify(body), idempotencyKey: p.idempotencyKey ?? randomUUID() })
+  const json = JSON.stringify(body)
+  // Same request again → same key (a retry can never stamp twice); a corrected request → a new key.
+  const key = p.idempotencyKey ? `${p.idempotencyKey}-${createHash('sha256').update(json).digest('hex').slice(0, 12)}` : randomUUID()
+  const r = await senhub<{ uuid: string }>(conn, '/timbrado/timbrar', { method: 'POST', body: json, idempotencyKey: key })
   if (!r?.uuid) throw new SenhubError('SenHub did not return a UUID')
   return r.uuid
 }
