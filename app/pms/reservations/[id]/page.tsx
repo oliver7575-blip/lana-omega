@@ -64,8 +64,16 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
     if (!d) return
     setBusy(true); setError(null); setLinkMsg(null)
     try {
-      const r = await api<{ request: { link_url: string; amount: number }; reused: boolean }>('/api/payments', { method: 'POST', body: JSON.stringify({ reservationId: d.reservation.code, kind }) })
-      setLinkMsg(`${r.reused ? 'Existing' : 'New'} ${kind} link for ${money(r.request.amount)} — copy it and send it to the guest.`)
+      const r = await api<{ request: { id: string; link_url: string; amount: number }; reused: boolean }>('/api/payments', { method: 'POST', body: JSON.stringify({ reservationId: d.reservation.code, kind }) })
+      const made = `${r.reused ? 'Existing' : 'New'} ${kind} link for ${money(r.request.amount)}`
+      setLinkMsg(`${made} — sending it to the guest…`)
+      // Send it straight away to the email and WhatsApp on file.
+      try {
+        const s = await api<{ channels: string[]; problems: string[] }>(`/api/pms/reservations/${id}`, { method: 'PATCH', body: JSON.stringify({ action: 'send_pay_link', request_id: r.request.id }) })
+        setLinkMsg(`${made} — ${s.channels.length ? `sent by ${s.channels.join(' and ')}` : 'not sent'}.${s.problems.length ? ` Not sent: ${s.problems.join('; ')}.` : ''}`)
+      } catch (e) {
+        setLinkMsg(`${made} — could not send it: ${(e as Error).message}. Copy it and send it to the guest.`)
+      }
       loadLinks(d.reservation.code)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }

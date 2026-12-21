@@ -485,6 +485,7 @@ export default function AutomationsPage() {
     { key: 'arrival_time', label: 'Arrival time request', help: 'Sent the day before check-in, ~24h after the arrival information, to guests who have not told us their arrival time.', wa: 'arrival_time_reminder', email: 'arrival_time_reminder' },
     { key: 'post_stay', label: 'Post-stay feedback', help: 'Sent the day after check-out, when post-stay messages are on in Settings.', wa: 'post_stay', email: 'post_stay' },
     { key: 'room_ready', label: 'Room ready (cleaning)', help: 'Sent when someone clicks "Tell guest it\u2019s ready" in the Cleaning panel: to the guest arriving in the room, or to the guest staying in it after a half or full clean. {{room}} / "Room name" is the room.', wa: 'room_ready', email: 'room_ready' },
+    { key: 'payment_link', label: 'Payment links', help: 'Sent to the guest\u2019s email and WhatsApp when someone clicks "Deposit link" or "Balance link" on a reservation. On WhatsApp the template is only used when the guest has not written in the last 24 hours; otherwise a normal message with the link is sent.', wa: 'payment_link', email: 'payment_link' },
     { key: 'staff', label: 'Staff alerts', help: 'Sent to staff when Lana escalates a guest issue.', wa: 'staff_escalation' },
     { key: 'maintenance', label: 'Maintenance reminders', help: 'Sent to maintenance staff for each task, with Acepto / Necesito ayuda / Terminado buttons.', maintenance: true },
   ]

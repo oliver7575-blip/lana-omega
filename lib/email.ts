@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer'
 import { createServiceClient } from './supabase/service'
 import { decryptCredentials } from './crypto'
 
-export type EmailPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay' | 'room_ready'
+export type EmailPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay' | 'room_ready' | 'payment_link'
 
 export const EMAIL_PURPOSES: Record<EmailPurpose, { label: string; help: string }> = {
   new_reservation: {
@@ -21,6 +21,10 @@ export const EMAIL_PURPOSES: Record<EmailPurpose, { label: string; help: string 
     label: 'Post-stay feedback email',
     help: 'Sent the day after check-out, only when post-stay messages are on.',
   },
+  payment_link: {
+    label: 'Payment link email',
+    help: 'Sent when staff click "Deposit link" or "Balance link" on a reservation. {{payment_link}} is the link, {{amount}} the amount, {{payment_kind}} Deposit or Balance.',
+  },
   room_ready: {
     label: 'Room ready email (cleaning)',
     help: 'Sent when cleaning staff mark a room ready and the guest is told (arriving guests, and staying guests after a half or full clean). {{room}} is the room name.',
@@ -36,6 +40,9 @@ export const EMAIL_VARIABLES = [
   'room_type',
   'property_name',
   'room',
+  'payment_kind',
+  'amount',
+  'payment_link',
 ] as const
 
 function escapeHtml(s: string): string {

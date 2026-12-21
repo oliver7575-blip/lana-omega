@@ -27,6 +27,10 @@ export const MESSAGE_PURPOSES = {
     label: 'Room ready (cleaning)',
     help: 'Sent when cleaning staff mark a room ready: to the guest arriving today, or to the staying guest after a half or full clean. Without a template, Lana sends a normal message, which WhatsApp only delivers if the guest wrote in the last 24 hours.',
   },
+  payment_link: {
+    label: 'Payment link (deposit / balance)',
+    help: 'Sent when staff click "Deposit link" or "Balance link" on a reservation and the guest has not written on WhatsApp in the last 24 hours. Inside the 24 hours a normal message with the link is sent instead.',
+  },
   staff_escalation: {
     label: 'Staff escalation alert',
     help: 'Sent to staff when the concierge escalates a guest issue.',
@@ -55,9 +59,15 @@ export const ESCALATION_FIELDS = [
 ] as const
 
 export const ROOM_READY_FIELDS = [...RESERVATION_FIELDS, { key: 'room', label: 'Room name' }] as const
+export const PAYMENT_LINK_FIELDS = [
+  ...RESERVATION_FIELDS,
+  { key: 'payment_kind', label: 'Deposit / Balance' },
+  { key: 'amount', label: 'Amount' },
+  { key: 'payment_link', label: 'Payment link' },
+] as const
 
 export function fieldsFor(purpose: MessagePurpose) {
-  return purpose === 'staff_escalation' ? ESCALATION_FIELDS : purpose === 'room_ready' ? ROOM_READY_FIELDS : RESERVATION_FIELDS
+  return purpose === 'staff_escalation' ? ESCALATION_FIELDS : purpose === 'room_ready' ? ROOM_READY_FIELDS : purpose === 'payment_link' ? PAYMENT_LINK_FIELDS : RESERVATION_FIELDS
 }
 
 export interface TemplateMapping {

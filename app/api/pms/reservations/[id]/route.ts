@@ -3,6 +3,7 @@ import { pushAriSafe } from '@/lib/pms-channex'
 import { stripe, stripeFor, toCents } from '@/lib/stripe'
 import { cleaningBoard } from '@/lib/cleaning'
 import { folioTotals } from '@/lib/pms-folio'
+import { sendPaymentLink } from '@/lib/payment-link-notify'
 import { dbError, forbidReadOnly, minStayError, pmsCaller, type PmsCaller, otaNumberError } from '@/lib/pms-staff'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -70,6 +71,19 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const today = String(b.today || now.slice(0, 10))
 
   switch (b.action) {
+    case 'send_pay_link': {
+      // Email + WhatsApp the deposit / balance link the staff just made (Templates → Payment links).
+      const { data: pr } = await c.db.from('payment_requests').select('kind, amount, link_url, reservation_id')
+        .eq('tenant_id', c.tenantId).eq('id', String(b.request_id ?? '')).maybeSingle()
+      if (!pr || pr.reservation_id !== res.code || !pr.link_url) return NextResponse.json({ error: 'Payment link not found' }, { status: 404 })
+      const rr = (res.pms_reservation_rooms?.[0] ?? null) as { pms_room_types?: { name?: string } | null } | null
+      const sent = await sendPaymentLink(c.db, c.tenantId, {
+        code: res.code, guestName: res.guest_name, email: res.guest_email, phone: res.guest_phone, country: res.guest_country,
+        checkIn: res.check_in, checkOut: res.check_out, roomType: rr?.pms_room_types?.name ?? '',
+      }, pr.kind === 'deposit' ? 'deposit' : 'balance', Number(pr.amount), pr.link_url as string)
+      if (sent.channels.length) await event('payment_link_sent', `${pr.kind} link ${Number(pr.amount).toFixed(2)} → ${sent.channels.join(' + ')}`)
+      return NextResponse.json({ ok: true, ...sent })
+    }
     case 'edit': {
       const keys = ['guest_name', 'guest_email', 'guest_phone', 'guest_country', 'estimated_arrival', 'notes', 'adults', 'children', 'channel_booking_id']
       const fields: Record<string, unknown> = {}
