@@ -328,7 +328,7 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
  * Sends a change to Channex after something changed in the PMS (never throws).
  * kind: 'availability' (bookings, blocks), 'rates' (prices, restrictions) or 'all'.
  * `to` is inclusive for rates; for availability give the stay's check-out (the last night is the day before).
- * Changes are queued until 5 s pass without a new one, then merged, so several edits close together become one call per kind,
+ * Changes are queued until 12 s pass without a new one, then merged, so several edits close together become one call per kind,
  * with only the changed nights (Channex certification). Without dates: a full push of every night (setup).
  */
 export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[]) {
@@ -341,7 +341,7 @@ export async function pushAriSafe(tenantId: string, from?: string, to?: string, 
     }))).select('id')
     const myLast = Math.max(...(mine ?? []).map((r) => Number(r.id)))
     // Wait for a quiet moment: while more changes keep arriving, the last one sends everything in one call.
-    await new Promise((r) => setTimeout(r, 5000))
+    await new Promise((r) => setTimeout(r, 12000))
     const { data: newer } = await db.from('channex_ari_queue').select('id').eq('tenant_id', tenantId).gt('id', myLast).limit(1)
     if (newer?.length) return
     await flushAri(tenantId)
