@@ -239,7 +239,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   )
 
   const sidebar = (
-    <nav className={`flex h-full flex-col ${focus ? 'pb-5 pl-[11px] pr-3 pt-[15px]' : 'px-3 py-6'}`}>
+    <nav className={`flex h-full flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin] ${focus ? 'pb-5 pl-[11px] pr-3 pt-[15px]' : 'px-3 py-6'}`}>
       {focus ? (
         // Same hotel wordmark (the current hotel's name), in the same spot, as the calendar header underneath (centred over its 149px room column).
         <div className="mb-4 flex h-10 shrink-0 items-center justify-center" style={{ width: 165 }}>
