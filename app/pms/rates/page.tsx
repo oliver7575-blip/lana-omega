@@ -22,14 +22,19 @@ export default function RatesPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [planRates, setPlanRates] = useState<Map<string, PlanRate>>(new Map())
   const [showPlans, setShowPlans] = useState(true)
+  // Hold changes: save them in Omega but send them to Channex together, in one call, with "Send to Channex".
+  const [hold, setHold] = useState(false)
+  const [held, setHeld] = useState(0)
+  const [sent, setSent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [bulk, setBulk] = useState({ types: [] as string[], plan: '', from: today, to: addDays(today, 30), weekdays: [] as number[], price: '', min_stay: '', max_stay: '', closed: '', cta: '', ctd: '' })
 
   const load = useCallback(() => {
-    api<{ rates: Rate[]; plan_rates: PlanRate[]; sold: Record<string, number> }>(`/api/pms/rates?from=${from}&days=${DAYS}`)
+    api<{ rates: Rate[]; plan_rates: PlanRate[]; sold: Record<string, number>; held: number }>(`/api/pms/rates?from=${from}&days=${DAYS}`)
       .then((r) => {
+        setHeld(r.held ?? 0)
         setRates(new Map(r.rates.map((x) => [`${x.room_type_id}|${x.night}`, x]))); setSold(r.sold)
         setPlanRates(new Map((r.plan_rates ?? []).map((x) => [`${x.rate_plan_id}|${x.room_type_id}|${x.night}`, x])))
       })
@@ -50,7 +55,7 @@ export default function RatesPage() {
     const price = value.trim() === '' ? null : Number(value)
     if (price === (old ?? null) || (price != null && !(price >= 0))) return
     try {
-      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], from: night, to: night, price }) })
+      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], from: night, to: night, price, hold }) })
       load()
     } catch (e) { setError((e as Error).message) }
   }
@@ -61,7 +66,7 @@ export default function RatesPage() {
     const price = value.trim() === '' ? null : Number(value)
     if (price === (old == null ? null : Number(old)) || (price != null && !(price >= 0))) return
     try {
-      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], rate_plan_id: planId, from: night, to: night, price }) })
+      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], rate_plan_id: planId, from: night, to: night, price, hold }) })
       load()
     } catch (e) { setError((e as Error).message) }
   }
@@ -72,15 +77,25 @@ export default function RatesPage() {
     if (!(min >= 1) || min > 365) { setError('Minimum nights must be 1–365'); load(); return }
     if (min === old) return
     try {
-      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], from: night, to: night, min_stay: min }) })
+      await api('/api/pms/rates', { method: 'POST', body: JSON.stringify({ room_type_ids: [typeId], from: night, to: night, min_stay: min, hold }) })
       load()
     } catch (e) { setError((e as Error).message) }
+  }
+
+  async function sendHeld() {
+    setError(null); setSent(null); setBusy(true)
+    try {
+      const r = await api<{ sent: string[] }>('/api/pms/rates', { method: 'POST', body: JSON.stringify({ action: 'send' }) })
+      setSent(r.sent.length ? r.sent.join(' · ') : 'Nothing was waiting.')
+      load()
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
   async function applyBulk() {
     setError(null); setMsg(null)
     const body: Record<string, unknown> = { room_type_ids: bulk.types, from: bulk.from, to: bulk.to, weekdays: bulk.weekdays }
     if (bulk.plan) body.rate_plan_id = bulk.plan
+    if (hold) body.hold = true
     const base = Object.keys(body).length
     if (bulk.price !== '') body.price = Number(bulk.price)
     if (bulk.min_stay !== '') body.min_stay = Number(bulk.min_stay)
@@ -150,6 +165,20 @@ export default function RatesPage() {
           <button className={btn} disabled={busy || bulk.types.length === 0} onClick={applyBulk}>{busy ? 'Saving…' : 'Apply'}</button>
         </div>
         {msg && <p className="mt-2 text-emerald-300">{msg}</p>}
+      </section>
+
+      <section className={`mb-3 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[12px] ${hold ? 'border-amber-400/50 bg-amber-500/10' : 'border-line bg-surface/40'}`}>
+        <label className="flex items-center gap-2 text-white">
+          <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} />
+          Hold changes (send them to Channex together)
+        </label>
+        {(hold || held > 0) && (
+          <>
+            <span className="text-navy/60">{held} change{held === 1 ? '' : 's'} waiting</span>
+            <button className={btn} disabled={busy || held === 0} onClick={sendHeld}>{busy ? 'Sending…' : 'Send to Channex'}</button>
+          </>
+        )}
+        {sent && <span className="break-all font-mono text-[11px] text-emerald-300">{sent}</span>}
       </section>
 
       {error && <p className="mb-2 rounded-md bg-red-500/10 px-3 py-2 text-[13px] text-red-300">{error}</p>}

@@ -1,5 +1,5 @@
 import { NextResponse, after } from 'next/server'
-import { pushAriSafe } from '@/lib/pms-channex'
+import { flushAri, pushAriSafe } from '@/lib/pms-channex'
 import { dbError, forbidReadOnly, pmsCaller } from '@/lib/pms-staff'
 
 const DAY = 86400000
@@ -21,10 +21,11 @@ export async function GET(req: Request) {
     c.db.from('pms_plan_rates').select('rate_plan_id, room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
       .eq('tenant_id', c.tenantId).gte('night', from).lte('night', to),
   ])
+  const { count: held } = await c.db.from('channex_ari_queue').select('id', { count: 'exact', head: true }).eq('tenant_id', c.tenantId)
   if (rates.error || sold.error || planRates.error) return dbError(rates.error || sold.error || planRates.error, 500)
   const soldCount: Record<string, number> = {}
   for (const s of sold.data ?? []) soldCount[`${s.room_type_id}|${s.night}`] = (soldCount[`${s.room_type_id}|${s.night}`] ?? 0) + 1
-  return NextResponse.json({ from, to, days, rates: rates.data, plan_rates: planRates.data, sold: soldCount })
+  return NextResponse.json({ from, to, days, rates: rates.data, plan_rates: planRates.data, sold: soldCount, held: held ?? 0 })
 }
 
 /**
@@ -41,6 +42,18 @@ export async function POST(req: Request) {
     price?: number | null; min_stay?: number | null; max_stay?: number | null; closed?: boolean | null; closed_to_arrival?: boolean | null; closed_to_departure?: boolean | null
     /** Set to change one rate plan's own values (null in a field = follow the room type again). */
     rate_plan_id?: string
+    /** Save but don't send to Channex yet. */
+    hold?: boolean
+    /** { action: 'send' } sends every held change in one call per kind. */
+    action?: 'send'
+  }
+  if (b.action === 'send') {
+    try {
+      const sent = await flushAri(c.tenantId)
+      return NextResponse.json({ ok: true, sent })
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 502 })
+    }
   }
   if (!b.room_type_ids?.length || !b.from || !b.to || b.to < b.from) {
     return NextResponse.json({ error: 'Pick room types and a date range' }, { status: 400 })
@@ -81,7 +94,8 @@ export async function POST(req: Request) {
       const { error } = await c.db.from('pms_plan_rates').upsert(rows.slice(i, i + 500), { onConflict: 'rate_plan_id,room_type_id,night' })
       if (error) return dbError(error)
     }
-    after(() => pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, [plan.id as string]))
+    if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, [plan.id as string], true)
+    else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, [plan.id as string]))
     return NextResponse.json({ ok: true, updated: rows.length })
   }
 
@@ -107,6 +121,7 @@ export async function POST(req: Request) {
     const { error } = await c.db.from('pms_rates').upsert(rows.slice(i, i + 500), { onConflict: 'room_type_id,night' })
     if (error) return dbError(error)
   }
-  after(() => pushAriSafe(c.tenantId, b.from, b.to, 'rates', typeIds))
+  if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, undefined, true)
+  else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds))
   return NextResponse.json({ ok: true, updated: rows.length })
 }

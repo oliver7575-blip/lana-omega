@@ -373,7 +373,7 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
  * Changes are queued until 12 s pass without a new one, then merged, so several edits close together become one call per kind,
  * with only the changed nights (Channex certification). Without dates: a full push of every night (setup).
  */
-export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[], planIds?: string[]) {
+export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[], planIds?: string[], hold = false) {
   const db = createServiceClient()
   try {
     if (!from || !to) { await pushAri(tenantId); return }
@@ -382,6 +382,8 @@ export async function pushAriSafe(tenantId: string, from?: string, to?: string, 
       tenant_id: tenantId, kind: k, date_from: from, date_to: to < from ? from : to, room_type_ids: typeIds?.length ? typeIds : null,
       rate_plan_ids: planIds?.length ? planIds : null,
     }))).select('id')
+    // Held: staff send everything queued in one call later ("Send to Channex" on the Rates page).
+    if (hold) return
     const myLast = Math.max(...(mine ?? []).map((r) => Number(r.id)))
     // Wait for a quiet moment: while more changes keep arriving, the last one sends everything in one call.
     await new Promise((r) => setTimeout(r, 12000))
@@ -394,10 +396,11 @@ export async function pushAriSafe(tenantId: string, from?: string, to?: string, 
 }
 
 /** Takes every queued change of the hotel (atomically) and sends them: at most one call per kind. */
-export async function flushAri(tenantId: string) {
+export async function flushAri(tenantId: string): Promise<string[]> {
   const db = createServiceClient()
+  const out: string[] = []
   const { data: rows } = await db.from('channex_ari_queue').delete().eq('tenant_id', tenantId).select('kind, date_from, date_to, room_type_ids, rate_plan_ids')
-  if (!rows?.length) return // another request already sent them
+  if (!rows?.length) return out // another request already sent them
   for (const kind of ['availability', 'rates'] as const) {
     const mine = rows.filter((r) => r.kind === kind)
     if (!mine.length) continue
@@ -416,8 +419,9 @@ export async function flushAri(tenantId: string) {
       else if (typeIds) for (const t of r.room_type_ids as string[]) typeIds.add(t)
     }
     const sorted = [...dates].sort()
-    await pushAri(tenantId, sorted[0], sorted[sorted.length - 1], { availability: kind === 'availability', rates: kind === 'rates', dates, typeIds, keys })
+    out.push(await pushAri(tenantId, sorted[0], sorted[sorted.length - 1], { availability: kind === 'availability', rates: kind === 'rates', dates, typeIds, keys }))
   }
+  return out
 }
 
 /* --------------------------------------------------------------- bookings */
