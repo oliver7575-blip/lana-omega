@@ -92,6 +92,9 @@ export async function POST(request: Request) {
   const { email, password, fullName, role } = body
 
   // Cleaning: a cleaner (Cleaning panel → Cleaning staff) with a username + password for the cleaner page.
+  if (role === 'cleaning' || role === 'maintenance') {
+    return NextResponse.json({ error: 'Cleaning and maintenance staff are added under Maintenance/Cleaning.' }, { status: 400 })
+  }
   if (role === 'cleaning') {
     if (!fullName?.trim()) return NextResponse.json({ error: 'Full name is required' }, { status: 400 })
     const phone = normalizePhone(body.phone)
@@ -134,7 +137,7 @@ export async function POST(request: Request) {
   }
 
   if (!role || !PANEL_ROLES.includes(role)) {
-    return NextResponse.json({ error: 'Choose a role: Owner, Admin, Observer, Cleaning or Maintenance' }, { status: 400 })
+    return NextResponse.json({ error: 'Choose a role: Owner, Admin or Observer' }, { status: 400 })
   }
   const finalRole = role
   if (finalRole === 'observer' && Array.isArray(body.hotelIds) && body.hotelIds.length === 0) {

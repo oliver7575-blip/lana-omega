@@ -111,9 +111,13 @@ export default function StaffPage() {
       </p>
       <h1>Staff</h1>
       <p style={{ fontSize: 13 }}><Link href="/observer-log">Observer activity log →</Link></p>
+      <p style={{ fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>
+        Panel users only (Owner, Admin, Observer). Cleaning and maintenance staff — and their logins — are added under{' '}
+        <Link href="/maintenance">Maintenance/Cleaning</Link>.
+      </p>
       {message && <p>{message}</p>}
 
-      {staff.map((s) => (
+      {staff.filter((s) => s.role !== 'cleaning' && s.role !== 'maintenance').map((s) => (
         <div
           key={s.id}
           style={{
@@ -151,8 +155,6 @@ export default function StaffPage() {
               <option value="owner">Owner</option>
               <option value="admin">Admin</option>
               <option value="observer">Observer</option>
-              <option value="cleaning">Cleaning</option>
-              <option value="maintenance">Maintenance</option>
             </select>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>{ROLE_HELP[role]}</p>
             {role === 'observer' && hotels.length > 1 && (
