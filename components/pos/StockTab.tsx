@@ -16,7 +16,7 @@ export default function StockTab() {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [moves, setMoves] = useState<Move[]>([])
-  const [action, setAction] = useState<{ id: string; kind: 'received' | 'count' | 'waste'; qty: string; note: string } | null>(null)
+  const [action, setAction] = useState<{ id: string; kind: 'received' | 'count' | 'waste'; qty: string; note: string; first?: boolean } | null>(null)
   const [onlyLow, setOnlyLow] = useState(false)
 
   const load = useCallback(async () => {
@@ -65,7 +65,12 @@ export default function StockTab() {
                   <div className="flex flex-wrap items-center gap-3">
                     <b className="min-w-[160px] flex-1">{i.name}{!i.active && <span className="ml-2 text-xs font-normal text-white/40">(hidden)</span>}</b>
                     <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={i.track_stock} onChange={(e) => call('PATCH', { itemId: i.id, track_stock: e.target.checked })} /> Count stock
+                      <input type="checkbox" checked={i.track_stock} onChange={async (e) => {
+                        const on = e.target.checked
+                        await call('PATCH', { itemId: i.id, track_stock: on })
+                        // Switching it on: ask straight away how many there are, so it doesn't start at 0.
+                        if (on) setAction({ id: i.id, kind: 'count', qty: '', note: 'Starting stock', first: true })
+                      }} /> Count stock
                     </label>
                     {i.track_stock && (
                       <>
@@ -94,14 +99,19 @@ export default function StockTab() {
                   {action?.id === i.id && (
                     <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={async (e) => {
                       e.preventDefault()
+                      if (!action.qty.trim()) { setError('Enter a number'); return }
                       await call('POST', { itemId: i.id, kind: action.kind, qty: action.qty, note: action.note })
                       setAction(null)
                     }}>
-                      <span className="text-sm font-semibold">{action.kind === 'received' ? 'Received' : action.kind === 'count' ? 'Counted now' : 'Wasted'}</span>
+                      <span className="text-sm font-semibold">{action.first ? 'How many do you have now?' : action.kind === 'received' ? 'Received' : action.kind === 'count' ? 'Counted now' : 'Wasted'}</span>
                       <input autoFocus inputMode="decimal" className={`${input} w-24`} value={action.qty} onChange={(e) => setAction({ ...action, qty: e.target.value })} placeholder="Qty" />
                       <input className={`${input} min-w-[160px] flex-1`} value={action.note} onChange={(e) => setAction({ ...action, note: e.target.value })} placeholder="Note (optional — supplier, reason…)" />
                       <button className="rounded-lg bg-[#8c9a3f] px-3 py-1.5 text-sm font-bold text-black">Save</button>
-                      <button type="button" className="text-sm text-white/60" onClick={() => setAction(null)}>Cancel</button>
+                      <button type="button" className="text-sm text-white/60" onClick={async () => {
+                        // Cancelling the starting count switches counting off again.
+                        if (action.first) await call('PATCH', { itemId: i.id, track_stock: false })
+                        setAction(null)
+                      }}>Cancel</button>
                     </form>
                   )}
 
