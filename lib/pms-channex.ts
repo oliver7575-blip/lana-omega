@@ -147,23 +147,40 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
 
   // Booking webhook (shared secret header, checked by /api/webhooks/channex/[tenantId]).
   const creds = decryptCredentials<{ api_key: string; webhook_secret?: string; webhook_id?: string; message_webhook_id?: string }>(row.credentials)
-  // A webhook ID saved for another property (e.g. credentials copied from another hotel) doesn't count.
-  const belongsHere = async (id?: string) => {
-    if (!id) return false
-    try {
-      const w = await channex<{ data: { attributes?: { property_id?: string } } }>(conn, `/webhooks/${id}`)
-      return w.data?.attributes?.property_id === conn.propertyId
-    } catch { return false }
-  }
-  if (!(await belongsHere(creds.webhook_id)) || !(await belongsHere(creds.message_webhook_id))) {
-    const fixed = { ...creds }
-    if (!(await belongsHere(creds.webhook_id))) delete fixed.webhook_id
-    if (!(await belongsHere(creds.message_webhook_id))) delete fixed.message_webhook_id
-    if (fixed.webhook_id !== creds.webhook_id || fixed.message_webhook_id !== creds.message_webhook_id) {
-      await db.from('tenant_integrations').update({ credentials: encryptCredentials(fixed) }).eq('id', row.id)
-      creds.webhook_id = fixed.webhook_id
-      creds.message_webhook_id = fixed.message_webhook_id
+  // A webhook ID saved for another hotel (e.g. credentials copied from another hotel) doesn't count:
+  // ours call back to this hotel's own URL.
+  const myUrl = `${appOrigin}/api/webhooks/channex/${tenantId}`
+  type Hook = { id: string; attributes?: { callback_url?: string; event_mask?: string; property_id?: string } }
+  let hooks: Hook[] | null = null
+  const allHooks = async () => {
+    if (hooks) return hooks
+    hooks = []
+    for (let page = 1; page <= 10; page++) {
+      const r = await channex<{ data?: Hook[] }>(conn, `/webhooks?pagination[page]=${page}&pagination[limit]=100`).catch(() => ({ data: [] as Hook[] }))
+      hooks.push(...(r.data ?? []))
+      if ((r.data ?? []).length < 100) break
     }
+    return hooks
+  }
+  const isMine = (h: Hook | undefined, mask: string) => !!h && (h.attributes?.callback_url ?? '').endsWith(`/api/webhooks/channex/${tenantId}`) && h.attributes?.event_mask === mask
+  const findMine = async (mask: string) => (await allHooks()).find((h) => isMine(h, mask))
+  const fixed = { ...creds }
+  for (const [key, mask] of [['webhook_id', 'booking'], ['message_webhook_id', 'message']] as const) {
+    const saved = fixed[key] ? (await allHooks()).find((h) => h.id === fixed[key]) : undefined
+    if (isMine(saved, mask)) continue
+    // Not ours (or gone): adopt this hotel's existing webhook if Channex already has one, else forget it.
+    const existing = await findMine(mask)
+    if (existing && fixed.webhook_secret) {
+      await channex(conn, `/webhooks/${existing.id}`, { method: 'PUT', body: JSON.stringify({ webhook: { callback_url: myUrl, headers: { 'x-omega-secret': fixed.webhook_secret }, is_active: true } }) }).catch(() => {})
+      fixed[key] = existing.id
+    } else {
+      delete fixed[key]
+    }
+  }
+  if (fixed.webhook_id !== creds.webhook_id || fixed.message_webhook_id !== creds.message_webhook_id) {
+    await db.from('tenant_integrations').update({ credentials: encryptCredentials(fixed) }).eq('id', row.id)
+    creds.webhook_id = fixed.webhook_id
+    creds.message_webhook_id = fixed.message_webhook_id
   }
   if (!creds.webhook_id) {
     const secret = randomBytes(24).toString('hex')
