@@ -31,7 +31,7 @@ const OLIVE = '#5c6b3c'
 const addDays = (d: string, n: number) => new Date(new Date(d + 'T00:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
 const field = 'mt-1 block h-11 w-full min-w-0 rounded-lg border border-stone-300 bg-white px-3 text-[15px] text-stone-900 focus:border-stone-500 focus:outline-none'
 // Date fields: a little less side padding so the whole date (dd/mm/yyyy) always fits, Safari included.
-const dateField = `${field} px-2 tabular-nums [&::-webkit-date-and-time-value]:text-left`
+const dateField = `${field} appearance-none px-2 text-center text-[17px] leading-[2.6rem] tabular-nums [&::-webkit-date-and-time-value]:text-center [&::-webkit-date-and-time-value]:leading-[2.6rem] [&::-webkit-datetime-edit]:inline-flex [&::-webkit-datetime-edit]:h-full [&::-webkit-datetime-edit]:items-center [&::-webkit-datetime-edit]:justify-center [&::-webkit-datetime-edit]:p-0`
 
 function Booking({ slug }: { slug: string }) {
   const sp = useSearchParams()
@@ -136,7 +136,7 @@ function Booking({ slug }: { slug: string }) {
 
       {sp.get('cancelled') && !avail && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-[14px] text-amber-900">{t.cancelled}</p>}
 
-      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[minmax(150px,1.4fr)_minmax(150px,1.4fr)_minmax(70px,.7fr)_minmax(70px,.7fr)_auto]">
+      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[minmax(160px,1.4fr)_minmax(160px,1.4fr)_minmax(70px,.7fr)_minmax(70px,.7fr)_auto]">
         <label className="text-[12px] text-stone-500 sm:col-span-1">{t.checkIn}<input type="date" className={dateField} min={hotel.today} value={checkIn} onChange={(e) => { setCheckIn(e.target.value); if (e.target.value >= checkOut) setCheckOut(addDays(e.target.value, 1)) }} /></label>
         <label className="text-[12px] text-stone-500 sm:col-span-1">{t.checkOut}<input type="date" className={dateField} min={addDays(checkIn || hotel.today, 1)} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></label>
         <label className="text-[12px] text-stone-500">{t.adults}<select className={field} value={adults} onChange={(e) => setAdults(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n}>{n}</option>)}</select></label>
