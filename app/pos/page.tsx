@@ -402,7 +402,7 @@ export default function PosPage() {
       {sel.kind === 'table' ? (
         <TableActions disabled={!cur || busy} canSplit={count >= 2 && credit === 0}
           onSlide={() => cur && setPicker({ for: 'slide', tabId: cur.id })}
-          onPaid={async () => { if (cur && await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
+          onPaid={async () => { if (cur && await act(cur.id, { action: 'paid', method: 'cash' })) { flash(`${tableName(sel.slot)} paid in cash · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
           onPhone={() => cur && payByPhone(cur.id, sel.slot)}
           onSplit={() => { setError(null); setSplitOpen(true) }} />
       ) : (
@@ -591,7 +591,7 @@ export default function PosPage() {
               <div className="mt-3 lg:hidden">
                 <TableActions disabled={busy} canSplit={count >= 2 && credit === 0}
                   onSlide={() => setPicker({ for: 'slide', tabId: cur.id })}
-                  onPaid={async () => { if (await act(cur.id, { action: 'paid' })) { flash(`${tableName(sel.slot)} paid · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
+                  onPaid={async () => { if (await act(cur.id, { action: 'paid', method: 'cash' })) { flash(`${tableName(sel.slot)} paid in cash · ${money(total)}`); setReceipt({ tabId: cur.id, label: tableName(sel.slot), amount: total }); setSel(null); setSheet(false) } }}
                   onPhone={() => payByPhone(cur.id, sel.slot)}
                   onSplit={() => { setError(null); setSplitOpen(true) }} />
               </div>
@@ -847,9 +847,9 @@ function TableActions({ disabled, canSplit, onSlide, onPaid, onPhone, onSplit }:
       <div className="grid grid-cols-3 gap-2">
         <button disabled={disabled} onClick={onPaid} className={tile} style={tileStyle}>
           <span className={iconWrap} style={{ background: 'rgba(179,194,95,.16)', color: C.oliveHi }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" {...ICON} strokeWidth={2.2}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" {...ICON}><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v.01M18 14.5v.01" /></svg>
           </span>
-          Paid
+          Pay cash
         </button>
         <button disabled={disabled} onClick={onPhone} className={tile} style={tileStyle}>
           <span className={iconWrap} style={{ background: 'rgba(120,190,200,.14)', color: '#9fd3da' }}>
