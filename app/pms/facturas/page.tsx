@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, btn, btnGhost, fmtDate, hotelToday, input, money } from '@/components/pms/shared'
+import CsdPanel from '@/components/pms/CsdPanel'
 
 interface Req {
   id: string; token: string; source_kind: 'pos_tab' | 'reservation' | 'global'; source_id: string | null; label: string | null; bill_date: string
@@ -50,6 +51,7 @@ export default function FacturasPage() {
       {d?.connected && d.sandbox && <p className="mt-3 rounded bg-amber-500/15 px-3 py-2 text-amber-100">Test mode (sk_test key): facturas are not sent to SAT and cost nothing.</p>}
       {error && <p className="mt-3 rounded bg-red-500/15 px-3 py-2 text-red-200">{error}</p>}
       {note && <p className="mt-3 rounded bg-emerald-500/15 px-3 py-2 text-emerald-100">{note}</p>}
+      {d?.connected && <div className="mt-4"><CsdPanel /></div>}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button className={btnGhost} onClick={() => setMonth(prev(-1))}>←</button>
