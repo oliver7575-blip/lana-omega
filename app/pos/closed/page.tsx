@@ -191,6 +191,8 @@ export default function ClosedBillsPage() {
                   <span className="flex items-center gap-2">
                     <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'rgba(255,255,255,.08)' }}>{METHOD[t.paid_method ?? 'cash'] ?? t.paid_method}</span>
                     {t.status === 'reopened' && <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-amber-200" style={{ background: 'rgba(230,190,70,.16)' }}>Reopened</span>}
+                    {t.status === 'reopened' && refunded > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-amber-200" style={{ background: 'rgba(230,190,70,.16)' }}>{(t.paid_method ?? 'cash') === 'cash' ? 'Cash refunded' : 'Refunded'} {money(refunded)}</span>}
+                    {t.status === 'reopened' && Number(t.credit_held ?? 0) > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'rgba(140,154,63,.25)' }}>Kept on table</span>}
                     {live && refunded > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-amber-200" style={{ background: 'rgba(230,190,70,.16)' }}>{allBack ? 'Refunded' : `Refunded ${money(refunded)}`}</span>}
                     <b className={allBack || t.status === 'reopened' ? 'line-through opacity-60' : ''}>{money(paid)}</b>
                     <span style={{ color: C.mute }}>{isOpen ? '▴' : '▾'}</span>
