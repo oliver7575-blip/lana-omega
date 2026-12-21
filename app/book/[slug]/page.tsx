@@ -136,12 +136,12 @@ function Booking({ slug }: { slug: string }) {
 
       {sp.get('cancelled') && !avail && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-[14px] text-amber-900">{t.cancelled}</p>}
 
-      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-[minmax(160px,1.4fr)_minmax(160px,1.4fr)_minmax(70px,.7fr)_minmax(70px,.7fr)_auto]">
-        <label className="text-[12px] text-stone-500 sm:col-span-1">{t.checkIn}<input type="date" className={dateField} min={hotel.today} value={checkIn} onChange={(e) => { setCheckIn(e.target.value); if (e.target.value >= checkOut) setCheckOut(addDays(e.target.value, 1)) }} /></label>
-        <label className="text-[12px] text-stone-500 sm:col-span-1">{t.checkOut}<input type="date" className={dateField} min={addDays(checkIn || hotel.today, 1)} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></label>
+      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,.7fr)_minmax(0,.7fr)_auto]">
+        <label className="text-[12px] text-stone-500">{t.checkIn}<input type="date" className={dateField} min={hotel.today} value={checkIn} onChange={(e) => { setCheckIn(e.target.value); if (e.target.value >= checkOut) setCheckOut(addDays(e.target.value, 1)) }} /></label>
+        <label className="text-[12px] text-stone-500">{t.checkOut}<input type="date" className={dateField} min={addDays(checkIn || hotel.today, 1)} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></label>
         <label className="text-[12px] text-stone-500">{t.adults}<select className={field} value={adults} onChange={(e) => setAdults(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n}>{n}</option>)}</select></label>
         <label className="text-[12px] text-stone-500">{t.children}<select className={field} value={children} onChange={(e) => setChildren(Number(e.target.value))}>{[0, 1, 2, 3, 4, 5, 6].map((n) => <option key={n}>{n}</option>)}</select></label>
-        <button onClick={search} disabled={loading || !checkIn || !checkOut} className="col-span-2 h-11 self-end whitespace-nowrap rounded-lg px-5 text-[15px] font-medium text-white disabled:opacity-50 sm:col-span-1" style={{ background: OLIVE }}>{loading ? '…' : t.search}</button>
+        <button onClick={search} disabled={loading || !checkIn || !checkOut} className="col-span-2 h-11 self-end whitespace-nowrap rounded-lg px-4 text-[15px] font-medium text-white disabled:opacity-50 md:col-span-1" style={{ background: OLIVE }}>{loading ? '…' : t.search}</button>
       </section>
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-[14px] text-red-800">{error}</p>}
