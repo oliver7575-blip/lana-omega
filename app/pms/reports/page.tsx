@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import CashUpReport from '@/components/pms/CashUpReport'
 import { PmsTabs, SOURCES, api, btn, fmtDate, hotelToday, input, money } from '@/components/pms/shared'
 
 interface B { nights: number; net: number; iva: number; ish: number; total: number; other: number }
@@ -41,6 +42,23 @@ const th = 'px-2 py-1 font-normal'
 const td = 'px-2 py-1 text-right tabular-nums'
 
 export default function ReportsPage() {
+  const [tab, setTab] = useState<'sales' | 'payments'>('sales')
+  return (
+    <div className="w-full">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Reports</h1>
+        <div className="esc-seg flex gap-1 rounded-lg border border-line p-0.5 print:hidden">
+          {([['sales', 'Room sales'], ['payments', 'Payments / cash-up']] as const).map(([k, l]) => (
+            <button key={k} data-on={tab === k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1 text-[13px] ${tab === k ? 'bg-clay text-white' : 'text-navy/70 hover:bg-white/5'}`}>{l}</button>
+          ))}
+        </div>
+      </div>
+      {tab === 'sales' ? <SalesReport /> : <CashUpReport />}
+    </div>
+  )
+}
+
+function SalesReport() {
   const today = useMemo(() => hotelToday(), [])
   const [from, setFrom] = useState(monthStart(today))
   const [to, setTo] = useState(monthEnd(today))
@@ -72,9 +90,6 @@ export default function ReportsPage() {
 
   return (
     <div className="w-full">
-      <div className="mb-2 flex items-end justify-between">
-        <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Reports</h1>
-      </div>
       <PmsTabs active="reports" />
 
       <section className="mb-4 space-y-3 rounded-lg border border-line bg-surface/40 p-3 text-[13px]">
