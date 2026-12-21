@@ -13,6 +13,7 @@ import {
   DollarIcon,
   BedIcon,
   HammerIcon,
+  ChatIcon,
   CalendarClockIcon,
   StarIcon,
   CardIcon,
@@ -311,10 +312,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             </div>
           </>
         )}
-        {item('/inbox', 'Messages', MailIcon, isInbox)}
-        {!info?.readOnly && <div className="ml-8 border-l border-line pl-2">
-          {sub('/email-inquiries', 'Email Inquiries', pathname.startsWith('/email-inquiries'), info?.unreadEmails)}
-        </div>}
+        {item('/inbox', 'Messages', ChatIcon, isInbox)}
+        {!info?.readOnly && item('/email-inquiries', 'Email Inquiries', MailIcon, pathname.startsWith('/email-inquiries'), info?.unreadEmails)}
         {!info?.readOnly && item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
         {!info?.readOnly && item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
         {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
