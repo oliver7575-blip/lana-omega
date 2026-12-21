@@ -5,7 +5,7 @@ import { addDays, api, btn, btnGhost, fmtDate, hotelToday, input, money, weekday
 import { PAID, payroll, shiftHours, type HrAdjustment, type HrEmployee, type HrShift } from '@/lib/hr-pay'
 
 const DEPT: Record<string, string> = { reception: 'Reception', bar: 'Bar', kitchen: 'Kitchen', cleaning: 'Cleaning', maintenance: 'Maintenance', other: 'Other' }
-const PAYTYPE: Record<string, string> = { hourly: 'per hour', daily: 'per day', weekly: 'per week' }
+const PAYTYPE: Record<string, string> = { hourly: 'per hour', daily: 'per day', weekly: 'per week', monthly: 'per month' }
 const STATUS: Record<string, { label: string; cls: string }> = {
   planned: { label: 'Planned', cls: 'bg-sky-500/20 text-sky-100 border-sky-400/40' },
   worked: { label: 'Worked', cls: 'bg-emerald-500/25 text-emerald-100 border-emerald-400/50' },
@@ -271,7 +271,7 @@ function Payroll({ today, onError }: { today: string; onError: (e: string | null
           </tbody>
         </table>
       </div>
-      <p className="mt-1 text-[11px] text-navy/50">Hourly = paid hours × rate · Daily = days with a paid shift × rate · Weekly = rate × days in the period ÷ 7. Gross amounts; IMSS / ISR withholding is not calculated.</p>
+      <p className="mt-1 text-[11px] text-navy/50">Hourly = paid hours × rate · Daily = days with a paid shift × rate · Weekly = rate × days in the period ÷ 7 · Monthly = the salary for a whole month, half for a quincena, otherwise days ÷ 30. Gross amounts; IMSS / ISR withholding is not calculated.</p>
 
       <h3 className="mb-2 mt-6 text-[14px] font-semibold text-white print:hidden">Bonuses, tips, advances and deductions</h3>
       <form onSubmit={addAdj} className="flex flex-wrap items-end gap-2 text-[13px] print:hidden">

@@ -40,7 +40,7 @@ export async function POST(req: Request) {
       const row = {
         name, department: DEPTS.includes(String(b.department)) ? String(b.department) : 'other',
         phone: String(b.phone ?? '').trim().slice(0, 30) || null,
-        pay_type: ['hourly', 'daily', 'weekly'].includes(String(b.pay_type)) ? String(b.pay_type) : 'daily',
+        pay_type: ['hourly', 'daily', 'weekly', 'monthly'].includes(String(b.pay_type)) ? String(b.pay_type) : 'daily',
         rate: Math.max(0, Math.round(Number(b.rate) * 100) / 100 || 0),
         active: b.active !== false,
       }
