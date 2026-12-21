@@ -14,7 +14,7 @@ const clean = (b: Record<string, unknown>) => {
 export async function GET() {
   const c = await posCaller()
   if ('error' in c) return c.error
-  const { data, error } = await c.db.from('pos_items').select('id, name, category, price, active, sort').eq('tenant_id', c.tenantId).order('category').order('sort').order('name')
+  const { data, error } = await c.db.from('pos_items').select('id, name, category, price, active, sort, track_stock, stock, low_at').eq('tenant_id', c.tenantId).order('category').order('sort').order('name')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ items: data ?? [] })
 }

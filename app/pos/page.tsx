@@ -7,7 +7,7 @@ import PhonePayDialog, { type PhonePay } from '@/components/pos/PhonePayDialog'
 import ReceiptPrompt from '@/components/pos/ReceiptPrompt'
 import SiteBackdrop, { AREA_KINDS, DEFAULT_AREAS, DEFAULT_ROOM_SPOTS, MAP_ASPECT, SiteAreas, defaultTableSpot, type AreaKind, type MapArea } from '@/components/pos/SiteBackdrop'
 
-interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
+interface Item { id: string; name: string; category: string; price: number | string; active: boolean; track_stock?: boolean; stock?: number | string; low_at?: number | string }
 interface Guest { reservationID: string; guestName: string; room: string }
 interface TabItem { itemId: string; name: string; category: string; price: number; quantity: number }
 interface PosTable { slot: number; name: string; mx?: number; my?: number; mw?: number; mh?: number }
@@ -95,12 +95,14 @@ export default function PosPage() {
   }, [])
 
   useEffect(() => {
-    fetch('/api/pos/menu').then((r) => r.json()).then((j) => setItems((j.items ?? []).filter((i: Item) => i.active)))
+    const loadMenu = () => fetch('/api/pos/menu').then((r) => r.json()).then((j) => setItems((j.items ?? []).filter((i: Item) => i.active))).catch(() => {})
+    loadMenu()
+    const m = setInterval(loadMenu, 20000) // stock levels follow the sales
     fetch('/api/pos/settings').then((r) => r.json()).then((j) => { setTestMode(j.testMode !== false); if (typeof j.taxRate === 'number') setTaxRate(j.taxRate) })
     fetch('/api/pos/tables').then((r) => r.json()).then((j) => { setTables(j.tables ?? []); setRoomSpots(j.rooms ?? {}); if (Array.isArray(j.areas)) setAreas(j.areas) })
     loadTabs(); loadGuests()
     const t = setInterval(loadTabs, 8000) // other devices' changes show up
-    return () => clearInterval(t)
+    return () => { clearInterval(t); clearInterval(m) }
   }, [loadTabs, loadGuests])
 
   const tableName = (slot: number) => tables.find((t) => t.slot === slot)?.name ?? `Table ${slot}`
@@ -427,6 +429,15 @@ export default function PosPage() {
           {testMode && <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(230,190,70,.16)', color: '#e8c872' }}>TEST MODE · not sent to the room bill</span>}
           <Link href="/pos/closed" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Closed bills</Link>
           <Link href="/pos/reports" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Reports</Link>
+          {(() => {
+            const low = items.filter((i) => i.track_stock && Number(i.stock ?? 0) <= Number(i.low_at ?? 0))
+            return low.length > 0 && (
+              <Link href="/pos/manage?tab=stock" title={low.map((i) => `${i.name}: ${Number(i.stock ?? 0)} left`).join('\n')}
+                className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: 'rgba(230,160,60,.2)', border: '1px solid rgba(230,160,60,.5)', color: '#f3c98a' }}>
+                ⚠ {low.length} low on stock
+              </Link>
+            )
+          })()}
           <Link href="/pos/manage" className="no-underline" style={{ color: C.mute }}>Menu · Tables · Mode</Link>
         </div>
       </header>
@@ -627,6 +638,16 @@ export default function PosPage() {
                               <span className="flex-1 translate-y-[-3px] border-b border-dotted" style={{ borderColor: '#9c9a84' }} />
                               <span className="font-semibold tabular-nums">{m2(Number(i.price))}</span>
                             </span>
+                            {i.track_stock && (() => {
+                              // Stock left after what's already on this bill.
+                              const left = Number(i.stock ?? 0) - q
+                              const low = left <= Number(i.low_at ?? 0)
+                              return (
+                                <span className="mt-1 text-[11px] font-bold uppercase tracking-wide" style={{ color: left <= 0 ? '#a3261b' : low ? '#a35a12' : '#7d7b66' }}>
+                                  {left <= 0 ? 'Out of stock' : `${left} left`}
+                                </span>
+                              )
+                            })()}
                             {q > 0 && (
                               <span className="absolute right-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-sm font-bold"
                                 style={{ border: '2px solid #6f7d2c', color: '#55611f', transform: 'rotate(-8deg)' }}>×{q}</span>

@@ -1,0 +1,3 @@
+-- Bar inventory (APPLIED to escalon-pms): pos_items.track_stock/stock/low_at, pos_stock_moves (+ trigger pos_stock_apply),
+-- pos_stock_lines(), triggers pos_tabs_stock (sale when paid, return when reopened) and pos_charges_stock
+-- (sale when posted, return for voided lines).

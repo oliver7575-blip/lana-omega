@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import StockTab from '@/components/pos/StockTab'
 
 interface Item { id: string; name: string; category: string; price: number | string; active: boolean }
 interface Charge {
@@ -15,10 +16,10 @@ const input = 'rounded-lg border border-white/25 bg-transparent px-3 py-2 text-b
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' })
 
 export default function PosManagePage() {
-  const [tab, setTab] = useState<'menu' | 'tables' | 'charges' | 'mode'>('menu')
+  const [tab, setTab] = useState<'menu' | 'stock' | 'tables' | 'charges' | 'mode'>('menu')
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t === 'menu' || t === 'tables' || t === 'charges' || t === 'mode') setTab(t)
+    if (t === 'menu' || t === 'stock' || t === 'tables' || t === 'charges' || t === 'mode') setTab(t)
   }, [])
   return (
     <main>
@@ -27,12 +28,13 @@ export default function PosManagePage() {
         <Link href="/pos" className="text-sm text-white/70 underline">← Back to the order screen</Link>
       </div>
       <div className="mt-3 flex gap-2">
-        {(['menu', 'tables', 'charges', 'mode'] as const).map((t) => (
+        {(['menu', 'stock', 'tables', 'charges', 'mode'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${tab === t ? 'bg-[#8c9a3f] text-[#12150d]' : 'bg-white/10'}`}>{t}</button>
         ))}
       </div>
       <div className="mt-4">
         {tab === 'menu' && <MenuTab />}
+        {tab === 'stock' && <StockTab />}
         {tab === 'tables' && <TablesTab />}
         {tab === 'charges' && <ChargesTab />}
         {tab === 'mode' && <ModeTab />}
