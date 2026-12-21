@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PmsTabs, addDays, api, btn, btnGhost, fmtDate, hotelToday, input, weekday } from '@/components/pms/shared'
 
-interface Rate { room_type_id: string; night: string; price: number | null; min_stay: number; max_stay: number | null; closed: boolean; closed_to_arrival: boolean; closed_to_departure: boolean }
+interface Rate { room_type_id: string; night: string; price: number | null; min_stay: number; max_stay: number | null; rooms_to_sell: number | null; closed: boolean; closed_to_arrival: boolean; closed_to_departure: boolean }
 interface PlanRate { rate_plan_id: string; room_type_id: string; night: string; price: number | null; min_stay: number | null; max_stay: number | null; closed: boolean | null; closed_to_arrival: boolean | null; closed_to_departure: boolean | null }
 interface Plan { id: string; name: string; kind: string; discount_pct: number; active: boolean }
 interface RoomType { id: string; name: string }
@@ -29,7 +29,7 @@ export default function RatesPage() {
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [bulk, setBulk] = useState({ types: [] as string[], plan: '', from: today, to: addDays(today, 30), weekdays: [] as number[], price: '', min_stay: '', max_stay: '', closed: '', cta: '', ctd: '' })
+  const [bulk, setBulk] = useState({ types: [] as string[], plan: '', from: today, to: addDays(today, 30), weekdays: [] as number[], price: '', min_stay: '', max_stay: '', rooms: '', closed: '', cta: '', ctd: '' })
 
   const load = useCallback(() => {
     api<{ rates: Rate[]; plan_rates: PlanRate[]; sold: Record<string, number>; held: number }>(`/api/pms/rates?from=${from}&days=${DAYS}`)
@@ -100,6 +100,7 @@ export default function RatesPage() {
     if (bulk.price !== '') body.price = Number(bulk.price)
     if (bulk.min_stay !== '') body.min_stay = Number(bulk.min_stay)
     if (bulk.max_stay !== '') body.max_stay = Number(bulk.max_stay) || null
+    if (bulk.rooms !== '') body.rooms_to_sell = bulk.rooms.trim().toLowerCase() === 'all' ? null : Number(bulk.rooms)
     if (bulk.closed !== '') body.closed = bulk.closed === 'closed'
     if (bulk.cta !== '') body.closed_to_arrival = bulk.cta === 'yes'
     if (bulk.ctd !== '') body.closed_to_departure = bulk.ctd === 'yes'
@@ -148,9 +149,10 @@ export default function RatesPage() {
               ))}
             </div>
           </div>
-          <label className="flex flex-col gap-1">Price / night (MXN, before tax)<input type="number" min={0} className={`${input} w-32`} value={bulk.price} onChange={(e) => setBulk({ ...bulk, price: e.target.value })} /></label>
+          <label className="flex flex-col gap-1">Price / night (before tax)<input type="number" min={0} className={`${input} w-32`} value={bulk.price} onChange={(e) => setBulk({ ...bulk, price: e.target.value })} /></label>
           <label className="flex flex-col gap-1">Min. stay<input type="number" min={1} className={`${input} w-20`} value={bulk.min_stay} onChange={(e) => setBulk({ ...bulk, min_stay: e.target.value })} /></label>
           <label className="flex flex-col gap-1">Max. stay<input type="number" min={0} placeholder="none" className={`${input} w-20`} value={bulk.max_stay} onChange={(e) => setBulk({ ...bulk, max_stay: e.target.value })} /></label>
+          <label className="flex flex-col gap-1" title="How many rooms of the type the channels may sell (fewer than are free). Type all to sell every free room again.">Rooms to sell<input placeholder="all" className={`${input} w-20`} value={bulk.rooms} onChange={(e) => setBulk({ ...bulk, rooms: e.target.value })} /></label>
           <label className="flex flex-col gap-1">Closed to arrival
             <select className={input} value={bulk.cta} onChange={(e) => setBulk({ ...bulk, cta: e.target.value })}><option value="">No change</option><option value="yes">Yes</option><option value="no">No</option></select>
           </label>
@@ -231,7 +233,7 @@ export default function RatesPage() {
                         onKeyDown={(e) => move(e, ti, di)}
                         className="w-full rounded bg-transparent text-center text-[12px] text-white placeholder:text-red-300/60 focus:bg-paper focus:outline-none" />
                       <div className="flex items-center justify-center gap-0.5 text-[9px] leading-tight text-navy/45">
-                        <span>{s}/{units}</span>
+                        <span title={r?.rooms_to_sell != null ? `Selling ${r.rooms_to_sell} of ${units}` : undefined} className={r?.rooms_to_sell != null ? 'text-sky-200' : ''}>{s}/{r?.rooms_to_sell != null ? `${r.rooms_to_sell}*` : units}</span>
                         <span>·</span>
                         <input key={`min-${d}-${r?.min_stay ?? 1}`} defaultValue={r?.min_stay ?? 1} inputMode="numeric" tabIndex={-1} title="Minimum nights when arriving this day"
                           onBlur={(e) => saveMinStay(t.id, d, e.target.value)}

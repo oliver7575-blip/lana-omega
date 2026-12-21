@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const to = iso(new Date(new Date(from + 'T00:00:00Z').getTime() + (days - 1) * DAY))
 
   const [rates, sold, planRates] = await Promise.all([
-    c.db.from('pms_rates').select('room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
+    c.db.from('pms_rates').select('room_type_id, night, price, min_stay, max_stay, rooms_to_sell, closed, closed_to_arrival, closed_to_departure')
       .eq('tenant_id', c.tenantId).gte('night', from).lte('night', to),
     c.db.from('pms_room_nights').select('room_type_id, night').eq('tenant_id', c.tenantId).gte('night', from).lte('night', to),
     c.db.from('pms_plan_rates').select('rate_plan_id, room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
@@ -42,6 +42,8 @@ export async function POST(req: Request) {
     price?: number | null; min_stay?: number | null; max_stay?: number | null; closed?: boolean | null; closed_to_arrival?: boolean | null; closed_to_departure?: boolean | null
     /** Set to change one rate plan's own values (null in a field = follow the room type again). */
     rate_plan_id?: string
+    /** Rooms of the type to sell that night (a cap under the real free rooms); null = all free rooms. */
+    rooms_to_sell?: number | null
     /** Save but don't send to Channex yet. */
     hold?: boolean
     /** { action: 'send' } sends every held change in one call per kind. */
@@ -73,6 +75,13 @@ export async function POST(req: Request) {
   for (let t = start; t <= end; t += DAY) {
     const d = new Date(t)
     if (!b.weekdays?.length || b.weekdays.includes(d.getUTCDay())) nights.push(iso(d))
+  }
+
+  if ('rooms_to_sell' in b && b.rate_plan_id) {
+    return NextResponse.json({ error: 'Rooms to sell is per room type: choose "Room type (all plans)"' }, { status: 400 })
+  }
+  if (b.rooms_to_sell != null && !(Number.isInteger(Number(b.rooms_to_sell)) && Number(b.rooms_to_sell) >= 0)) {
+    return NextResponse.json({ error: 'Rooms to sell must be 0 or more' }, { status: 400 })
   }
 
   // A rate plan's own price / restrictions.
@@ -114,6 +123,7 @@ export async function POST(req: Request) {
       closed: b.closed ?? old.closed ?? false,
       closed_to_arrival: b.closed_to_arrival ?? old.closed_to_arrival ?? false,
       closed_to_departure: b.closed_to_departure ?? old.closed_to_departure ?? false,
+      rooms_to_sell: 'rooms_to_sell' in b ? (b.rooms_to_sell == null ? null : Number(b.rooms_to_sell)) : old.rooms_to_sell ?? null,
       updated_at: new Date().toISOString(),
     }
   }))
@@ -121,7 +131,9 @@ export async function POST(req: Request) {
     const { error } = await c.db.from('pms_rates').upsert(rows.slice(i, i + 500), { onConflict: 'room_type_id,night' })
     if (error) return dbError(error)
   }
-  if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, undefined, true)
-  else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds))
+  const rateFields = ['price', 'min_stay', 'max_stay', 'closed', 'closed_to_arrival', 'closed_to_departure'].some((k) => k in b && (b as Record<string, unknown>)[k] !== undefined)
+  const kind = 'rooms_to_sell' in b ? (rateFields ? 'all' : 'availability') : 'rates'
+  if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, kind, typeIds, undefined, true)
+  else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, kind, typeIds))
   return NextResponse.json({ ok: true, updated: rows.length })
 }

@@ -290,7 +290,7 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
   const [types, rooms, rates, sold, plans, planRates] = await Promise.all([
     db.from('pms_room_types').select('id, name, channex_room_type_id').eq('tenant_id', tenantId).eq('active', true),
     db.from('pms_rooms').select('room_type_id').eq('tenant_id', tenantId).eq('active', true),
-    db.from('pms_rates').select('room_type_id, night, price, min_stay, max_stay, closed, closed_to_arrival, closed_to_departure')
+    db.from('pms_rates').select('room_type_id, night, price, min_stay, max_stay, rooms_to_sell, closed, closed_to_arrival, closed_to_departure')
       .eq('tenant_id', tenantId).gte('night', start).lte('night', end).limit(20000),
     db.from('pms_room_nights').select('room_type_id, night').eq('tenant_id', tenantId).gte('night', start).lte('night', end).limit(50000),
     db.from('pms_rate_plans').select('id, kind, discount_pct, min_nights, channex_rate_plan_ids').eq('tenant_id', tenantId).eq('active', true),
@@ -320,7 +320,9 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
     const hit = (plan: string, d: string) => !k || k.has(`${t.id}|${plan}|${d}`) || k.has(`*|${plan}|${d}`) || (plan !== '*' && (k.has(`${t.id}|*|${d}`) || k.has(`*|*|${d}`)))
     const typeDates = k ? dates.filter((d) => hit('*', d)) : dates
     if (scope.availability && typeDates.length) avail.push(...ranges<AvailabilityValue>(typeDates.map((d) => {
-      const free = Math.max(0, units - (soldOf.get(`${t.id}|${d}`) ?? 0))
+      const cap = rateOf.get(`${t.id}|${d}`)?.rooms_to_sell
+      // "Rooms to sell" caps what the channels may sell; never more than the rooms really free.
+      const free = Math.max(0, Math.min(cap ?? units, units) - (soldOf.get(`${t.id}|${d}`) ?? 0))
       return { date: d, key: String(free), value: { property_id: conn.propertyId!, room_type_id: t.channex_room_type_id!, availability: free } }
     })))
     for (const p of scope.rates ? plans.data ?? [] : []) {
