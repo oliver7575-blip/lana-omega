@@ -1,4 +1,4 @@
--- CFDI via SenHub (escalon-pms): integration type invoicing_senhub + cfdi_requests. NOT YET APPLIED (approval timed out).
+-- CFDI via SenHub (escalon-pms): integration type invoicing_senhub + cfdi_requests. APPLIED 21 Dec.
 alter table public.tenant_integrations drop constraint if exists tenant_integrations_integration_type_check;
 alter table public.tenant_integrations add constraint tenant_integrations_integration_type_check
   check (integration_type = any (array['whatsapp','instagram','email','pms_cloudbeds','pms_lodgify',
