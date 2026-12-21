@@ -67,6 +67,17 @@ export async function loadBill(db: DB, tenantId: string, kind: string, sourceId:
         ...(iva > 0 || barNet != null ? { objeto_imp: '02' as const, traslados: [IVA] } : { objeto_imp: '01' as const }),
       }
     })
+    // ISH (hotel tax) as its own line, not in the local-taxes complement: SenHub leaves the complement out
+    // of the CFDI Total, so the factura would not match the guest's bill. No IVA on the tax itself.
+    const ishTotal = r2(charges.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0))
+    if (ishTotal > 0) {
+      const { data: t } = await db.from('tenants').select('booking_config').eq('id', tenantId).single()
+      const pct = Number(((t?.booking_config ?? {}) as { tax_ish_pct?: number }).tax_ish_pct ?? 3)
+      conceptos.push({
+        clave_prod_serv: CLAVES.lodging, cantidad: 1, clave_unidad: 'E48',
+        descripcion: `Impuesto sobre hospedaje (ISH) ${pct}%`, valor_unitario: r6(ishTotal), objeto_imp: '01',
+      })
+    }
     return {
       label: `Stay ${r.code}`, date: r.check_out as string,
       total: r2(charges.reduce((s, l) => s + Number(l.amount), 0)),
@@ -118,7 +129,7 @@ export async function stampRequest(db: DB, req: CfdiRequest, input: { rfc: strin
     ? { rfc: FOREIGN_RFC, nombre: input.nombre.trim().toUpperCase(), domicilio_fiscal_receptor: conn.emisor.cp, regimen_fiscal_receptor: '616', uso_cfdi: 'S01' }
     : { rfc: input.rfc.trim().toUpperCase(), nombre: input.nombre.trim().toUpperCase(), domicilio_fiscal_receptor: input.cp.trim(), regimen_fiscal_receptor: input.regimen, uso_cfdi: input.uso }
   try {
-    const uuid = await timbrar(conn, { receptor, conceptos: bill.conceptos, formaPago: bill.formaPago, ish: bill.ish ? { importe: bill.ish, tasa: 3 } : undefined, idempotencyKey: `req-${req.id}` })
+    const uuid = await timbrar(conn, { receptor, conceptos: bill.conceptos, formaPago: bill.formaPago, idempotencyKey: `req-${req.id}` })
     await db.from('cfdi_requests').update({ status: 'stamped', uuid, receptor, email: input.email.trim() || null, error: null, stamped_at: new Date().toISOString(), total: bill.total, sandbox: conn.sandbox }).eq('id', req.id)
     return { ok: true, uuid }
   } catch (e) {
@@ -168,7 +179,7 @@ export async function runGlobal(db: DB, tenantId: string, month: string): Promis
   }, { onConflict: 'tenant_id,source_kind,source_id' }).select('id').single()
   try {
     const uuid = await timbrar(conn, {
-      receptor, conceptos, formaPago: '01', ish: ish ? { importe: r2(ish), tasa: 3 } : undefined,
+      receptor, conceptos, formaPago: '01',
       global: { periodicidad: '04', meses: String(m).padStart(2, '0'), ano: y }, idempotencyKey: `global-${tenantId}-${month}-${randomUUID()}`,
     })
     await db.from('cfdi_requests').update({ status: 'stamped', uuid, receptor, stamped_at: new Date().toISOString(), error: null }).eq('id', g!.id)
