@@ -50,6 +50,7 @@ export default function PmsCalendarPage() {
   // New reservation by two clicks: the check-in date, then the check-out date (same room row).
   const [pick, setPick] = useState<{ rowKey: string; roomTypeId: string; roomId: string | null; checkIn: string } | null>(null)
   const [pickHover, setPickHover] = useState<string | null>(null)
+  const [choice, setChoice] = useState<{ roomTypeId: string; roomId: string | null; checkIn: string; checkOut: string } | null>(null)
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPick(null); setPickHover(null) } }
     window.addEventListener('keydown', k)
@@ -60,7 +61,9 @@ export default function PmsCalendarPage() {
     if (suppressClick.current || drag) return
     const rowKey = `${roomTypeId}|${roomId ?? ''}`
     if (pick && pick.rowKey === rowKey && d > pick.checkIn) {
-      window.location.href = `/pms/reservations/new?check_in=${pick.checkIn}&check_out=${d}&room_type_id=${roomTypeId}${roomId ? `&room_id=${roomId}` : ''}`
+      // Both dates chosen: ask what to do with them — a new reservation or a block.
+      setChoice({ roomTypeId, roomId, checkIn: pick.checkIn, checkOut: d })
+      setPick(null); setPickHover(null)
       return
     }
     // First click (or a click on another row / an earlier day): this is the check-in.
@@ -346,7 +349,35 @@ export default function PmsCalendarPage() {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-navy/45">Click a check-in day, then the check-out day, to start a booking (or ⛔ Block instead). Grey striped bars are blocked dates — click one to remove it. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
+      <p className="mt-2 text-[11px] text-navy/45">Click a check-in day, then the check-out day, then choose New reservation or Block this room. Grey striped bars are blocked dates — click one to remove it. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
+      {choice && data && (() => {
+        const n = nightsBetween(choice.checkIn, choice.checkOut)
+        const room = data.rooms.find((r) => r.id === choice.roomId)
+        const type = data.roomTypes.find((t) => t.id === choice.roomTypeId)
+        const href = `/pms/reservations/new?check_in=${choice.checkIn}&check_out=${choice.checkOut}&room_type_id=${choice.roomTypeId}${choice.roomId ? `&room_id=${choice.roomId}` : ''}`
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setChoice(null)}>
+            <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-4 text-[13px]" onClick={(e) => e.stopPropagation()}>
+              <h2 className="text-[16px] font-semibold text-white">{room ? room.name : `Type ${type?.name ?? ''}`}</h2>
+              <p className="mt-0.5 text-navy/70">{fmtDate(choice.checkIn)} → {fmtDate(choice.checkOut)} · {n} night{n === 1 ? '' : 's'}</p>
+              <div className="mt-4 grid gap-2">
+                <a href={href} className="esc-primary flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 font-semibold text-white hover:bg-emerald-500">
+                  <span className="esc-plus" aria-hidden>+</span> New reservation
+                </a>
+                {choice.roomId ? (
+                  <button type="button" className="rounded-lg border border-line px-3 py-2.5 font-semibold text-white hover:bg-white/5"
+                    onClick={() => { setBlockDraft({ from: choice.checkIn, to: choice.checkOut, roomIds: [choice.roomId!] }); setChoice(null) }}>
+                    ⛔ Block this room
+                  </button>
+                ) : (
+                  <p className="text-center text-[11px] text-navy/50">To block, pick the dates in a room&apos;s own row.</p>
+                )}
+                <button type="button" className="mt-1 text-[12px] text-navy/60 hover:text-white" onClick={() => setChoice(null)}>Cancel</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
       {blockDraft && data && (
         <BlockDialog draft={blockDraft} roomTypes={data.roomTypes} rooms={data.rooms}
           onClose={() => setBlockDraft(null)} onDone={() => { setBlockDraft(null); load() }} />
