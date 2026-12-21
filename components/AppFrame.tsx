@@ -190,7 +190,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
     </span>
   ) : item(href, label, Icon, active)
-  const ownerBlocked = notOwner && (pathname.startsWith('/settings') || pathname.startsWith('/integrations') || pathname.startsWith('/developers'))
+  const ownerBlocked = notOwner && (pathname.startsWith('/settings') || pathname.startsWith('/integrations') || pathname.startsWith('/developers') || pathname.startsWith('/pms/channels'))
   const ownerOnlyNote = (
     <div className="mx-auto mt-16 max-w-md text-center">
       <p className="text-lg font-semibold text-white">Owner only</p>
@@ -297,7 +297,6 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
               {sub('/pms/guests', 'Guests', pathname.startsWith('/pms/guests'))}
               {sub('/pms/rates', 'Rates', pathname.startsWith('/pms/rates'))}
               {sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
-              {sub('/pms/channels', 'Channels', pathname.startsWith('/pms/channels'))}
               {sub('/pms/reports', 'Reports', pathname.startsWith('/pms/reports'))}
               {sub('/pms/facturas', 'Facturas', pathname.startsWith('/pms/facturas'))}
             </div>
@@ -321,6 +320,9 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {!info?.readOnly && item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
         {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
         {!info?.readOnly && ownerItem('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
+        {!info?.readOnly && !notOwner && info?.pms === 'omega' && <div className="ml-8 border-l border-line pl-2">
+          {sub('/pms/channels', 'Channels', pathname.startsWith('/pms/channels'))}
+        </div>}
         {info?.brand === 'lalo'
           ? !info?.readOnly && item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : !info?.readOnly && item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}

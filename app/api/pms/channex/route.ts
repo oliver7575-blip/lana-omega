@@ -1,3 +1,4 @@
+import { ownerOnly } from '@/lib/owner-only'
 import { NextResponse } from 'next/server'
 import { dbError, forbidReadOnly, pmsCaller } from '@/lib/pms-staff'
 import { channexFor, pullBookings, pushAri, setupChannex } from '@/lib/pms-channex'
@@ -6,6 +7,8 @@ export const maxDuration = 60
 
 /** Status for PMS → Channels: connection, ids, recent sync log and booking revisions. */
 export async function GET() {
+  const notOwner = await ownerOnly()
+  if (notOwner) return notOwner
   const c = await pmsCaller()
   if (c instanceof NextResponse) return c
   const cx = await channexFor(c.db, c.tenantId)
@@ -28,6 +31,8 @@ export async function GET() {
 
 /** { action: 'setup' | 'push' | 'pull' } */
 export async function POST(req: Request) {
+  const notOwner = await ownerOnly()
+  if (notOwner) return notOwner
   const c = await pmsCaller()
   if (c instanceof NextResponse) return c
   const ro = forbidReadOnly(c)
