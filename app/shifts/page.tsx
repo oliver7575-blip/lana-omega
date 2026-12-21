@@ -59,7 +59,7 @@ function useHr(from: string, to: string, onError: (e: string | null) => void) {
 }
 
 async function post(body: unknown) {
-  return api<{ ok: boolean; copied?: number }>('/api/hr', { method: 'POST', body: JSON.stringify(body) })
+  return api<{ ok?: boolean; copied?: number; needsConfirm?: boolean; shifts?: number; lines?: number }>('/api/hr', { method: 'POST', body: JSON.stringify(body) })
 }
 
 // ---------------------------------------------------------------- Schedule
@@ -312,6 +312,19 @@ function Employees({ onError }: { onError: (e: string | null) => void }) {
     e.preventDefault()
     try { await post({ action: 'save_employee', ...f, id: f.id || undefined }); setF(blank); load() } catch (er) { onError((er as Error).message) }
   }
+  async function remove(emp: HrEmployee) {
+    if (!window.confirm(`Delete ${emp.name}?`)) return
+    try {
+      const r = await post({ action: 'delete_employee', id: emp.id })
+      if (r.needsConfirm) {
+        const ok = window.confirm(`${emp.name} has ${r.shifts} shift${r.shifts === 1 ? '' : 's'} and ${r.lines} pay line${r.lines === 1 ? '' : 's'} (bonus, tips, advances…). Deleting removes them too, so past payroll changes.\n\nTo keep the history, press Cancel and set the employee to inactive instead (Edit → untick Active).\n\nDelete everything?`)
+        if (!ok) return
+        await post({ action: 'delete_employee', id: emp.id, force: true })
+      }
+      if (f.id === emp.id) setF(blank)
+      load()
+    } catch (er) { onError((er as Error).message) }
+  }
   return (
     <div>
       <form onSubmit={save} className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border border-line p-3 text-[13px]">
@@ -337,7 +350,7 @@ function Employees({ onError }: { onError: (e: string | null) => void }) {
               <td>{DEPT[e.department]}</td>
               <td>{e.phone}</td>
               <td className="text-right tabular-nums">{money(e.rate)} {PAYTYPE[e.pay_type]}</td>
-              <td className="text-right"><button className="text-[12px] underline" onClick={() => setF({ id: e.id, name: e.name, department: e.department, phone: e.phone ?? '', pay_type: e.pay_type, rate: String(e.rate), active: e.active })}>Edit</button></td>
+              <td className="whitespace-nowrap text-right"><button className="mr-3 text-[12px] text-red-300 underline" onClick={() => remove(e)}>Delete</button><button className="text-[12px] underline" onClick={() => setF({ id: e.id, name: e.name, department: e.department, phone: e.phone ?? '', pay_type: e.pay_type, rate: String(e.rate), active: e.active })}>Edit</button></td>
             </tr>
           ))}
           {data && !data.employees.length && <tr><td colSpan={5} className="py-3 text-navy/55">No employees yet.</td></tr>}

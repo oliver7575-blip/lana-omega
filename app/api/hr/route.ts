@@ -49,6 +49,18 @@ export async function POST(req: Request) {
       if (error) return dbError(error)
       break
     }
+    case 'delete_employee': {
+      // With past shifts or pay lines, ask first (they are deleted too); "inactive" keeps the history instead.
+      const id = String(b.id ?? '')
+      const [{ count: shifts }, { count: lines }] = await Promise.all([
+        c.db.from('hr_shifts').select('id', { count: 'exact', head: true }).eq('tenant_id', t).eq('employee_id', id),
+        c.db.from('hr_pay_adjustments').select('id', { count: 'exact', head: true }).eq('tenant_id', t).eq('employee_id', id),
+      ])
+      if ((shifts || lines) && b.force !== true) return NextResponse.json({ needsConfirm: true, shifts: shifts ?? 0, lines: lines ?? 0 })
+      const { error } = await c.db.from('hr_employees').delete().eq('id', id).eq('tenant_id', t)
+      if (error) return dbError(error)
+      break
+    }
     case 'save_shift': {
       // One shift, or the same hours on several days (days[]).
       const days = (Array.isArray(b.days) ? b.days : [b.day]).filter(isDay).slice(0, 31)
