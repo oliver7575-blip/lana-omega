@@ -323,3 +323,53 @@ export async function DELETE(request: Request) {
 
   return NextResponse.json({ success: true })
 }
+
+/** Change a panel login's role (Owner / Admin / Observer). Owners only. PATCH { staffId, role } */
+export async function PATCH(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data: callerRow } = await supabase.from('staff_users').select('id, role, tenant_id').eq('auth_uid', user.id).single()
+  if (!callerRow || callerRow.role !== 'owner') {
+    return NextResponse.json({ error: 'Only an Owner can change roles' }, { status: 403 })
+  }
+
+  const { staffId, role } = (await request.json().catch(() => ({}))) as { staffId?: string; role?: string }
+  if (!staffId || !role || !PANEL_ROLES.includes(role)) {
+    return NextResponse.json({ error: 'Choose Owner, Admin or Observer' }, { status: 400 })
+  }
+  if (staffId === callerRow.id) return NextResponse.json({ error: 'You cannot change your own role' }, { status: 400 })
+
+  const db = createServiceClient()
+  const { data: target } = await db.from('staff_users').select('id, auth_uid, role, tenant_id').eq('id', staffId).single()
+  if (!target || target.tenant_id !== callerRow.tenant_id) return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
+  if (target.role === role) return NextResponse.json({ success: true, unchanged: true })
+  if (!PANEL_ROLES.includes(target.role)) return NextResponse.json({ error: 'Cleaning and maintenance logins have no panel role to change' }, { status: 400 })
+
+  if (target.role === 'owner') {
+    const { count } = await db.from('staff_users').select('id', { count: 'exact', head: true }).eq('tenant_id', callerRow.tenant_id).eq('role', 'owner')
+    if ((count ?? 0) <= 1) return NextResponse.json({ error: 'Cannot change the last owner of a hotel' }, { status: 400 })
+  }
+
+  // The same Observer login in other hotels the caller owns changes together (Owner roles only ever change here).
+  let ids = [target.id as string]
+  if (target.role !== 'owner' && role !== 'owner') {
+    const { data: mine } = await supabase.rpc('my_tenants')
+    const owned = ((mine ?? []) as { tenant_id: string; role: string }[]).filter((t) => t.role === 'owner').map((t) => t.tenant_id)
+    const { data: rows } = await db.from('staff_users').select('id, role, tenant_id').eq('auth_uid', target.auth_uid)
+    ids = (rows ?? []).filter((r) => owned.includes(r.tenant_id as string) && PANEL_ROLES.includes(r.role as string) && r.role !== 'owner').map((r) => r.id as string)
+    if (!ids.includes(target.id as string)) ids.push(target.id as string)
+  }
+
+  const { error: upErr } = await db.from('staff_users').update({ role }).in('id', ids)
+  if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
+
+  // The read-only flag lives on the login itself: set for Observer, cleared for anything else.
+  const { error: metaErr } = await db.auth.admin.updateUserById(target.auth_uid as string, { app_metadata: { role: role === 'observer' ? 'observer' : null } })
+  if (metaErr) return NextResponse.json({ error: `Role saved, but the read-only flag could not be updated: ${metaErr.message}` }, { status: 500 })
+
+  return NextResponse.json({ success: true })
+}
