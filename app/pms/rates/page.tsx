@@ -91,6 +91,16 @@ export default function RatesPage() {
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
+  async function fullSync() {
+    if (!confirm('Send ALL prices, restrictions and availability for the next 500 days to Channex now?\n\nUse it when the channels look out of step. Channex asks for a full sync at most about once a day; normal changes are sent automatically.')) return
+    setError(null); setSent(null); setBusy(true)
+    try {
+      const r = await api<{ sent: string[] }>('/api/pms/rates', { method: 'POST', body: JSON.stringify({ action: 'full' }) })
+      setSent(r.sent.join(' · '))
+      load()
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+
   async function applyBulk() {
     setError(null); setMsg(null)
     const body: Record<string, unknown> = { room_type_ids: bulk.types, from: bulk.from, to: bulk.to, weekdays: bulk.weekdays }
@@ -180,7 +190,8 @@ export default function RatesPage() {
             <button className={btn} disabled={busy || held === 0} onClick={sendHeld}>{busy ? 'Sending…' : 'Send to Channex'}</button>
           </>
         )}
-        {sent && <span className="break-all font-mono text-[11px] text-emerald-300">{sent}</span>}
+        <button className={`${btnGhost} ml-auto`} disabled={busy} onClick={fullSync} title="Every price, restriction and availability for the next 500 days">Full sync to Channex</button>
+        {sent && <span className="basis-full break-all font-mono text-[11px] text-emerald-300">{sent}</span>}
       </section>
 
       {error && <p className="mb-2 rounded-md bg-red-500/10 px-3 py-2 text-[13px] text-red-300">{error}</p>}

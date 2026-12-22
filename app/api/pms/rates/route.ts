@@ -1,5 +1,5 @@
 import { NextResponse, after } from 'next/server'
-import { flushAri, pushAriSafe } from '@/lib/pms-channex'
+import { flushAri, pushAri, pushAriSafe } from '@/lib/pms-channex'
 import { dbError, forbidReadOnly, pmsCaller } from '@/lib/pms-staff'
 
 const DAY = 86400000
@@ -47,7 +47,18 @@ export async function POST(req: Request) {
     /** Save but don't send to Channex yet. */
     hold?: boolean
     /** { action: 'send' } sends every held change in one call per kind. */
-    action?: 'send'
+    action?: 'send' | 'full'
+  }
+  // Full sync: every price, restriction and availability for the next 500 days, in one call per kind.
+  if (b.action === 'full') {
+    try {
+      await c.db.from('channex_ari_queue').delete().eq('tenant_id', c.tenantId) // the full sync covers anything waiting
+      const detail = await pushAri(c.tenantId)
+      if (detail === 'Channex not set up') return NextResponse.json({ error: 'Channex is not set up for this hotel yet (Integrations → Channels)' }, { status: 400 })
+      return NextResponse.json({ ok: true, sent: [detail] })
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 502 })
+    }
   }
   if (b.action === 'send') {
     try {

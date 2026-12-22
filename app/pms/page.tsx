@@ -268,6 +268,14 @@ export default function PmsCalendarPage() {
         </span>
         <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)}
           className="rounded-md border border-line bg-paper px-2 py-0.5 text-[12px] text-white" />
+        <button className={btnGhost} title="Send every price, restriction and availability (next 500 days) to Channex"
+          onClick={async () => {
+            if (!confirm('Send ALL prices, restrictions and availability for the next 500 days to Channex now?\n\nUse it when the channels look out of step. Normal changes are sent automatically.')) return
+            try {
+              const r = await api<{ sent: string[] }>('/api/pms/rates', { method: 'POST', body: JSON.stringify({ action: 'full' }) })
+              alert(`Full sync sent.\n\n${r.sent.join('\n')}`)
+            } catch (e) { alert((e as Error).message) }
+          }}>⟳ Full sync</button>
         <span className="ml-auto flex gap-2 text-[11px] text-navy/55">
           {Object.entries({ direct: 'Direct', booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia', walk_in: 'Walk-in/phone' }).map(([k, l]) => (
             <span key={k} className="flex items-center gap-1"><span className={`inline-block h-2 w-3 rounded-sm ${SOURCE_BAR[k]}`} />{l}</span>
