@@ -167,11 +167,12 @@ export async function setupChannex(tenantId: string, appOrigin: string): Promise
   const fixed = { ...creds }
   for (const [key, mask] of [['webhook_id', 'booking'], ['message_webhook_id', 'message']] as const) {
     const saved = fixed[key] ? (await allHooks()).find((h) => h.id === fixed[key]) : undefined
-    if (isMine(saved, mask)) continue
+    // Ours and pointing at this property (a new Channex property for the hotel needs its webhooks moved).
+    if (isMine(saved, mask) && (!saved!.attributes?.property_id || saved!.attributes.property_id === conn.propertyId)) continue
     // Not ours (or gone): adopt this hotel's existing webhook if Channex already has one, else forget it.
     const existing = await findMine(mask)
     if (existing && fixed.webhook_secret) {
-      await channex(conn, `/webhooks/${existing.id}`, { method: 'PUT', body: JSON.stringify({ webhook: { callback_url: myUrl, headers: { 'x-omega-secret': fixed.webhook_secret }, is_active: true } }) }).catch(() => {})
+      await channex(conn, `/webhooks/${existing.id}`, { method: 'PUT', body: JSON.stringify({ webhook: { callback_url: myUrl, property_id: conn.propertyId, headers: { 'x-omega-secret': fixed.webhook_secret }, is_active: true } }) }).catch(() => {})
       fixed[key] = existing.id
     } else {
       delete fixed[key]
