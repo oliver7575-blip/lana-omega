@@ -303,7 +303,7 @@ export default function PmsCalendarPage() {
               return (
                 <div key={t.id}>
                   <div className="grid bg-white/[0.03]" style={{ gridTemplateColumns: cols }}>
-                    <div className="px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-navy/70">Type {t.name}
+                    <div className="px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-navy/70">{t.name}
                       <span className="ml-1 font-normal normal-case tracking-normal text-navy/40">price / night →</span>
                     </div>
                     {dates.map((d) => {
@@ -311,11 +311,11 @@ export default function PmsCalendarPage() {
                       const price = r?.price != null ? Number(r.price) : null
                       return (
                         <div key={d} className={`border-l border-line/60 text-center ${r?.closed ? 'bg-red-500/10' : price == null ? 'bg-red-500/[0.06]' : ''}`}
-                          title={price != null ? `Type ${t.name} · ${d}: $${price.toLocaleString('en-US')} before tax${r?.closed ? ' · closed' : ''}. Click to change.` : `Type ${t.name} · ${d}: no price — not for sale. Click to set one.`}>
+                          title={price != null ? `${t.name} · ${d}: $${price.toLocaleString('en-US')} before tax${r?.closed ? ' · closed' : ''}. Click to change.` : `${t.name} · ${d}: no price — not for sale. Click to set one.`}>
                           <input key={`${d}-${price}`} defaultValue={price ?? ''} inputMode="decimal" placeholder="—"
                             onBlur={(e) => savePrice(t.id, d, e.target.value, price)}
                             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                            className={`w-full bg-transparent text-center text-[10px] font-semibold placeholder:text-red-300/60 focus:bg-paper focus:text-white focus:outline-none ${r?.closed ? 'text-red-300/70 line-through' : 'text-emerald-200/90'}`} />
+                            className={`w-full bg-transparent text-center text-[10px] font-semibold placeholder:text-red-300/60 focus:bg-white focus:text-[#23241f] focus:outline-none ${r?.closed ? 'text-red-300/70 line-through' : 'text-emerald-200/90'}`} />
                         </div>
                       )
                     })}
@@ -327,11 +327,11 @@ export default function PmsCalendarPage() {
                       const min = r?.min_stay ?? 1
                       return (
                         <div key={d} className={`border-l border-line/60 text-center ${r?.closed ? 'bg-red-500/10' : ''}`}
-                          title={`Type ${t.name} · ${d}: ${r?.price != null ? `$${r.price} before tax` : 'no price'}${r?.closed ? ' · closed' : ''} · min ${min} nights`}>
+                          title={`${t.name} · ${d}: ${r?.price != null ? `$${r.price} before tax` : 'no price'}${r?.closed ? ' · closed' : ''} · min ${min} nights`}>
                           <input key={`${d}-${min}`} defaultValue={min} inputMode="numeric"
                             onBlur={(e) => saveMinStay(t.id, d, e.target.value, min)}
                             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                            className={`w-full bg-transparent text-center text-[10px] focus:bg-paper focus:text-white focus:outline-none ${min > 1 ? 'font-semibold text-amber-200' : 'text-navy/35'}`} />
+                            className={`w-full bg-transparent text-center text-[10px] focus:bg-white focus:text-[#23241f] focus:outline-none ${min > 1 ? 'font-semibold text-amber-200' : 'text-navy/35'}`} />
                         </div>
                       )
                     })}
