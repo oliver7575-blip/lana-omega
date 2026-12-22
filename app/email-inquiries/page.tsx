@@ -18,6 +18,7 @@ interface Email {
   reply_status: 'sent' | 'not_sent' | 'failed' | null
   reply_detail: string | null
   read: boolean
+  lana_off?: boolean
   attachments: { id: string; filename: string; content_type: string | null; size_bytes: number | null }[]
 }
 
@@ -77,6 +78,18 @@ export default function EmailInquiriesPage() {
     setEmails((list) => list.map((e) => (e.id === id ? { ...e, ...change } as Email : e)))
     await fetch('/api/email-inquiries', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...change }) })
     if (change.category === 'review') load()
+  }
+
+  async function toggleLana(e: Email) {
+    if (!e.from_email) return
+    const off = !e.lana_off
+    const sender = e.from_email.toLowerCase()
+    setEmails((list) => list.map((m) => ((m.from_email ?? '').toLowerCase() === sender ? { ...m, lana_off: off } : m)))
+    const res = await fetch('/api/email-inquiries/lana', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: sender, off }) })
+    if (!res.ok) {
+      setEmails((list) => list.map((m) => ((m.from_email ?? '').toLowerCase() === sender ? { ...m, lana_off: !off } : m)))
+      alert((await res.json().catch(() => ({}))).error ?? 'Could not change this')
+    }
   }
 
   async function ignoreSender(e: Email) {
@@ -246,6 +259,9 @@ export default function EmailInquiriesPage() {
                         {e.action === 'arrival_saved' ? '✓ ' : '⚠ '}{e.action_detail}
                       </span>
                     )}
+                    {e.lana_off && (
+                      <span className="mt-1 block rounded-md bg-amber-500/10 px-2 py-1 text-xs text-amber-200">⏸ Lana is off for this conversation — she won&apos;t answer</span>
+                    )}
                     {e.reply_status && (
                       <span className={`mt-1 block rounded-md px-2 py-1 text-xs ${e.reply_status === 'sent' ? 'bg-emerald-500/10 text-emerald-200' : 'bg-amber-500/10 text-amber-200'}`}>
                         {e.reply_status === 'sent' ? '✉ Lana replied · ' : '✉ Not sent · '}{e.reply_detail}
@@ -309,6 +325,15 @@ export default function EmailInquiriesPage() {
                     <button onClick={() => patch(e.id, { status: e.status === 'new' ? 'done' : 'new' })} className="rounded-lg border border-line px-3 py-1.5 text-xs text-navy hover:bg-line/40">
                       {e.status === 'new' ? 'Mark handled' : 'Move back to "To handle"'}
                     </button>
+                    {e.from_email && (
+                      <button
+                        onClick={() => toggleLana(e)}
+                        title={e.lana_off ? 'Lana will answer this sender again' : 'Lana stops answering this email conversation, so you can handle it yourself'}
+                        className={`rounded-lg border px-3 py-1.5 text-xs hover:bg-line/40 ${e.lana_off ? 'border-amber-400/60 text-amber-200' : 'border-line text-navy'}`}
+                      >
+                        {e.lana_off ? '⏸ Lana is off — turn on' : '⏸ Turn Lana off for this email'}
+                      </button>
+                    )}
                     {e.from_email && (
                       <button onClick={() => ignoreSender(e)} className="rounded-lg border border-line px-3 py-1.5 text-xs text-red-300 hover:bg-line/40">
                         🚫 Ignore sender

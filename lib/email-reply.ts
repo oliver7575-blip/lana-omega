@@ -86,6 +86,14 @@ export function repliesEnabled(tenant: ReplyTenant): boolean {
 
 const MAX_REPLIES_PER_SENDER_PER_DAY = 3
 
+/** Whether the team switched Lana off for this email conversation (the "Lana off" switch on Email Inquiries), or took the guest's email thread over in Messages. */
+export async function lanaOffForEmail(db: Db, tenantId: string, addresses: (string | null | undefined)[]): Promise<boolean> {
+  const list = Array.from(new Set(addresses.map((a) => (a ?? '').trim().toLowerCase()).filter(Boolean)))
+  if (!list.length) return false
+  const { count } = await db.from('email_lana_off').select('address', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('address', list)
+  return (count ?? 0) > 0
+}
+
 /** Cheap checks before spending anything on writing a reply. */
 export async function replyGuard(
   db: Db,
@@ -93,6 +101,9 @@ export async function replyGuard(
   mail: ReplyMail
 ): Promise<{ allow: boolean; canSend: boolean; detail?: string }> {
   if (mail.auto) return { allow: false, canSend: false, detail: "This is an automatic or bulk email — Lana doesn't reply to those." }
+  if (await lanaOffForEmail(db, tenantId, [mail.replyTo, mail.fromEmail]).catch(() => false)) {
+    return { allow: false, canSend: false, detail: "Lana is switched off for this email conversation (you took it over), so she didn't answer." }
+  }
   if (mail.fromEmail) {
     const since = new Date(Date.now() - 24 * 3600_000).toISOString()
     const { count } = await db
@@ -507,6 +518,8 @@ export interface EmailReplyContext { to: string; messageId: string; references: 
 /** The team has answered an emailed question: Lana writes the follow-up and emails it to the guest in the same thread. */
 export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailReplyContext, tellGuest: string): Promise<boolean> {
   if (!canReplyToAddress(ctx.to)) return false
+  // The team took this email conversation over: no automatic follow-up either (the guest counts as informed).
+  if (await lanaOffForEmail(db, tenantId, [ctx.to]).catch(() => false)) return true
   // Never email the same guest thread twice in a row: if a follow-up already went out on this email in the last
   // 3 hours, the guest has the team's answer (returns true so callers treat the guest as informed).
   if (ctx.messageId) {

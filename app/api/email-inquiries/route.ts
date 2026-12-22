@@ -40,9 +40,11 @@ export async function GET(request: Request) {
   // Blacklisted senders (Settings → Ignored senders) never show here.
   const { data: tenantRow } = staff ? await supabase.from('staff_users').select('tenant_id').eq('id', staff.id as string).single() : { data: null }
   const ignored = tenantRow ? await loadIgnored(createServiceClient(), tenantRow.tenant_id as string).catch(() => []) : []
+  const { data: offRows } = tenantRow ? await createServiceClient().from('email_lana_off').select('address').eq('tenant_id', tenantRow.tenant_id as string) : { data: [] }
+  const lanaOff = new Set((offRows ?? []).map((r) => String(r.address)))
   const emails = (data ?? [])
     .filter((e) => !matchesIgnored(ignored, { email: e.from_email as string | null }))
-    .map((e) => ({ ...e, read: reads.has(e.id as string), attachments: byEmail.get(e.id as string) ?? [] }))
+    .map((e) => ({ ...e, lana_off: lanaOff.has(String(e.from_email ?? '').toLowerCase()), read: reads.has(e.id as string), attachments: byEmail.get(e.id as string) ?? [] }))
   return NextResponse.json({ emails, lastChecked: state?.last_polled_at ?? null, lastError: state?.last_error ?? null })
 }
 
