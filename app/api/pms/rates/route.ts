@@ -84,6 +84,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Rooms to sell must be 0 or more' }, { status: 400 })
   }
 
+  // What changed, in Channex's field names — a delta carries only these (Channex certification).
+  const FIELD: Record<string, string> = { price: 'rate', min_stay: 'min_stay_arrival', max_stay: 'max_stay', closed: 'stop_sell', closed_to_arrival: 'closed_to_arrival', closed_to_departure: 'closed_to_departure' }
+  const changed = Object.keys(FIELD).filter((k) => k in b && (b as Record<string, unknown>)[k] !== undefined).map((k) => FIELD[k])
+
   // A rate plan's own price / restrictions.
   if (b.rate_plan_id) {
     const { data: plan } = await c.db.from('pms_rate_plans').select('id').eq('tenant_id', c.tenantId).eq('id', b.rate_plan_id).maybeSingle()
@@ -103,8 +107,8 @@ export async function POST(req: Request) {
       const { error } = await c.db.from('pms_plan_rates').upsert(rows.slice(i, i + 500), { onConflict: 'rate_plan_id,room_type_id,night' })
       if (error) return dbError(error)
     }
-    if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, [plan.id as string], true)
-    else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, [plan.id as string]))
+    if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, [plan.id as string], true, changed)
+    else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, 'rates', typeIds, [plan.id as string], false, changed))
     return NextResponse.json({ ok: true, updated: rows.length })
   }
 
@@ -133,7 +137,7 @@ export async function POST(req: Request) {
   }
   const rateFields = ['price', 'min_stay', 'max_stay', 'closed', 'closed_to_arrival', 'closed_to_departure'].some((k) => k in b && (b as Record<string, unknown>)[k] !== undefined)
   const kind = 'rooms_to_sell' in b ? (rateFields ? 'all' : 'availability') : 'rates'
-  if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, kind, typeIds, undefined, true)
-  else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, kind, typeIds))
+  if (b.hold) await pushAriSafe(c.tenantId, b.from!, b.to!, kind, typeIds, undefined, true, changed)
+  else after(() => pushAriSafe(c.tenantId, b.from!, b.to!, kind, typeIds, undefined, false, changed))
   return NextResponse.json({ ok: true, updated: rows.length })
 }

@@ -275,6 +275,11 @@ export interface AriScope {
   typeIds?: Set<string> | null
   /** Exact changes as "roomTypeId|ratePlanId|date" ('*' = any). When set, only matching values are sent. */
   keys?: Set<string>
+  /** Only these restriction fields changed (Channex names: rate, min_stay_arrival, max_stay, closed_to_arrival,
+   *  closed_to_departure, stop_sell). Omitted / null = send them all (full sync, setup). */
+  fields?: Set<string> | null
+  /** Per change: "roomTypeId|ratePlanId|date" ('*' = any) → the fields that changed (null = all). Wins over `fields`. */
+  fieldsOf?: Map<string, Set<string> | null>
 }
 
 export async function pushAri(tenantId: string, from?: string, to?: string, scope: AriScope = { availability: true, rates: true }): Promise<string> {
@@ -284,7 +289,8 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
   const { conn } = cx
   const today = hotelToday()
   const start = !from || from < today ? today : from
-  const end = to && to < addDays(today, ARI_DAYS) ? to : addDays(today, ARI_DAYS)
+  const last = addDays(today, ARI_DAYS - 1) // ARI_DAYS nights, today included
+  const end = to && to < last ? to : last
   if (end < start) return 'Nothing to send (past dates)'
 
   const [types, rooms, rates, sold, plans, planRates] = await Promise.all([
@@ -347,7 +353,28 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
           closed_to_departure: !!(o?.closed_to_departure ?? r?.closed_to_departure),
           stop_sell: stop,
         }
-        return { date: d, key: JSON.stringify(v), value: v }
+        // A delta carries only what changed (Channex certification); a night with no price is stop-sold instead.
+        let f: Set<string> | null | undefined = scope.fields
+        if (scope.fieldsOf) {
+          f = new Set()
+          for (const key of [`${t.id}|${p.id}|${d}`, `*|${p.id}|${d}`, `${t.id}|*|${d}`, `*|*|${d}`]) {
+            if (!scope.fieldsOf.has(key)) continue
+            const g = scope.fieldsOf.get(key)
+            if (g == null) { f = null; break }
+            for (const x of g) f.add(x)
+          }
+          if (f && f.size === 0) f = null
+        }
+        const out = !f ? v : {
+          property_id: v.property_id, rate_plan_id: v.rate_plan_id,
+          ...(f.has('rate') ? (v.rate ? { rate: v.rate } : { stop_sell: true }) : {}),
+          ...(f.has('min_stay_arrival') ? { min_stay_arrival: v.min_stay_arrival } : {}),
+          ...(f.has('max_stay') ? { max_stay: v.max_stay } : {}),
+          ...(f.has('closed_to_arrival') ? { closed_to_arrival: v.closed_to_arrival } : {}),
+          ...(f.has('closed_to_departure') ? { closed_to_departure: v.closed_to_departure } : {}),
+          ...(f.has('stop_sell') ? { stop_sell: v.stop_sell } : {}),
+        }
+        return { date: d, key: JSON.stringify(out), value: out as typeof v }
       })))
     }
   }
@@ -375,7 +402,7 @@ export async function pushAri(tenantId: string, from?: string, to?: string, scop
  * Changes are queued until 12 s pass without a new one, then merged, so several edits close together become one call per kind,
  * with only the changed nights (Channex certification). Without dates: a full push of every night (setup).
  */
-export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[], planIds?: string[], hold = false) {
+export async function pushAriSafe(tenantId: string, from?: string, to?: string, kind: 'availability' | 'rates' | 'all' = 'all', typeIds?: string[], planIds?: string[], hold = false, fields?: string[]) {
   const db = createServiceClient()
   try {
     if (!from || !to) { await pushAri(tenantId); return }
@@ -383,6 +410,7 @@ export async function pushAriSafe(tenantId: string, from?: string, to?: string, 
     const { data: mine } = await db.from('channex_ari_queue').insert(kinds.map((k) => ({
       tenant_id: tenantId, kind: k, date_from: from, date_to: to < from ? from : to, room_type_ids: typeIds?.length ? typeIds : null,
       rate_plan_ids: planIds?.length ? planIds : null,
+      fields: k === 'rates' && fields?.length ? fields : null,
     }))).select('id')
     // Held: staff send everything queued in one call later ("Send to Channex" on the Rates page).
     if (hold) return
@@ -401,7 +429,7 @@ export async function pushAriSafe(tenantId: string, from?: string, to?: string, 
 export async function flushAri(tenantId: string): Promise<string[]> {
   const db = createServiceClient()
   const out: string[] = []
-  const { data: rows } = await db.from('channex_ari_queue').delete().eq('tenant_id', tenantId).select('kind, date_from, date_to, room_type_ids, rate_plan_ids')
+  const { data: rows } = await db.from('channex_ari_queue').delete().eq('tenant_id', tenantId).select('kind, date_from, date_to, room_type_ids, rate_plan_ids, fields')
   if (!rows?.length) return out // another request already sent them
   for (const kind of ['availability', 'rates'] as const) {
     const mine = rows.filter((r) => r.kind === kind)
@@ -409,19 +437,27 @@ export async function flushAri(tenantId: string): Promise<string[]> {
     // Exactly what changed: room type × rate plan × night (not every combination of them).
     const dates = new Set<string>()
     const keys = new Set<string>()
+    const fieldsOf = new Map<string, Set<string> | null>()
     let typeIds: Set<string> | null = new Set()
     for (const r of mine) {
       const ts = (r.room_type_ids as string[] | null) ?? ['*']
       const ps = kind === 'rates' ? ((r.rate_plan_ids as string[] | null) ?? ['*']) : ['*']
       for (let d = r.date_from as string; d <= (r.date_to as string); d = addDays(d, 1)) {
         dates.add(d)
-        for (const t of ts) for (const pl of ps) keys.add(`${t}|${pl}|${d}`)
+        for (const t of ts) for (const pl of ps) {
+          const key = `${t}|${pl}|${d}`
+          keys.add(key)
+          const fs = r.fields as string[] | null
+          const prev = fieldsOf.get(key)
+          if (!fs || prev === null) fieldsOf.set(key, null)
+          else fieldsOf.set(key, new Set([...(prev ?? []), ...fs]))
+        }
       }
       if (!r.room_type_ids) typeIds = null
       else if (typeIds) for (const t of r.room_type_ids as string[]) typeIds.add(t)
     }
     const sorted = [...dates].sort()
-    out.push(await pushAri(tenantId, sorted[0], sorted[sorted.length - 1], { availability: kind === 'availability', rates: kind === 'rates', dates, typeIds, keys }))
+    out.push(await pushAri(tenantId, sorted[0], sorted[sorted.length - 1], { availability: kind === 'availability', rates: kind === 'rates', dates, typeIds, keys, fieldsOf: kind === 'rates' ? fieldsOf : undefined }))
   }
   return out
 }
