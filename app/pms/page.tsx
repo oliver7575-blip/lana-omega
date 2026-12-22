@@ -233,19 +233,6 @@ export default function PmsCalendarPage() {
         </span>
       </div>
       <PmsTabs active="calendar" />
-      {pick && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-[13px] text-white">
-          <span>Check-in <b>{fmtDate(pick.checkIn)}</b>{pickHover && pickHover > pick.checkIn ? <> → check-out <b>{fmtDate(pickHover)}</b> · {nightsBetween(pick.checkIn, pickHover)} night{nightsBetween(pick.checkIn, pickHover) === 1 ? '' : 's'}</> : ' — now click the check-out date in the same row'}</span>
-          {pick.roomId && (
-            <button className="ml-auto rounded border border-white/20 px-2 py-0.5 text-[12px] text-white hover:bg-white/10"
-              onClick={() => { setBlockDraft({ from: pick.checkIn, to: pickHover && pickHover > pick.checkIn ? pickHover : addDays(pick.checkIn, 1), roomIds: [pick.roomId!] }); setPick(null); setPickHover(null) }}>
-              ⛔ Block instead
-            </button>
-          )}
-          <button className={`${pick.roomId ? '' : 'ml-auto '}rounded px-2 py-0.5 text-[12px] text-navy/70 hover:bg-white/10`} onClick={() => { setPick(null); setPickHover(null) }}>Cancel (Esc)</button>
-        </div>
-      )}
-
       {data && (
         <div className="esc-kpis mb-3 flex flex-wrap gap-2 text-[12px]">
           {[
@@ -278,7 +265,13 @@ export default function PmsCalendarPage() {
               alert(`Full sync sent.\n\n${r.sent.join('\n')}`)
             } catch (e) { alert((e as Error).message) }
           }}>⟳ Full sync</button>
-        <span className="ml-auto flex gap-2 text-[11px] text-navy/55">
+        {pick && (
+          <span className="esc-pick flex min-w-0 items-center gap-2 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-[12px] text-white">
+            <span className="truncate">Check-in <b>{fmtDate(pick.checkIn)}</b>{pickHover && pickHover > pick.checkIn ? <> → check-out <b>{fmtDate(pickHover)}</b> · {nightsBetween(pick.checkIn, pickHover)} night{nightsBetween(pick.checkIn, pickHover) === 1 ? '' : 's'}</> : ' — now click the check-out date in the same row'}</span>
+            <button className="shrink-0 rounded px-1.5 text-[11px] text-navy/70 hover:bg-white/10" onClick={() => { setPick(null); setPickHover(null) }}>Cancel (Esc)</button>
+          </span>
+        )}
+        <span className={`ml-auto gap-2 text-[11px] text-navy/55 ${pick ? 'hidden xl:flex' : 'flex'}`}>
           {Object.entries({ direct: 'Direct', booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia', walk_in: 'Walk-in/phone' }).map(([k, l]) => (
             <span key={k} className="flex items-center gap-1"><span className={`inline-block h-2 w-3 rounded-sm ${SOURCE_BAR[k]}`} />{l}</span>
           ))}
