@@ -12,6 +12,8 @@ const BASE = 'https://lite.senhub.mx/api/v1'
 export interface SenhubConn {
   apiKey: string; sandbox: boolean
   emisor: { rfc: string; nombre: string; regimen: string; cp: string }
+  /** ISH as its own concepto instead of the local-taxes complement (fallback; normal is the complement). */
+  ishAsLine: boolean
 }
 
 export async function senhubFor(tenantId: string): Promise<SenhubConn | null> {
@@ -24,6 +26,7 @@ export async function senhubFor(tenantId: string): Promise<SenhubConn | null> {
   return {
     apiKey: key, sandbox: !key.startsWith('sk_live_'),
     emisor: { rfc: (c.emisor_rfc ?? '').trim().toUpperCase(), nombre: (c.emisor_nombre ?? '').trim().toUpperCase(), regimen: (c.emisor_regimen ?? '').trim(), cp: (c.lugar_expedicion ?? '').trim() },
+    ishAsLine: /^l[ií]nea$/i.test((c.ish_mode ?? '').trim()),
   }
 }
 

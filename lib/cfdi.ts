@@ -26,7 +26,7 @@ export interface CfdiRequest {
 }
 
 export interface Bill {
-  label: string; date: string; total: number; formaPago: string; ish: number
+  label: string; date: string; total: number; formaPago: string; ish: number; ishPct?: number
   lines: { description: string; amount: number }[]
   conceptos: Concepto[]
 }
@@ -67,22 +67,13 @@ export async function loadBill(db: DB, tenantId: string, kind: string, sourceId:
         ...(iva > 0 || barNet != null ? { objeto_imp: '02' as const, traslados: [IVA] } : { objeto_imp: '01' as const }),
       }
     })
-    // ISH (hotel tax) as its own line, not in the local-taxes complement: SenHub leaves the complement out
-    // of the CFDI Total, so the factura would not match the guest's bill. No IVA on the tax itself.
-    const ishTotal = r2(charges.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0))
-    if (ishTotal > 0) {
-      const { data: t } = await db.from('tenants').select('booking_config').eq('id', tenantId).single()
-      const pct = Number(((t?.booking_config ?? {}) as { tax_ish_pct?: number }).tax_ish_pct ?? 3)
-      conceptos.push({
-        clave_prod_serv: CLAVES.lodging, cantidad: 1, clave_unidad: 'E48',
-        descripcion: `Impuesto sobre hospedaje (ISH) ${pct}%`, valor_unitario: r6(ishTotal), objeto_imp: '01',
-      })
-    }
+    const { data: tcfg } = await db.from('tenants').select('booking_config').eq('id', tenantId).single()
+    const ishPct = Number(((tcfg?.booking_config ?? {}) as { tax_ish_pct?: number }).tax_ish_pct ?? 3)
     return {
       label: `Stay ${r.code}`, date: r.check_out as string,
       total: r2(charges.reduce((s, l) => s + Number(l.amount), 0)),
       formaPago: /stripe|card|tarjeta|link/.test(pays) ? '04' : /transfer/.test(pays) ? '03' : '01',
-      ish: r2(charges.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0)),
+      ish: r2(charges.reduce((s, l) => s + Number(l.ish_amount ?? 0), 0)), ishPct,
       lines: charges.map((l) => ({ description: String(l.description ?? ''), amount: r2(Number(l.amount)) })),
       conceptos,
     }
@@ -129,7 +120,7 @@ export async function stampRequest(db: DB, req: CfdiRequest, input: { rfc: strin
     ? { rfc: FOREIGN_RFC, nombre: input.nombre.trim().toUpperCase(), domicilio_fiscal_receptor: conn.emisor.cp, regimen_fiscal_receptor: '616', uso_cfdi: 'S01' }
     : { rfc: input.rfc.trim().toUpperCase(), nombre: input.nombre.trim().toUpperCase(), domicilio_fiscal_receptor: input.cp.trim(), regimen_fiscal_receptor: input.regimen, uso_cfdi: input.uso }
   try {
-    const uuid = await timbrar(conn, { receptor, conceptos: bill.conceptos, formaPago: bill.formaPago, idempotencyKey: `req-${req.id}` })
+    const uuid = await timbrar(conn, { receptor, ...withIsh(conn, bill.conceptos, bill.ish, bill.ishPct ?? 3), formaPago: bill.formaPago, idempotencyKey: `req-${req.id}` })
     await db.from('cfdi_requests').update({ status: 'stamped', uuid, receptor, email: input.email.trim() || null, error: null, stamped_at: new Date().toISOString(), total: bill.total, sandbox: conn.sandbox }).eq('id', req.id)
     return { ok: true, uuid }
   } catch (e) {
@@ -158,7 +149,7 @@ export async function runGlobal(db: DB, tenantId: string, month: string): Promis
   const sources = [...(tabs.data ?? []).map((t) => ['pos_tab', t.id] as const), ...(stays.data ?? []).map((r) => ['reservation', r.id] as const)]
   const conceptos: Concepto[] = []
   const include: string[] = []
-  let total = 0, ish = 0
+  let total = 0, ish = 0, ishPct = 3
   for (const [kind, id] of sources) {
     const req = await ensureRequest(db, tenantId, kind, id as string)
     if (!req || req.status !== 'open') continue
@@ -169,7 +160,7 @@ export async function runGlobal(db: DB, tenantId: string, month: string): Promis
     const untaxed = bill.conceptos.filter((c) => c.objeto_imp === '01').reduce((s, c) => s + c.valor_unitario * c.cantidad, 0)
     if (taxed > 0) conceptos.push({ clave_prod_serv: CLAVES.global, cantidad: 1, clave_unidad: 'ACT', descripcion: 'Venta', no_identificacion: bill.label, valor_unitario: r6(taxed), objeto_imp: '02', traslados: [IVA] })
     if (untaxed > 0) conceptos.push({ clave_prod_serv: CLAVES.global, cantidad: 1, clave_unidad: 'ACT', descripcion: 'Venta', no_identificacion: bill.label, valor_unitario: r6(untaxed), objeto_imp: '01' })
-    include.push(req.id); total += bill.total; ish += bill.ish
+    include.push(req.id); total += bill.total; ish += bill.ish; ishPct = bill.ishPct ?? ishPct
   }
   if (!conceptos.length) return { ok: false, error: `Nothing to include for ${month}: every bill already has its own factura, or there were no sales` }
   const receptor: Receptor = { rfc: 'XAXX010101000', nombre: 'PUBLICO EN GENERAL', domicilio_fiscal_receptor: conn.emisor.cp, regimen_fiscal_receptor: '616', uso_cfdi: 'S01' }
@@ -179,7 +170,7 @@ export async function runGlobal(db: DB, tenantId: string, month: string): Promis
   }, { onConflict: 'tenant_id,source_kind,source_id' }).select('id').single()
   try {
     const uuid = await timbrar(conn, {
-      receptor, conceptos, formaPago: '01',
+      receptor, ...withIsh(conn, conceptos, ish, ishPct), formaPago: '01',
       global: { periodicidad: '04', meses: String(m).padStart(2, '0'), ano: y }, idempotencyKey: `global-${tenantId}-${month}-${randomUUID()}`,
     })
     await db.from('cfdi_requests').update({ status: 'stamped', uuid, receptor, stamped_at: new Date().toISOString(), error: null }).eq('id', g!.id)
@@ -189,6 +180,13 @@ export async function runGlobal(db: DB, tenantId: string, month: string): Promis
     await db.from('cfdi_requests').update({ error: (e as Error).message }).eq('id', g!.id)
     return { ok: false, error: (e as Error).message }
   }
+}
+
+/** ISH: normally the local-taxes complement; with the integration's ish_mode = linea, its own line (no IVA). */
+function withIsh(conn: SenhubConn, conceptos: Concepto[], ish: number, pct: number): { conceptos: Concepto[]; ish?: { importe: number; tasa: number } } {
+  if (!(ish > 0)) return { conceptos }
+  if (!conn.ishAsLine) return { conceptos, ish: { importe: r2(ish), tasa: pct } }
+  return { conceptos: [...conceptos, { clave_prod_serv: CLAVES.lodging, cantidad: 1, clave_unidad: 'E48', descripcion: `Impuesto sobre hospedaje (ISH) ${pct}%`, valor_unitario: r6(ish), objeto_imp: '01' }] }
 }
 
 export type { SenhubConn }

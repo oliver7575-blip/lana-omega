@@ -154,6 +154,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
       { key: 'emisor_nombre', label: 'Nombre / razón social (exactly as on the Constancia)', type: 'text' },
       { key: 'emisor_regimen', label: 'Régimen fiscal (code, e.g. 612 or 626)', type: 'text' },
       { key: 'lugar_expedicion', label: 'Código postal de expedición', type: 'text' },
+      { key: 'ish_mode', label: 'ISH on the factura: leave empty = local-taxes complement (normal); type linea = as its own line', type: 'text' },
     ],
   },
   {
