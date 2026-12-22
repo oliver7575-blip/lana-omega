@@ -92,8 +92,8 @@ export default function MoveDialog({ target, roomTypes, rooms, onClose, onDone }
       <div className="w-full max-w-md rounded-xl border border-line bg-surface p-4 text-[13px]" onClick={(e) => e.stopPropagation()}>
         <p className="text-[15px] font-semibold text-white">Move {b.guestName} <span className="font-mono text-[12px] text-navy/50">{b.code}</span></p>
         <div className="mt-2 space-y-0.5 text-[12px] text-navy/70">
-          <p>From: Type {typeName(b.roomTypeId)} · {roomName(b.roomId)} · {fmtDate(b.checkIn)} → {fmtDate(b.checkOut)}</p>
-          <p className="text-white">To: Type {typeName(target.roomTypeId)} · {roomName(target.roomId)} · {fmtDate(target.checkIn)} → {fmtDate(checkOut)} ({nights} night{nights === 1 ? '' : 's'})</p>
+          <p>From: {typeName(b.roomTypeId)} · {roomName(b.roomId)} · {fmtDate(b.checkIn)} → {fmtDate(b.checkOut)}</p>
+          <p className="text-white">To: {typeName(target.roomTypeId)} · {roomName(target.roomId)} · {fmtDate(target.checkIn)} → {fmtDate(checkOut)} ({nights} night{nights === 1 ? '' : 's'})</p>
           {b.status === 'checked_in' && target.checkIn === b.checkIn && <p className="text-amber-200/80">Guest is checked in: only the room changes, not the dates.</p>}
           {['booking_com', 'airbnb', 'expedia'].includes(b.source) && (
             <p className="text-amber-200/80">{SOURCES[b.source]} booking: change it on {SOURCES[b.source]} too if the dates or room type change.</p>

@@ -232,7 +232,7 @@ export default function RatesPage() {
             return (
               <div key={t.id}>
               <div className="grid border-b border-line/60" style={{ gridTemplateColumns: cols }}>
-                <div className="px-2 py-1 text-[12px] text-white">Type {t.name}<div className="text-[10px] text-navy/45">{units} rooms</div></div>
+                <div className="px-2 py-1 text-[12px] text-white">{t.name}<div className="text-[10px] text-navy/45">{units} rooms</div></div>
                 {dates.map((d, di) => {
                   const r = rates.get(`${t.id}|${d}`)
                   const s = sold[`${t.id}|${d}`] ?? 0

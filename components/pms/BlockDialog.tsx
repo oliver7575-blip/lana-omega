@@ -61,7 +61,7 @@ export default function BlockDialog({ draft, roomTypes, rooms, onClose, onDone }
             return (
               <div key={t.id} className="rounded-lg border border-line/70 p-2">
                 <label className="flex items-center gap-2 font-semibold text-white">
-                  <input type="checkbox" checked={all} onChange={(e) => list.forEach((r) => toggle(r.id, e.target.checked))} /> Type {t.name} <span className="font-normal text-navy/50">(all)</span>
+                  <input type="checkbox" checked={all} onChange={(e) => list.forEach((r) => toggle(r.id, e.target.checked))} /> {t.name} <span className="font-normal text-navy/50">(all)</span>
                 </label>
                 <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 pl-6">
                   {list.map((r) => (
