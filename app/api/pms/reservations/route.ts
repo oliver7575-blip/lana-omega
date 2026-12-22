@@ -72,6 +72,7 @@ export async function POST(req: Request) {
     const { data: prof } = await c.db.from('guest_profiles').select('id').eq('id', b.profile_id).eq('tenant_id', c.tenantId).is('merged_into', null).maybeSingle()
     if (prof) await c.db.from('pms_reservations').update({ profile_id: prof.id }).eq('id', resId).eq('tenant_id', c.tenantId)
   }
-  after(() => pushAriSafe(c.tenantId, String(payload.check_in), addDaysIso(String(payload.check_out), -1), 'availability'))
+  // Availability changes only for the booked room type and nights.
+  after(() => pushAriSafe(c.tenantId, String(payload.check_in), addDaysIso(String(payload.check_out), -1), 'availability', payload.room_type_id ? [String(payload.room_type_id)] : undefined))
   return NextResponse.json(data)
 }

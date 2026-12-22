@@ -30,7 +30,10 @@ export async function POST(req: Request) {
     if (error) failed.push(error.message)
     else made.push(String(data))
   }
-  if (made.length) after(() => pushAriSafe(c.tenantId, String(b.from), addDaysIso(String(b.to), -1), 'availability'))
+  if (made.length) after(async () => {
+    const { data: rs } = await c.db.from('pms_rooms').select('room_type_id').in('id', roomIds)
+    await pushAriSafe(c.tenantId, String(b.from), addDaysIso(String(b.to), -1), 'availability', [...new Set((rs ?? []).map((r) => r.room_type_id as string))])
+  })
   if (!made.length) return NextResponse.json({ error: failed.join(' · ') }, { status: 409 })
   return NextResponse.json({ ok: true, blocked: made.length, failed })
 }
@@ -42,9 +45,12 @@ export async function DELETE(req: Request) {
   const ro = forbidReadOnly(c)
   if (ro) return ro
   const id = new URL(req.url).searchParams.get('id') ?? ''
-  const { data, error } = await c.db.from('pms_blocks').delete().eq('id', id).eq('tenant_id', c.tenantId).select('start_date, end_date').maybeSingle()
+  const { data, error } = await c.db.from('pms_blocks').delete().eq('id', id).eq('tenant_id', c.tenantId).select('start_date, end_date, room_id').maybeSingle()
   if (error) return dbError(error)
   if (!data) return NextResponse.json({ error: 'Block not found' }, { status: 404 })
-  after(() => pushAriSafe(c.tenantId, data.start_date as string, addDaysIso(data.end_date as string, -1), 'availability'))
+  after(async () => {
+    const { data: rm } = await c.db.from('pms_rooms').select('room_type_id').eq('id', data.room_id as string).maybeSingle()
+    await pushAriSafe(c.tenantId, data.start_date as string, addDaysIso(data.end_date as string, -1), 'availability', rm ? [rm.room_type_id as string] : undefined)
+  })
   return NextResponse.json({ ok: true })
 }

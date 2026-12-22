@@ -75,7 +75,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   const made: { id: string; code: string; total: number; prepay: boolean; depositNights: number }[] = []
   const undo = async (why: string) => {
     for (const m of made) await db.rpc('pms_cancel_reservation', { p_tenant: tenant.id, p_res: m.id, p_by: why })
-    if (made.length) after(() => pushAriSafe(tenant.id, checkIn, addDaysIso(checkOut, -1), 'availability'))
+    if (made.length) after(() => pushAriSafe(tenant.id, checkIn, addDaysIso(checkOut, -1), 'availability', [...perType.keys()]))
   }
   for (const p of picks) {
     const plan = q.options.find((o) => o.roomTypeId === p.room_type_id)!.plans.find((x) => x.kind === p.rate)!
@@ -102,7 +102,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   if (made.length > 1) {
     await db.from('pms_reservations').update({ notes: `Group booking ${groupCode}: ${made.map((m) => m.code).join(', ')}${s('notes', 900) ? ` · ${s('notes', 900)}` : ''}` }).in('id', made.map((m) => m.id))
   }
-  after(() => pushAriSafe(tenant.id, checkIn, addDaysIso(checkOut, -1), 'availability'))
+  after(() => pushAriSafe(tenant.id, checkIn, addDaysIso(checkOut, -1), 'availability', [...perType.keys()]))
 
   // Amount due now per room: whole stay for non-refundable, otherwise its deposit nights (incl. taxes).
   const split: { reservationUuid: string; amount: number }[] = []

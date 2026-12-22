@@ -178,6 +178,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
         const minErr = await minStayError(c, newType, newIn, out)
         if (minErr) return NextResponse.json({ error: minErr }, { status: 400 })
       }
+      const { data: oldRooms } = await c.db.from('pms_reservation_rooms').select('room_type_id').eq('reservation_id', id)
+      const oldTypes = [...new Set((oldRooms ?? []).map((r) => r.room_type_id as string))]
       const { data: moved, error } = await c.db.rpc('pms_move_reservation', {
         p_tenant: c.tenantId,
         p_res: id,
@@ -192,15 +194,19 @@ export async function PATCH(req: Request, ctx: Ctx) {
       {
         const nights = Math.round((new Date(res.check_out + 'T00:00:00Z').getTime() - new Date(res.check_in + 'T00:00:00Z').getTime()) / 86400000)
         const newOut = new Date(new Date(newIn + 'T00:00:00Z').getTime() + nights * 86400000).toISOString().slice(0, 10)
-        // Old and new nights both change availability.
-        after(() => pushAriSafe(c.tenantId, res.check_in < newIn ? res.check_in : newIn, addDaysIso(res.check_out > newOut ? res.check_out : newOut, -1), 'availability'))
+        // Exactly the old nights (old room type) and the new nights (new room type), not the days in between.
+        const newType = String(b.room_type_id ?? '')
+        after(async () => {
+          await pushAriSafe(c.tenantId, res.check_in, addDaysIso(res.check_out, -1), 'availability', oldTypes, undefined, true)
+          await pushAriSafe(c.tenantId, newIn, addDaysIso(newOut, -1), 'availability', newType ? [newType] : oldTypes)
+        })
       }
       return NextResponse.json({ ok: true, ...(moved as object) })
     }
     case 'cancel': {
       const { error } = await c.db.rpc('pms_cancel_reservation', { p_tenant: c.tenantId, p_res: id, p_by: c.who })
       if (error) return dbError(error)
-      after(() => pushAriSafe(c.tenantId, res.check_in, addDaysIso(res.check_out, -1), 'availability'))
+      after(async () => pushAriSafe(c.tenantId, res.check_in, addDaysIso(res.check_out, -1), 'availability', await typesOf(c.db, id)))
       break
     }
     case 'no_show': {
@@ -208,7 +214,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       const { error } = await c.db.rpc('pms_cancel_reservation', { p_tenant: c.tenantId, p_res: id, p_by: c.who })
       if (error) return dbError(error)
       await c.db.from('pms_reservations').update({ status: 'no_show' }).eq('id', id)
-      after(() => pushAriSafe(c.tenantId, res.check_in, addDaysIso(res.check_out, -1), 'availability'))
+      after(async () => pushAriSafe(c.tenantId, res.check_in, addDaysIso(res.check_out, -1), 'availability', await typesOf(c.db, id)))
       await event('no_show')
       break
     }
@@ -317,4 +323,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
       return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   }
   return NextResponse.json({ ok: true })
+}
+
+/** The room types a reservation holds (availability changes only for those). */
+async function typesOf(db: { from: (t: string) => any }, reservationId: string): Promise<string[] | undefined> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { data } = await db.from('pms_reservation_rooms').select('room_type_id').eq('reservation_id', reservationId)
+  const ids = [...new Set(((data ?? []) as { room_type_id: string }[]).map((r) => r.room_type_id))]
+  return ids.length ? ids : undefined
 }
