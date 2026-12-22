@@ -72,7 +72,7 @@ export default function ChannelsPage() {
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button className={btn} disabled={!!busy} onClick={() => run('setup')}>
-                {busy === 'setup' ? 'Setting up…' : ready ? 'Update rooms & rate plans in Channex' : 'Set up Escalón in Channex'}
+                {busy === 'setup' ? 'Setting up…' : ready ? 'Update rooms & rate plans in Channex' : 'Set up this hotel in Channex'}
               </button>
               <button className={btnGhost} disabled={!!busy || !ready} onClick={() => run('push')}>{busy === 'push' ? 'Sending…' : 'Send all prices & availability'}</button>
               <button className={btnGhost} disabled={!!busy || !ready} onClick={() => run('pull')}>{busy === 'pull' ? 'Checking…' : 'Pull bookings now'}</button>
