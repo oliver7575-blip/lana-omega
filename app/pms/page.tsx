@@ -51,6 +51,8 @@ export default function PmsCalendarPage() {
   const [pick, setPick] = useState<{ rowKey: string; roomTypeId: string; roomId: string | null; checkIn: string } | null>(null)
   const [pickHover, setPickHover] = useState<string | null>(null)
   const [choice, setChoice] = useState<{ roomTypeId: string; roomId: string | null; checkIn: string; checkOut: string } | null>(null)
+  const [choiceMode, setChoiceMode] = useState<'reservation' | 'block'>('reservation')
+  useEffect(() => { if (choice) setChoiceMode('reservation') }, [choice])
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPick(null); setPickHover(null) } }
     window.addEventListener('keydown', k)
@@ -357,7 +359,7 @@ export default function PmsCalendarPage() {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-navy/45">Click a check-in day, then the check-out day, then choose New reservation or Block this room. Grey striped bars are blocked dates — click one to remove it. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
+      <p className="mt-2 text-[11px] text-navy/45">Click a check-in day, then the check-out day, then Continue for a reservation (preselected) or pick Block room first. Grey striped bars are blocked dates — click one to remove it. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
       {choice && data && (() => {
         const n = nightsBetween(choice.checkIn, choice.checkOut)
         const room = data.rooms.find((r) => r.id === choice.roomId)
@@ -368,18 +370,32 @@ export default function PmsCalendarPage() {
             <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-4 text-[13px]" onClick={(e) => e.stopPropagation()}>
               <h2 className="text-[16px] font-semibold text-white">{room ? room.name : `Type ${type?.name ?? ''}`}</h2>
               <p className="mt-0.5 text-navy/70">{fmtDate(choice.checkIn)} → {fmtDate(choice.checkOut)} · {n} night{n === 1 ? '' : 's'}</p>
-              <div className="mt-4 grid gap-2">
-                <a href={href} className="esc-primary flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 font-semibold text-white hover:bg-emerald-500">
-                  <span className="esc-plus" aria-hidden>+</span> New reservation
-                </a>
-                {choice.roomId ? (
-                  <button type="button" className="rounded-lg border border-line px-3 py-2.5 font-semibold text-white hover:bg-white/5"
-                    onClick={() => { setBlockDraft({ from: choice.checkIn, to: choice.checkOut, roomIds: [choice.roomId!] }); setChoice(null) }}>
-                    ⛔ Block this room
-                  </button>
-                ) : (
-                  <p className="text-center text-[11px] text-navy/50">To block, pick the dates in a room&apos;s own row.</p>
-                )}
+              {/* Reservation is preselected: one click (Continue) books, two clicks (Block room, Continue) block. */}
+              <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="What to do">
+                {([
+                  { k: 'reservation' as const, label: 'Reservation', icon: '📅', ok: true },
+                  { k: 'block' as const, label: 'Block room', icon: '🛠', ok: !!choice.roomId },
+                ]).map((o) => {
+                  const on = choiceMode === o.k
+                  return (
+                    <button key={o.k} type="button" role="radio" aria-checked={on} disabled={!o.ok}
+                      title={o.ok ? undefined : "To block, pick the dates in a room's own row"}
+                      onClick={() => setChoiceMode(o.k)}
+                      className={`esc-choice flex flex-col items-center gap-1 rounded-xl border px-3 py-3 text-[13px] font-semibold disabled:opacity-40 ${on ? 'esc-choice-on border-emerald-400 bg-emerald-500/15 text-white' : 'border-line text-navy/70 hover:bg-white/5'}`}>
+                      <span aria-hidden className="text-[18px] leading-none">{o.icon}</span>{o.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="mt-3 grid gap-2">
+                <button type="button" autoFocus
+                  className="esc-primary flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 font-semibold text-white hover:bg-emerald-500"
+                  onClick={() => {
+                    if (choiceMode === 'block' && choice.roomId) { setBlockDraft({ from: choice.checkIn, to: choice.checkOut, roomIds: [choice.roomId] }); setChoice(null) }
+                    else window.location.href = href
+                  }}>
+                  Continue
+                </button>
                 <button type="button" className="mt-1 text-[12px] text-navy/60 hover:text-white" onClick={() => setChoice(null)}>Cancel</button>
               </div>
             </div>

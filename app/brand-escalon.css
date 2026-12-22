@@ -290,3 +290,7 @@ html[data-brand='escalon'] .esc-price {
   -webkit-text-fill-color: #5e3d8f;
 }
 html[data-brand='escalon'] .esc-price::placeholder { color: rgba(94, 61, 143, 0.45) !important; -webkit-text-fill-color: rgba(94, 61, 143, 0.45); }
+
+/* Calendar date-choice tiles (Reservation / Block room). */
+html[data-brand='escalon'] .esc-choice { border-color: #d9d1c4 !important; color: #6b6478 !important; background: transparent !important; }
+html[data-brand='escalon'] .esc-choice-on { border: 1.5px solid #5e3d8f !important; background: #f1ecf8 !important; color: #5e3d8f !important; }
