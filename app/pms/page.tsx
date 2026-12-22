@@ -52,7 +52,10 @@ export default function PmsCalendarPage() {
   const [pickHover, setPickHover] = useState<string | null>(null)
   const [choice, setChoice] = useState<{ roomTypeId: string; roomId: string | null; checkIn: string; checkOut: string } | null>(null)
   const [choiceMode, setChoiceMode] = useState<'reservation' | 'block'>('reservation')
-  useEffect(() => { if (choice) setChoiceMode('reservation') }, [choice])
+  const [choiceReason, setChoiceReason] = useState('maintenance')
+  const [choiceBusy, setChoiceBusy] = useState(false)
+  const [choiceErr, setChoiceErr] = useState<string | null>(null)
+  useEffect(() => { if (choice) { setChoiceMode('reservation'); setChoiceReason('maintenance'); setChoiceErr(null) } }, [choice])
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPick(null); setPickHover(null) } }
     window.addEventListener('keydown', k)
@@ -380,14 +383,29 @@ export default function PmsCalendarPage() {
                   )
                 })}
               </div>
+              {choiceMode === 'block' && (
+                <label className="mt-3 flex items-center justify-between gap-2 text-[12px] text-navy/70">Reason
+                  <select value={choiceReason} onChange={(e) => setChoiceReason(e.target.value)}
+                    className="rounded-md border border-line bg-paper px-2 py-1 text-[12px] text-white">
+                    {Object.entries(BLOCK_REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </label>
+              )}
+              {choiceErr && <p className="mt-2 text-[12px] text-red-300">{choiceErr}</p>}
               <div className="mt-3 grid gap-2">
-                <button type="button" autoFocus
+                <button type="button" autoFocus disabled={choiceBusy}
                   className="esc-primary flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 font-semibold text-white hover:bg-emerald-500"
                   onClick={() => {
-                    if (choiceMode === 'block' && choice.roomId) { setBlockDraft({ from: choice.checkIn, to: choice.checkOut, roomIds: [choice.roomId] }); setChoice(null) }
-                    else window.location.href = href
+                    if (choiceMode === 'block' && choice.roomId) {
+                      // Block straight away: the room and dates are already chosen.
+                      setChoiceBusy(true); setChoiceErr(null)
+                      api('/api/pms/blocks', { method: 'POST', body: JSON.stringify({ roomIds: [choice.roomId], from: choice.checkIn, to: choice.checkOut, reason: choiceReason, note: '' }) })
+                        .then(() => { setChoice(null); load() })
+                        .catch((e) => setChoiceErr((e as Error).message))
+                        .finally(() => setChoiceBusy(false))
+                    } else window.location.href = href
                   }}>
-                  Continue
+                  {choiceBusy ? 'Blocking…' : choiceMode === 'block' ? 'Block room' : 'Continue'}
                 </button>
                 <button type="button" className="mt-1 text-[12px] text-navy/60 hover:text-white" onClick={() => setChoice(null)}>Cancel</button>
               </div>
