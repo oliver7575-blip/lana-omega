@@ -35,6 +35,11 @@ export default function ChannelsPage() {
     api<Status>('/api/pms/channex').then(setS).catch((e) => setError(e.message))
   }, [])
   useEffect(load, [load])
+  // The sync log refreshes itself while the page is open (changes go out a few seconds after they're made).
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load() }, 5000)
+    return () => clearInterval(t)
+  }, [load])
 
   async function run(action: 'setup' | 'push' | 'pull') {
     setBusy(action); setError(null); setMsg(null)
