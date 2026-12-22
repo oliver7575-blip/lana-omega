@@ -315,7 +315,7 @@ export default function PmsCalendarPage() {
                           <input key={`${d}-${price}`} defaultValue={price ?? ''} inputMode="decimal" placeholder="—"
                             onBlur={(e) => savePrice(t.id, d, e.target.value, price)}
                             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                            className={`w-full bg-transparent text-center text-[10px] font-semibold placeholder:text-red-300/60 focus:bg-white focus:text-[#23241f] focus:outline-none ${r?.closed ? 'text-red-300/70 line-through' : 'text-emerald-200/90'}`} />
+                            className={`w-full bg-transparent text-center text-[10px] font-semibold placeholder:text-red-300/60 focus:bg-white focus:text-[#23241f] focus:outline-none ${r?.closed ? 'text-red-300/70 line-through' : 'esc-price text-emerald-200/90'}`} />
                         </div>
                       )
                     })}

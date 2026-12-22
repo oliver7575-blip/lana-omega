@@ -283,3 +283,10 @@ html[data-brand='escalon'] {
   --pos-area-garden: #263222;
   --pos-area-building: #262033; --pos-area-building-line: #3a3348;
 }
+
+/* Calendar nightly prices: the brand violet, like today's date. */
+html[data-brand='escalon'] .esc-price {
+  color: #5e3d8f !important;
+  -webkit-text-fill-color: #5e3d8f;
+}
+html[data-brand='escalon'] .esc-price::placeholder { color: rgba(94, 61, 143, 0.45) !important; -webkit-text-fill-color: rgba(94, 61, 143, 0.45); }
