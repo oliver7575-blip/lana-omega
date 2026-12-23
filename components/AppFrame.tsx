@@ -308,6 +308,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             {/* The PMS menu lives only here (no tab row on the pages). */}
             {item('/pms', 'PMS', BedIcon, false)}
             <div className="ml-8 border-l border-line pl-2">
+              {sub('/pms/dashboard', 'Dashboard', pathname.startsWith('/pms/dashboard'))}
               {sub('/pms', 'Calendar', pathname === '/pms')}
               {sub('/pms/reservations', 'Reservations', pathname.startsWith('/pms/reservations'))}
               {sub('/pms/guests', 'Guests', pathname.startsWith('/pms/guests'))}
