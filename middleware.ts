@@ -127,12 +127,12 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     }
   }
 
-  // Employee (below Admin): no Maintenance, Cleaning, Shifts & payroll or Staff — pages or data.
-  // The Templates page may still read the maintenance reminder template.
+  // Employee (below Admin): no Maintenance, Cleaning, Shifts & payroll, Staff, Settings, Costs, Templates,
+  // Rooms & rate plans or Reports (PMS and bar) — pages or data. Rates still reads the room/plan setup.
   const isEmployee = (user?.app_metadata as { role?: string } | undefined)?.role === 'employee'
   if (isEmployee) {
-    const pages = ['/maintenance', '/cleaning', '/shifts', '/staff']
-    const apis = ['/api/maintenance', '/api/cleaning', '/api/hr', '/api/staff']
+    const pages = ['/maintenance', '/cleaning', '/shifts', '/staff', '/settings', '/costs', '/automations', '/pms/rooms', '/pms/reports', '/pos/reports']
+    const apis = ['/api/maintenance', '/api/cleaning', '/api/hr', '/api/staff', '/api/costs', '/api/automations', '/api/pms/reports', '/api/pos/reports']
     const under = (b: string) => path === b || path.startsWith(b + '/')
     if (!path.startsWith('/api/') && pages.some(under)) {
       const url = request.nextUrl.clone()
@@ -140,7 +140,8 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
       url.search = ''
       return NextResponse.redirect(url)
     }
-    if (apis.some(under) && !(path === '/api/maintenance/template' && request.method === 'GET')) {
+    const setupWrite = under('/api/pms/setup') && !['GET', 'HEAD'].includes(request.method)
+    if (setupWrite || apis.some(under)) {
       return NextResponse.json({ error: 'Not available for Employee accounts.' }, { status: 403 })
     }
   }

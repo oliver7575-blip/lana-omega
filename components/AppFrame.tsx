@@ -189,7 +189,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
 
   // Settings and Integrations: Owner only. Others see them greyed out, with no link.
   const notOwner = !!info && info.role !== 'owner'
-  // Employee: below Admin — no Maintenance, Cleaning, Shifts & payroll or Staff.
+  // Employee: below Admin — no Maintenance, Cleaning, Shifts & payroll, Staff, Settings, Costs, Templates, Rooms & rate plans or Reports.
   const isEmployee = info?.role === 'employee'
   const ownerItem = (href: string, label: string, Icon: typeof MailIcon, active: boolean) => notOwner ? (
     <span title="Owner only" aria-disabled="true" className="flex cursor-not-allowed select-none items-center gap-3 rounded-lg px-3 py-2 text-sm text-navy/30">
@@ -317,8 +317,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
               {sub('/pms/reservations', 'Reservations', pathname.startsWith('/pms/reservations'))}
               {sub('/pms/guests', 'Guests', pathname.startsWith('/pms/guests'))}
               {sub('/pms/rates', 'Rates', pathname.startsWith('/pms/rates'))}
-              {sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
-              {sub('/pms/reports', 'Reports', pathname.startsWith('/pms/reports'))}
+              {!isEmployee && sub('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms'))}
+              {!isEmployee && sub('/pms/reports', 'Reports', pathname.startsWith('/pms/reports'))}
               {sub('/pms/facturas', 'Facturas', pathname.startsWith('/pms/facturas'))}
             </div>
           </>
@@ -339,7 +339,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         </div>}
         {!info?.readOnly && item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
         {!info?.readOnly && item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
-        {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
+        {!info?.readOnly && !isEmployee && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
         {/* Integrations (and Channels under it): Owner only — hidden for every other role. */}
         {!info?.readOnly && !notOwner && item('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
         {!info?.readOnly && !notOwner && info?.pms === 'omega' && <div className="ml-8 border-l border-line pl-2">
@@ -359,8 +359,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <div className="space-y-1">
         {item('/waitlist', 'Waitlist', ListIcon, pathname.startsWith('/waitlist'))}
         {!info?.readOnly && !isEmployee && item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
-        {!info?.readOnly && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
-        {!info?.readOnly && ownerItem('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
+        {!info?.readOnly && !isEmployee && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
+        {!info?.readOnly && !isEmployee && ownerItem('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
         <EnableNotifications compact />
         {info?.brand !== 'escalon' && <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
           <div className="inline-flex rounded-full border border-line p-[2px]">

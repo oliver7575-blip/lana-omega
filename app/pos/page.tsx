@@ -38,6 +38,9 @@ const C = {
 /** Bar board: 8 rooms + 8 tables. Open a tab, add items, slide a table tab onto a room, charge the room. */
 export default function PosPage() {
   const [items, setItems] = useState<Item[]>([])
+  // Employees don't get bar reports.
+  const [isEmployee, setIsEmployee] = useState(false)
+  useEffect(() => { fetch('/api/shell').then((r) => (r.ok ? r.json() : null)).then((j) => setIsEmployee(j?.role === 'employee')).catch(() => {}) }, [])
   const [guests, setGuests] = useState<Guest[] | null>(null)
   const [guestError, setGuestError] = useState<string | null>(null)
   const [tabs, setTabs] = useState<Tab[]>([])
@@ -428,7 +431,7 @@ export default function PosPage() {
         <div className="flex items-center gap-3 text-sm">
           {testMode && <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(230,190,70,.16)', color: '#e8c872' }}>TEST MODE · not sent to the room bill</span>}
           <Link href="/pos/closed" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Closed bills</Link>
-          <Link href="/pos/reports" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Reports</Link>
+          {!isEmployee && <Link href="/pos/reports" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Reports</Link>}
           {(() => {
             const low = items.filter((i) => i.track_stock && Number(i.stock ?? 0) <= Number(i.low_at ?? 0))
             return low.length > 0 && (
