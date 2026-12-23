@@ -106,9 +106,9 @@ export async function GET(req: Request) {
   ].sort((a, b) => String(b.at).localeCompare(String(a.at)))
 
   const { data: state } = await db.from('email_poll_state').select('last_polled_at, last_error').eq('tenant_id', tenantId).maybeSingle()
-  const { data: extra } = await db.from('email_accounts').select('address, last_error').eq('tenant_id', tenantId).eq('active', true)
+  const { data: extra } = await db.from('email_accounts').select('address, label, last_error, last_polled_at').eq('tenant_id', tenantId).eq('active', true).order('created_at')
   const extraErr = (extra ?? []).filter((x) => x.last_error).map((x) => `${x.address}: ${x.last_error}`).join(' | ')
-  return NextResponse.json({ items, counts, lastChecked: state?.last_polled_at ?? null, lastError: [state?.last_error, extraErr].filter(Boolean).join(' | ') || null, extraMailboxes: (extra ?? []).map((x) => x.address) })
+  return NextResponse.json({ items, counts, lastChecked: state?.last_polled_at ?? null, lastError: [state?.last_error, extraErr].filter(Boolean).join(' | ') || null, extraMailboxes: (extra ?? []).map((x) => x.address), extras: (extra ?? []).map((x) => ({ address: x.address, label: x.label, lastChecked: x.last_polled_at, error: x.last_error })) })
 }
 
 /**
