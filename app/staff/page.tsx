@@ -140,8 +140,8 @@ export default function StaffPage() {
       <h1>Staff</h1>
       <p style={{ fontSize: 13 }}><Link href="/observer-log">Observer activity log →</Link></p>
       <p style={{ fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>
-        Panel users only (Owner, Admin, Observer). Cleaning and maintenance staff — and their logins — are added under{' '}
-        <Link href="/maintenance">Maintenance/Cleaning</Link>.
+        Panel users only (Owner, Admin, Employee, Observer). Cleaning and maintenance staff — and their logins — are added under{' '}
+        <Link href="/maintenance">Maintenance</Link> and <Link href="/cleaning">Cleaning</Link>.
       </p>
       {message && <p>{message}</p>}
 
