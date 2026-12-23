@@ -276,7 +276,7 @@ export default function PmsCalendarPage() {
 
   return (
     <div className="w-full">
-      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'pms_rates', 'pms_plan_rates', 'room_cleaning']} onChange={quietReload} pollMs={20000} />
+      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'pms_rates', 'pms_plan_rates', 'room_cleaning']} onChange={quietReload} pollMs={60000} />
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Calendar</h1>
         <span className="flex gap-2">

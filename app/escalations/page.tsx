@@ -76,7 +76,7 @@ export default function EscalationsPage() {
 
   return (
     <main>
-      <LiveRefresh tables={['escalations']} onChange={load} pollMs={20000} />
+      <LiveRefresh tables={['escalations']} onChange={load} pollMs={60000} />
       <div className="mb-5 flex items-center justify-between">
         <h1 className="font-display text-2xl italic text-white sm:text-3xl">Escalations</h1>
         <p className="text-sm text-navy/60">{total} total</p>

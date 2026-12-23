@@ -37,7 +37,7 @@ function List() {
 
   return (
     <div className="w-full">
-      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_folio_lines', 'pms_checkins']} onChange={() => setTick((n) => n + 1)} pollMs={20000} />
+      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_folio_lines', 'pms_checkins']} onChange={() => setTick((n) => n + 1)} pollMs={60000} />
       <div className="mb-2 flex items-end justify-between">
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Reservations</h1>
         <a href="/pms/reservations/new" className="rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90">+ New reservation</a>

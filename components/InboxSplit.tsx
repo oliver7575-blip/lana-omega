@@ -38,7 +38,7 @@ export default async function InboxSplit({ q, c }: { q?: string; c?: string }) {
 
   return (
     <main className="flex h-[calc(100vh-4rem)] min-h-[560px] flex-col">
-      <LiveRefresh tables={['messages', 'conversations']} pollMs={30000} />
+      <LiveRefresh tables={['messages', 'conversations']} pollMs={60000} />
       {(failing ?? []).length > 0 && (
         <div className="mb-3 shrink-0 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-2 text-sm text-red-200">
           ⚠ Connection problem: {(failing ?? []).map((f) => INTEGRATION_LABELS[f.integration_type] ?? f.integration_type).join(', ')} failed its last check.{' '}

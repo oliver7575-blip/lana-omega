@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { visibleInterval } from '@/lib/visible-interval'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SplitDialog from '@/components/pos/SplitDialog'
 import PhonePayDialog, { type PhonePay } from '@/components/pos/PhonePayDialog'
@@ -100,12 +101,12 @@ export default function PosPage() {
   useEffect(() => {
     const loadMenu = () => fetch('/api/pos/menu').then((r) => r.json()).then((j) => setItems((j.items ?? []).filter((i: Item) => i.active))).catch(() => {})
     loadMenu()
-    const m = setInterval(loadMenu, 20000) // stock levels follow the sales
+    const m = visibleInterval(loadMenu, 20000) // stock levels follow the sales
     fetch('/api/pos/settings').then((r) => r.json()).then((j) => { setTestMode(j.testMode !== false); if (typeof j.taxRate === 'number') setTaxRate(j.taxRate) })
     fetch('/api/pos/tables').then((r) => r.json()).then((j) => { setTables(j.tables ?? []); setRoomSpots(j.rooms ?? {}); if (Array.isArray(j.areas)) setAreas(j.areas) })
     loadTabs(); loadGuests()
-    const t = setInterval(loadTabs, 8000) // other devices' changes show up
-    return () => { clearInterval(t); clearInterval(m) }
+    const t = visibleInterval(loadTabs, 8000) // other devices' changes show up
+    return () => { t(); m() }
   }, [loadTabs, loadGuests])
 
   const tableName = (slot: number) => tables.find((t) => t.slot === slot)?.name ?? `Table ${slot}`

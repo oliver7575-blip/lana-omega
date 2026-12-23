@@ -82,7 +82,7 @@ export default function DashboardPage() {
       if (r.ok) { setCash(await r.json()); setCanMoney(true) } else setCanMoney(false)
     } catch (e) { setErr((e as Error).message) }
   }, [])
-  useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t) }, [load])
+  useEffect(() => { load() }, [load]) // then LiveRefresh keeps it fresh (changes + every 30 s while visible)
   useEffect(() => { fetch('/api/shell').then((r) => r.json()).then((j) => setRole(j.role ?? null)).catch(() => {}) }, [])
 
   if (err) return <p className="text-sm text-red-600">{err}</p>

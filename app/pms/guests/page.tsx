@@ -30,7 +30,7 @@ export default function GuestsPage() {
 
   return (
     <div className="w-full">
-      <LiveRefresh tables={['pms_reservations', 'guest_profiles']} onChange={() => setTick((n) => n + 1)} pollMs={30000} />
+      <LiveRefresh tables={['pms_reservations', 'guest_profiles']} onChange={() => setTick((n) => n + 1)} pollMs={60000} />
       <div className="mb-2 flex items-end justify-between">
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Guests</h1>
       </div>

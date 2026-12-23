@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 import { api, fmtLocalDateTime, type Staff, type Task } from './shared'
 
 export interface Material {
@@ -190,9 +191,9 @@ export default function MaterialsPanel({ staff, tasks }: { staff: Staff[]; tasks
   }, [])
   useEffect(() => {
     load()
-    const t = setInterval(load, 60_000)
+    const t = visibleInterval(load, 60_000)
     if (window.location.hash === '#materials') document.getElementById('materials')?.scrollIntoView()
-    return () => clearInterval(t)
+    return () => t()
   }, [load])
 
   const waiting = list.filter((m) => m.status === 'requested').length

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 import Link from 'next/link'
 
 interface Review {
@@ -45,8 +46,8 @@ export default function ReviewsPage() {
   useEffect(() => {
     const load = () => fetch('/api/reviews').then((r) => r.json()).then((j) => { setReviews(j.reviews ?? []); setLoading(false) })
     load()
-    const t = setInterval(load, 60_000)
-    return () => clearInterval(t)
+    const t = visibleInterval(load, 60_000)
+    return () => t()
   }, [])
 
   async function patch(id: string, change: { status?: string; delete?: boolean }) {
