@@ -10,7 +10,6 @@ import PreviewModal from '@/components/maintenance/PreviewModal'
 import { HOLO_BG, priGreen } from '@/components/cloudbeds/ui'
 import LiveRefresh from '@/components/LiveRefresh'
 import CleaningPanel from '@/components/cleaning/CleaningPanel'
-import MaterialsPanel from '@/components/maintenance/MaterialsPanel'
 import PanelSwitch from '@/components/cleaning/PanelSwitch'
 import { api, carriesOver, fmtDateTime, fmtLocalDateTime, localParts, recurrenceLabel, STATUS_LABEL, titleCase, type Staff, type Task } from '@/components/maintenance/shared'
 
@@ -215,7 +214,6 @@ export default function MaintenancePage() {
         {statCard('Completed', stats.completed, 'All time', undefined, '#8793a6')}
       </div>
 
-      <MaterialsPanel staff={staff} tasks={tasks} />
 
       <section className="mb-6 rounded-2xl border border-[#8fb4ff]/25 bg-[#16285c]/60">
         <div className="flex flex-col gap-4 px-5 pt-5 xl:flex-row xl:items-start xl:justify-between">
