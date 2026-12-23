@@ -16,6 +16,8 @@ interface Dash {
   channels: Record<string, number>
   coming: { id: string; code: string; name: string; checkIn: string; nights: number; room: string; source: string; due: boolean }[]
   bar: { openTabs: number; paidToday: number }
+  checkins: { id: string; code: string; name: string; checkIn: string; room: string; status: 'done' | 'opened' | 'sent' | 'not_sent'; checkedIn: boolean }[]
+  board: { id: string; name: string; state: 'occupied' | 'arriving' | 'departing' | 'turnover' | 'blocked' | 'free'; guest: string | null; reservationId: string | null; clean: string | null }[]
 }
 interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
@@ -23,8 +25,8 @@ interface Cash { totals: { room: Record<string, number>; bar: Record<string, num
 const VIOLET = '#5e3d8f', MAROON = '#7b2333', INK = '#2a2333', MUTE = '#6b6478', LINE = '#e6e0d6', CARD = '#ffffff'
 const CHAN: Record<string, string> = { booking_com: '#2f5fb5', airbnb: '#c94f5a', expedia: '#b8860b', direct: '#5e3d8f', walk_in: '#7d8a3c', phone: '#7d8a3c', other: '#8a8295' }
 // Sections, their width in the 4-column grid, and the default order.
-const DEFAULT_ORDER = ['numbers', 'needs', 'money', 'guests', 'nights', 'activity', 'channels', 'coming', 'weather']
-const SPAN: Record<string, 'full' | 'half' | 'quarter'> = { numbers: 'full', needs: 'half', money: 'half', guests: 'half', nights: 'half', activity: 'quarter', channels: 'quarter', coming: 'quarter', weather: 'quarter' }
+const DEFAULT_ORDER = ['numbers', 'needs', 'money', 'rooms', 'arrivals', 'checkin', 'guests', 'nights', 'activity', 'channels', 'coming', 'weather']
+const SPAN: Record<string, 'full' | 'half' | 'quarter'> = { numbers: 'full', rooms: 'full', arrivals: 'half', checkin: 'half', needs: 'half', money: 'half', guests: 'half', nights: 'half', activity: 'quarter', channels: 'quarter', coming: 'quarter', weather: 'quarter' }
 const sum = (o?: Record<string, number>) => Object.values(o ?? {}).reduce((s, n) => s + Number(n || 0), 0)
 
 function Card({ title, sub, children, accent, right }: { title: string; sub?: string; children: React.ReactNode; accent?: string; right?: React.ReactNode }) {
@@ -55,6 +57,19 @@ export default function DashboardPage() {
   }, [])
   const [wx, setWx] = useState<Weather | null>(null)
   const [wxErr, setWxErr] = useState(false)
+  const [note, setNote] = useState<Record<string, string>>({})
+  async function askEta(id: string) {
+    setNote((n) => ({ ...n, [id]: 'Asking…' }))
+    const r = await fetch('/api/pms/dashboard/ask-eta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reservationId: id }) })
+    const j = await r.json().catch(() => ({}))
+    setNote((n) => ({ ...n, [id]: j.message ?? j.error ?? (r.ok ? 'Asked' : 'Could not ask') }))
+  }
+  async function sendCheckin(id: string) {
+    setNote((n) => ({ ...n, [`ck-${id}`]: 'Sending…' }))
+    const r = await fetch(`/api/pms/reservations/${id}/checkin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'email' }) })
+    const j = await r.json().catch(() => ({}))
+    setNote((n) => ({ ...n, [`ck-${id}`]: r.ok ? 'Link emailed ✓' : j.error ?? 'Could not send' }))
+  }
   useEffect(() => { fetch('/api/weather').then((r) => (r.ok ? r.json() : null)).then((j) => (j ? setWx(j) : setWxErr(true))).catch(() => setWxErr(true)) }, [])
 
   const load = useCallback(async () => {
@@ -97,7 +112,76 @@ export default function DashboardPage() {
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
   const long = new Date(`${d.today}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 
+  const arrivalsByEta = [...d.guests.arrivals].sort((a, b) => (a.eta ?? '99:99').localeCompare(b.eta ?? '99:99'))
+  const BOARD: Record<string, { bg: string; fg: string; label: string }> = {
+    occupied: { bg: '#ece6f5', fg: VIOLET, label: 'In house' }, arriving: { bg: '#e6f3ea', fg: '#27603d', label: 'Arriving' },
+    departing: { bg: '#faf0dc', fg: '#7a5410', label: 'Departing' }, turnover: { bg: '#fdeedd', fg: '#8a4b12', label: 'Out + in' },
+    blocked: { bg: '#efefef', fg: '#555', label: 'Blocked' }, free: { bg: '#f6f8f3', fg: '#4a5a22', label: 'Free' },
+  }
+  const CK: Record<string, { bg: string; fg: string; label: string }> = {
+    done: { bg: '#e6f3ea', fg: '#27603d', label: '✓ Done online' }, opened: { bg: '#faf0dc', fg: '#7a5410', label: 'Opened, not finished' },
+    sent: { bg: '#e8f0fb', fg: '#1f4f86', label: 'Link sent' }, not_sent: { bg: '#fbe9e9', fg: '#8f2a2f', label: 'Not sent' },
+  }
   const blocks: Record<string, React.ReactNode> = {
+    rooms: (
+      <Card title="Rooms today" right={<span className="text-[11.5px]" style={{ color: MUTE }}>{Object.entries(BOARD).map(([, v]) => v.label).join(' · ')}</span>}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+          {d.board.map((b) => {
+            const st = BOARD[b.state]
+            const inner = (
+              <div className="h-full rounded-lg px-2.5 py-2" style={{ background: st.bg, border: `1px solid ${LINE}` }}>
+                <div className="flex items-center justify-between gap-1">
+                  <b className="truncate text-[13px]" style={{ color: INK }}>{b.name}</b>
+                  {b.clean && <span title={`Cleaning: ${b.clean}`} className="text-[10.5px] font-medium" style={{ color: b.clean === 'clean' ? '#27603d' : b.clean === 'cleaning' ? '#1f4f86' : '#8f2a2f' }}>{b.clean === 'clean' ? '✓ clean' : b.clean === 'cleaning' ? '◐ cleaning' : '● dirty'}</span>}
+                </div>
+                <p className="mt-0.5 text-[11.5px] font-semibold" style={{ color: st.fg }}>{st.label}</p>
+                <p className="truncate text-[11.5px]" style={{ color: MUTE }}>{b.guest ?? '—'}</p>
+              </div>
+            )
+            return b.reservationId ? <Link key={b.id} href={`/pms/reservations/${b.reservationId}`} className="no-underline hover:opacity-90">{inner}</Link> : <div key={b.id}>{inner}</div>
+          })}
+        </div>
+      </Card>
+    ),
+    arrivals: (
+      <Card title="Arrival times · today" sub={`${arrivalsByEta.filter((a) => !a.eta).length} without a time`}>
+        {arrivalsByEta.length === 0 ? <p className="py-1 text-[13px]" style={{ color: MUTE }}>No arrivals today.</p> : (
+          <ul>
+            {arrivalsByEta.map((g) => (
+              <li key={g.id} className="flex items-center justify-between gap-2 py-1.5 text-[13px]" style={{ borderTop: `1px solid ${LINE}` }}>
+                <span className="w-14 shrink-0 font-semibold" style={{ color: g.eta ? INK : '#a8721a' }}>{g.eta ?? '— : —'}</span>
+                <Link href={`/pms/reservations/${g.id}`} className="min-w-0 flex-1 truncate no-underline hover:opacity-80" style={{ color: INK }}>{g.name} <span style={{ color: MUTE }}>· {g.room}</span></Link>
+                {g.status === 'checked_in' ? <Pill bg="#e6f3ea" fg="#27603d">checked in</Pill>
+                  : g.eta ? null
+                  : note[g.id] ? <span className="text-[11.5px]" style={{ color: MUTE }}>{note[g.id]}</span>
+                  : <button onClick={() => askEta(g.id)} className="shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium text-white" style={{ background: VIOLET }}>Ask time</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    ),
+    checkin: (
+      <Card title="Online check-in" sub="today and tomorrow">
+        {d.checkins.length === 0 ? <p className="py-1 text-[13px]" style={{ color: MUTE }}>No arrivals today or tomorrow.</p> : (
+          <ul>
+            {d.checkins.map((c) => {
+              const st = CK[c.status]
+              return (
+                <li key={c.id} className="flex items-center justify-between gap-2 py-1.5 text-[13px]" style={{ borderTop: `1px solid ${LINE}` }}>
+                  <span className="w-12 shrink-0 text-[11.5px]" style={{ color: MUTE }}>{c.checkIn === d.today ? 'Today' : 'Tmrw'}</span>
+                  <Link href={`/pms/reservations/${c.id}`} className="min-w-0 flex-1 truncate no-underline hover:opacity-80" style={{ color: INK }}>{c.name} <span style={{ color: MUTE }}>· {c.room}</span></Link>
+                  <Pill bg={st.bg} fg={st.fg}>{c.checkedIn ? 'checked in' : st.label}</Pill>
+                  {!c.checkedIn && c.status !== 'done' && (note[`ck-${c.id}`]
+                    ? <span className="text-[11.5px]" style={{ color: MUTE }}>{note[`ck-${c.id}`]}</span>
+                    : <button onClick={() => sendCheckin(c.id)} className="shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px]" style={{ border: `1px solid ${LINE}`, color: VIOLET }}>{c.status === 'not_sent' ? 'Send link' : 'Resend'}</button>)}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Card>
+    ),
     numbers: (
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {tiles.map((x) => {

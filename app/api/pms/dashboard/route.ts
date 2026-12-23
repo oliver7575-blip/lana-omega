@@ -27,7 +27,7 @@ export async function GET() {
     db.from('pms_reservations')
       .select('id, code, status, source, check_in, check_out, guest_name, estimated_arrival, total, ota_collects, created_at, adults, children, pms_reservation_rooms(room_id, room_type_id, price_total, pms_rooms(name), pms_room_types(name))')
       .eq('tenant_id', tenantId).in('status', ACTIVE).lte('check_in', end30).gte('check_out', add(today, -1)).limit(2000),
-    db.from('pms_rooms').select('id, name').eq('tenant_id', tenantId).eq('active', true),
+    db.from('pms_rooms').select('id, name, sort_order').eq('tenant_id', tenantId).eq('active', true).order('sort_order').order('name'),
     db.from('pms_blocks').select('room_id, start_date, end_date').eq('tenant_id', tenantId).lt('start_date', end14).gt('end_date', today),
     db.from('pms_reservations').select('id, cancelled_at').eq('tenant_id', tenantId).eq('status', 'cancelled').gte('cancelled_at', add(today, -1)),
     db.from('room_cleaning').select('room_id, status').eq('tenant_id', tenantId),
@@ -50,15 +50,31 @@ export async function GET() {
   for (const l of lines ?? []) byRes.set(l.reservation_id as string, [...(byRes.get(l.reservation_id as string) ?? []), l as never])
   const balance = (r: Res) => (r.ota_collects ? 0 : Math.max(0, folioTotals(byRes.get(r.id) ?? []).balance))
 
+  const live = res.filter((r) => r.status !== 'pending_payment')
+  // Arrival times (reservation, Lana's notes, online check-in) and online check-in status — today and tomorrow.
+  const soon = live.filter((r) => r.check_in === today || r.check_in === add(today, 1))
+  const [etaQ, ckQ] = soon.length
+    ? await Promise.all([
+        db.from('pms_arrival_times').select('reservation_id, arrival_time').eq('tenant_id', tenantId).in('reservation_id', [...soon.map((r) => r.code), ...soon.map((r) => r.id)]),
+        db.from('pms_checkins').select('reservation_id, sent_at, opened_at, submitted_at, arrival_time').eq('tenant_id', tenantId).in('reservation_id', soon.map((r) => r.id)),
+      ])
+    : [{ data: [] }, { data: [] }]
+  const etaNote = new Map((etaQ.data ?? []).map((x) => [String(x.reservation_id), String(x.arrival_time ?? '')]))
+  const ckBy = new Map((ckQ.data ?? []).map((x) => [String(x.reservation_id), x]))
+  const etaOf = (r: Res) => r.estimated_arrival?.slice(0, 5) || (ckBy.get(r.id)?.arrival_time as string | undefined) || etaNote.get(r.code) || etaNote.get(r.id) || null
+  const checkinOf = (r: Res) => {
+    const k = ckBy.get(r.id)
+    return k?.submitted_at ? 'done' : k?.opened_at ? 'opened' : k?.sent_at ? 'sent' : 'not_sent'
+  }
+
   const roomsOf = (r: Res) => r.pms_reservation_rooms.map((rr) => rr.pms_rooms?.name ?? rr.pms_room_types?.name ?? '—').join(', ')
   const cleanByRoom = new Map((cleaningQ.data ?? []).map((x) => [String(x.room_id), String(x.status)]))
   const guest = (r: Res, kind: 'arrival' | 'departure' | 'stayover') => ({
     id: r.id, code: r.code, kind, name: r.guest_name, room: roomsOf(r), source: r.source, status: r.status,
-    checkIn: r.check_in, checkOut: r.check_out, nights: nightsBetween(r.check_in, r.check_out), eta: r.estimated_arrival?.slice(0, 5) ?? null,
+    checkIn: r.check_in, checkOut: r.check_out, nights: nightsBetween(r.check_in, r.check_out), eta: etaOf(r),
     balance: balance(r),
     roomReady: kind === 'arrival' ? r.pms_reservation_rooms.every((rr) => !rr.room_id || (cleanByRoom.get(rr.room_id) ?? 'clean') === 'clean') : null,
   })
-  const live = res.filter((r) => r.status !== 'pending_payment')
   const arrivals = live.filter((r) => r.check_in === today).map((r) => guest(r, 'arrival'))
   const departures = live.filter((r) => r.check_out === today).map((r) => guest(r, 'departure'))
   const stayovers = live.filter((r) => r.check_in < today && r.check_out > today).map((r) => guest(r, 'stayover'))
@@ -105,7 +121,24 @@ export async function GET() {
   const due = arrivals.filter((a) => a.balance > 0).length
   const notReady = arrivals.filter((a) => a.roomReady === false).length
 
+  // Online check-in: today's and tomorrow's arrivals.
+  const checkins = soon.map((r) => ({ id: r.id, code: r.code, name: r.guest_name, checkIn: r.check_in, room: roomsOf(r), status: checkinOf(r), checkedIn: r.status === 'checked_in' }))
+    .sort((a, b) => a.checkIn.localeCompare(b.checkIn) || a.name.localeCompare(b.name))
+
+  // Room status board for today.
+  const board = rooms.map((rm) => {
+    const here = live.filter((r) => r.pms_reservation_rooms.some((rr) => rr.room_id === rm.id))
+    const inHouse = here.find((r) => r.check_in < today && r.check_out > today)
+    const arriving = here.find((r) => r.check_in === today)
+    const leaving = here.find((r) => r.check_out === today)
+    const blocked = blocks.some((b) => b.room_id === rm.id && b.start_date <= today && b.end_date > today)
+    const state = blocked ? 'blocked' : inHouse ? 'occupied' : arriving && leaving ? 'turnover' : arriving ? 'arriving' : leaving ? 'departing' : 'free'
+    const g = inHouse ?? arriving ?? leaving
+    return { id: rm.id, name: rm.name as string, state, guest: g?.guest_name ?? null, reservationId: g?.id ?? null, clean: cleanByRoom.get(String(rm.id)) ?? null }
+  })
+
   return NextResponse.json({
+    checkins, board,
     hotel: t?.name ?? '', today, tz,
     totals: { arrivals: arrivals.length, departures: departures.length, stayovers: stayovers.length, rooms: totalRooms, occupied: tonight.occ, blocked: tonight.blocked, free: Math.max(0, totalRooms - tonight.occ - tonight.blocked), pct: tonight.pct },
     guests: { arrivals, departures, stayovers },
