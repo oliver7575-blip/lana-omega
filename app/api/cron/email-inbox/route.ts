@@ -9,15 +9,16 @@ export async function GET(request: Request) {
   if (!process.env.CRON_SECRET || request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  const { data: integrations } = await createServiceClient()
-    .from('tenant_integrations')
-    .select('tenant_id')
-    .eq('integration_type', 'email')
-    .eq('status', 'connected')
+  const db = createServiceClient()
+  const [{ data: integrations }, { data: extra }] = await Promise.all([
+    db.from('tenant_integrations').select('tenant_id').eq('integration_type', 'email').eq('status', 'connected'),
+    db.from('email_accounts').select('tenant_id').eq('active', true),
+  ])
+  const tenants = [...new Set([...(integrations ?? []), ...(extra ?? [])].map((i) => i.tenant_id as string))]
   const results = []
-  for (const i of integrations ?? []) {
-    results.push(await pollInbox(i.tenant_id as string))
-    await backfillAttachments(i.tenant_id as string)
+  for (const t of tenants) {
+    results.push(await pollInbox(t))
+    await backfillAttachments(t)
   }
   return NextResponse.json({ results })
 }

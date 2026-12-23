@@ -26,7 +26,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const c = await posCaller()
   if ('error' in c) return c.error
-  const b = (await req.json().catch(() => ({}))) as { to?: string; cc?: string; subject?: string; body?: string; replyToId?: string; signature?: boolean }
+  const b = (await req.json().catch(() => ({}))) as { to?: string; cc?: string; subject?: string; body?: string; replyToId?: string; signature?: boolean; from?: string }
   const to = String(b.to ?? '').trim()
   const cc = String(b.cc ?? '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean)
   const subject = String(b.subject ?? '').trim().slice(0, 300)
@@ -54,11 +54,11 @@ export async function POST(req: Request) {
   const textBody = sig ? `${body}\n\n--\n${sig}` : body
   const recipients = [to, ...cc].join(', ')
   const res = await sendTenantEmail(c.tenantId, recipients, subject, html, {
-    text: textBody, ...(reply?.message_id ? { inReplyTo: reply.message_id, references: reply.message_id } : {}),
+    text: textBody, mailbox: b.from ? String(b.from).toLowerCase() : null, ...(reply?.message_id ? { inReplyTo: reply.message_id, references: reply.message_id } : {}),
   })
   await c.db.from('outbound_emails').insert({
     tenant_id: c.tenantId, to_email: to, cc: cc.join(', ') || null, subject, body_text: textBody, reply_to_email_id: reply?.id ?? null,
-    sent_by: c.email, status: res.success ? 'sent' : 'failed', error: res.success ? null : res.error ?? 'Send failed', message_id: res.messageId ?? null,
+    sent_by: c.email, mailbox: res.mailbox ?? null, status: res.success ? 'sent' : 'failed', error: res.success ? null : res.error ?? 'Send failed', message_id: res.messageId ?? null,
   })
   if (!res.success) return NextResponse.json({ error: res.error ?? 'Could not send the email' }, { status: 502 })
   if (reply) await c.db.from('inbound_emails').update({ status: 'done', reply_text: body, reply_status: 'sent', reply_detail: `Answered by ${c.email}` }).eq('id', reply.id)

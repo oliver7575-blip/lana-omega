@@ -2,25 +2,13 @@ import { ImapFlow } from 'imapflow'
 import { simpleParser, type AddressObject } from 'mailparser'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from './supabase/service'
-import { decryptCredentials, type EncryptedPayload } from './crypto'
+import { mailboxForSend, readState, writeState, type Mailbox } from './email-accounts'
 
 /**
  * Keeps the hotel's mailbox and the panel in step for sent mail:
  *  - every email Omega sends (panel, Lana, templates) is copied into the mailbox's own Sent folder;
  *  - every email in that Sent folder (also ones written in Gmail / webmail) shows in the panel's Outbox.
  */
-
-type ImapCfg = { host: string; user: string; pass: string; smtpHost: string }
-
-async function imapConfig(db: SupabaseClient, tenantId: string): Promise<ImapCfg | null> {
-  const { data: integ } = await db.from('tenant_integrations').select('status, credentials, config').eq('tenant_id', tenantId).eq('integration_type', 'email').maybeSingle()
-  if (integ?.status !== 'connected' || !integ.credentials) return null
-  const config = (integ.config ?? {}) as { smtp_host?: string; smtp_user?: string; imap_host?: string }
-  const host = config.imap_host?.trim() || (config.smtp_host ?? '').replace(/^smtp\./i, 'imap.')
-  if (!host || !config.smtp_user) return null
-  const { smtp_password } = decryptCredentials<{ smtp_password: string }>(integ.credentials as EncryptedPayload)
-  return { host, user: config.smtp_user, pass: smtp_password, smtpHost: config.smtp_host ?? '' }
-}
 
 /** The mailbox's Sent folder: the one marked \Sent, else the usual names. */
 export async function findSentFolder(client: ImapFlow): Promise<string | null> {
@@ -35,11 +23,10 @@ export async function findSentFolder(client: ImapFlow): Promise<string | null> {
 const providerSavesSent = (smtpHost: string) => /gmail|googlemail|office365|outlook|hotmail|live\.com/i.test(smtpHost)
 
 /** Copies one sent email (its raw source) into the mailbox's Sent folder. Best effort: never blocks or fails a send. */
-export async function appendToSentFolder(tenantId: string, raw: Buffer): Promise<void> {
-  const db = createServiceClient()
-  const cfg = await imapConfig(db, tenantId)
-  if (!cfg || providerSavesSent(cfg.smtpHost)) return
-  const client = new ImapFlow({ host: cfg.host, port: 993, secure: true, auth: { user: cfg.user, pass: cfg.pass }, logger: false })
+export async function appendToSentFolder(tenantId: string, raw: Buffer, mb?: Mailbox | null): Promise<void> {
+  const cfg = mb ?? (await mailboxForSend(createServiceClient(), tenantId, {}))
+  if (!cfg || !cfg.imapHost || providerSavesSent(cfg.smtpHost)) return
+  const client = new ImapFlow({ host: cfg.imapHost, port: 993, secure: true, auth: { user: cfg.user, pass: cfg.pass }, logger: false })
   try {
     await client.connect()
     const sent = await findSentFolder(client)
@@ -58,10 +45,10 @@ const addrs = (a: AddressObject | AddressObject[] | undefined) =>
  * Reads new mail in the Sent folder into the panel's Outbox (outbound_emails), skipping what is already there.
  * Uses the poller's open connection. First run looks back 14 days.
  */
-export async function importSentFolder(db: SupabaseClient, client: ImapFlow, tenantId: string): Promise<number> {
+export async function importSentFolder(db: SupabaseClient, client: ImapFlow, tenantId: string, mb: Mailbox): Promise<number> {
   const path = await findSentFolder(client)
   if (!path) return 0
-  const { data: state } = await db.from('email_poll_state').select('sent_uid_validity, sent_last_uid').eq('tenant_id', tenantId).maybeSingle()
+  const state = await readState(db, tenantId, mb)
   const lock = await client.getMailboxLock(path, { readOnly: true })
   let added = 0
   try {
@@ -92,12 +79,12 @@ export async function importSentFolder(db: SupabaseClient, client: ImapFlow, ten
         tenant_id: tenantId, message_id: messageId, to_email: to[0] ?? '(no recipient)', cc: [...to.slice(1), ...cc].join(', ') || null,
         subject: p.subject ?? '(no subject)', body_text: (p.text ?? '').trim().slice(0, 20_000) || '(empty)',
         reply_to_email_id: orig?.id ?? null, sent_by: byLana ? 'Lana (automatic)' : 'Mailbox (sent outside the panel)',
-        status: 'sent', sent_at: (p.date ?? new Date()).toISOString(),
+        status: 'sent', sent_at: (p.date ?? new Date()).toISOString(), mailbox: mb.id ? mb.address : null,
       })
       if (!error) added++
     }
     const newest = Math.max(0, Number(box.uidNext ?? 1) - 1)
-    await db.from('email_poll_state').update({ sent_uid_validity: validity, sent_last_uid: uids.length ? last : reset ? newest : Number(state?.sent_last_uid ?? 0) }).eq('tenant_id', tenantId)
+    await writeState(db, tenantId, mb, { sent_uid_validity: validity, sent_last_uid: uids.length ? last : reset ? newest : Number(state?.sent_last_uid ?? 0) })
   } finally {
     lock.release()
   }

@@ -8,6 +8,7 @@ import { decryptCredentials, type EncryptedPayload } from './crypto'
 import { handleArrivalEmail, type ArrivalInfo } from './arrival-email'
 import { storeAttachments } from './email-attachments'
 import { alertStaffOfComplaint } from './email-alerts'
+import { loadMailboxes, readState, writeState, type Mailbox } from './email-accounts'
 import { answerGeneralEmail, canReplyToAddress, REPLY_TENANT_COLUMNS, type ReplyMail, type ReplyTenant } from './email-reply'
 
 /**
@@ -51,24 +52,29 @@ export interface PollResult {
   error?: string
 }
 
+/** Reads every mailbox of the hotel (the main one and the extra ones). */
 export async function pollInbox(tenantId: string): Promise<PollResult> {
   const db = createServiceClient()
-  const { data: integ } = await db
-    .from('tenant_integrations')
-    .select('status, credentials, config')
-    .eq('tenant_id', tenantId)
-    .eq('integration_type', 'email')
-    .maybeSingle()
-  if (integ?.status !== 'connected' || !integ.credentials) return { tenantId, fetched: 0, filed: 0, error: 'Email not connected' }
+  const boxes = await loadMailboxes(db, tenantId)
+  if (!boxes.length) return { tenantId, fetched: 0, filed: 0, error: 'Email not connected' }
+  const total: PollResult = { tenantId, fetched: 0, filed: 0 }
+  const errors: string[] = []
+  for (const mb of boxes) {
+    const r = await pollMailbox(tenantId, mb, new Set(boxes.map((b) => b.address)))
+    total.fetched += r.fetched
+    total.filed += r.filed
+    if (r.error) errors.push(`${mb.address}: ${r.error}`)
+  }
+  if (errors.length) total.error = errors.join(' | ')
+  return total
+}
 
-  const config = (integ.config ?? {}) as { smtp_host?: string; smtp_user?: string; imap_host?: string }
-  const host = config.imap_host?.trim() || (config.smtp_host ?? '').replace(/^smtp\./i, 'imap.')
-  if (!host || !config.smtp_user) return { tenantId, fetched: 0, filed: 0, error: 'Email host or username missing' }
-  const { smtp_password } = decryptCredentials<{ smtp_password: string }>(integ.credentials as EncryptedPayload)
-  const ownAddress = config.smtp_user.toLowerCase()
-
-  const { data: state } = await db.from('email_poll_state').select('*').eq('tenant_id', tenantId).maybeSingle()
-  const client = new ImapFlow({ host, port: 993, secure: true, auth: { user: config.smtp_user, pass: smtp_password }, logger: false })
+async function pollMailbox(tenantId: string, mb: Mailbox, ownAddresses: Set<string>): Promise<PollResult> {
+  const db = createServiceClient()
+  if (!mb.imapHost || !mb.user) return { tenantId, fetched: 0, filed: 0, error: 'Email host or username missing' }
+  const boxAddr = mb.id ? mb.address : null // null = the main mailbox
+  const state = await readState(db, tenantId, mb)
+  const client = new ImapFlow({ host: mb.imapHost, port: 993, secure: true, auth: { user: mb.user, pass: mb.pass }, logger: false })
 
   let fetched = 0
   let filed = 0
@@ -106,7 +112,7 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
         const messageId = parsed.messageId ?? `uid-${uidValidity}-${uid}`
         const from = parsed.from?.value?.[0]
         const fromEmail = (from?.address ?? '').toLowerCase()
-        if (fromEmail && fromEmail === ownAddress) continue // our own sent mail
+        if (fromEmail && ownAddresses.has(fromEmail)) continue // our own sent mail (from any of the hotel's mailboxes)
         const subject = parsed.subject ?? '(no subject)'
         const text = (parsed.text ?? htmlToText(typeof parsed.html === 'string' ? parsed.html : '') ?? '').trim()
         const receivedAt = (parsed.date ?? (msg.internalDate instanceof Date ? msg.internalDate : new Date())).toISOString()
@@ -122,7 +128,7 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
           const { data: spammer } = await db.from('inbound_emails').select('id').eq('tenant_id', tenantId).eq('from_email', fromEmail).eq('folder', 'spam').limit(1).maybeSingle()
           if (spammer) {
             await db.from('inbound_emails').insert({
-              tenant_id: tenantId, message_id: messageId, imap_uid: uid, from_email: fromEmail, from_name: from?.name || null,
+              tenant_id: tenantId, mailbox: boxAddr, message_id: messageId, imap_uid: uid, from_email: fromEmail, from_name: from?.name || null,
               subject, body_text: text.slice(0, 20_000), received_at: receivedAt, category: 'other', summary: null, status: 'done',
               folder: 'spam', attachments_checked: true,
             })
@@ -137,6 +143,7 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
           .from('inbound_emails')
           .insert({
             tenant_id: tenantId,
+            mailbox: boxAddr,
             message_id: messageId,
             imap_uid: uid,
             from_email: fromEmail || null,
@@ -221,8 +228,7 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
         }
       }
 
-      await db.from('email_poll_state').upsert({
-        tenant_id: tenantId,
+      await writeState(db, tenantId, mb, {
         uid_validity: uidValidity,
         // First run with nothing recent: start from the newest email, never from the start of the inbox.
         last_uid: batch.length ? lastUid : resetCursor ? newestUid : Number(state?.last_uid ?? 0),
@@ -233,12 +239,12 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
       lock.release()
     }
     // Mail in the Sent folder (also written in Gmail / webmail) → the panel's Outbox.
-    await importSentFolder(db, client, tenantId).catch((e) => console.warn('[email-inbox] Sent folder not read', e instanceof Error ? e.message : e))
+    await importSentFolder(db, client, tenantId, mb).catch((e) => console.warn('[email-inbox] Sent folder not read', e instanceof Error ? e.message : e))
     await client.logout()
     return { tenantId, fetched, filed }
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err)
-    await db.from('email_poll_state').upsert({ tenant_id: tenantId, last_polled_at: new Date().toISOString(), last_error: error.slice(0, 500), last_uid: Number(state?.last_uid ?? 0), uid_validity: state?.uid_validity ?? null })
+    await writeState(db, tenantId, mb, { last_polled_at: new Date().toISOString(), last_error: error.slice(0, 500), last_uid: Number(state?.last_uid ?? 0), uid_validity: state?.uid_validity ?? null })
     try { await client.logout() } catch { /* already closed */ }
     return { tenantId, fetched, filed, error }
   }
@@ -355,6 +361,7 @@ export async function backfillAttachments(tenantId: string, max = 4): Promise<nu
     .select('id, imap_uid, message_id')
     .eq('tenant_id', tenantId)
     .eq('attachments_checked', false)
+    .is('mailbox', null) // UIDs are only meaningful in the main mailbox
     .not('imap_uid', 'is', null)
     .order('received_at', { ascending: false })
     .limit(max)

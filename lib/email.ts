@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer'
 import { appendToSentFolder } from './email-sent-folder'
 import { createServiceClient } from './supabase/service'
-import { decryptCredentials } from './crypto'
+import { mailboxForSend } from './email-accounts'
 
 export type EmailPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay' | 'room_ready'
 
@@ -87,30 +87,16 @@ export async function sendTenantEmail(
   to: string,
   subject: string,
   html: string,
-  opts: { text?: string; inReplyTo?: string; references?: string } = {}
-): Promise<{ success: boolean; error?: string; messageId?: string }> {
+  opts: { text?: string; inReplyTo?: string; references?: string; mailbox?: string | null } = {}
+): Promise<{ success: boolean; error?: string; messageId?: string; mailbox?: string | null }> {
   const supabase = createServiceClient()
-  const { data: integration } = await supabase
-    .from('tenant_integrations')
-    .select('status, credentials, config')
-    .eq('tenant_id', tenantId)
-    .eq('integration_type', 'email')
-    .maybeSingle()
-
-  if (integration?.status !== 'connected' || !integration.credentials) {
-    return { success: false, error: 'Email (SMTP) is not connected' }
-  }
-  const config = (integration.config ?? {}) as {
-    smtp_host?: string
-    smtp_port?: string
-    smtp_user?: string
-    from_name?: string
-  }
-  if (!config.smtp_host || !config.smtp_user) {
-    return { success: false, error: 'SMTP host or username missing' }
-  }
-  const { smtp_password } = decryptCredentials<{ smtp_password: string }>(integration.credentials)
-  const port = Number(config.smtp_port) || 465
+  // Answers go out from the mailbox the guest wrote to (opts.mailbox, or the mailbox of the email being replied to); otherwise the main one.
+  const mb = await mailboxForSend(supabase, tenantId, { mailbox: opts.mailbox, inReplyTo: opts.inReplyTo })
+  if (!mb) return { success: false, error: 'Email (SMTP) is not connected' }
+  if (!mb.smtpHost || !mb.user) return { success: false, error: 'SMTP host or username missing' }
+  const config = { smtp_user: mb.user, smtp_host: mb.smtpHost, from_name: mb.fromName }
+  const smtp_password = mb.pass
+  const port = mb.smtpPort
 
   try {
     const transporter = nodemailer.createTransport({
@@ -140,8 +126,8 @@ export async function sendTenantEmail(
     const messageId = composed.messageId()
     const recipients = to.split(/[,;]/).map((x) => x.trim()).filter(Boolean)
     await transporter.sendMail({ envelope: { from: config.smtp_user, to: recipients }, raw })
-    await Promise.race([appendToSentFolder(tenantId, raw), new Promise((r) => setTimeout(r, 8000))]).catch(() => {})
-    return { success: true, messageId }
+    await Promise.race([appendToSentFolder(tenantId, raw, mb), new Promise((r) => setTimeout(r, 8000))]).catch(() => {})
+    return { success: true, messageId, mailbox: mb.id ? mb.address : null }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : 'Email send failed' }
   }

@@ -12,8 +12,8 @@ import { syncEmailEscalations } from '@/lib/email-escalation-sync'
 type Folder = 'inbox' | 'sent' | 'spam' | 'trash'
 const FOLDERS: Folder[] = ['inbox', 'sent', 'spam', 'trash']
 const CATEGORIES = ['inquiry', 'reservation', 'billing', 'job', 'sales', 'other', 'automated', 'review']
-const IN_COLS = 'id, from_email, from_name, subject, body_text, received_at, category, summary, status, action, action_detail, reply_text, reply_status, reply_detail, folder, trashed_at'
-const OUT_COLS = 'id, to_email, cc, subject, body_text, reply_to_email_id, sent_by, status, error, sent_at, folder, trashed_at'
+const IN_COLS = 'id, mailbox, from_email, from_name, subject, body_text, received_at, category, summary, status, action, action_detail, reply_text, reply_status, reply_detail, folder, trashed_at'
+const OUT_COLS = 'id, mailbox, to_email, cc, subject, body_text, reply_to_email_id, sent_by, status, error, sent_at, folder, trashed_at'
 const BUCKET = 'email-attachments'
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
 
@@ -98,7 +98,9 @@ export async function GET(req: Request) {
   ].sort((a, b) => String(b.at).localeCompare(String(a.at)))
 
   const { data: state } = await db.from('email_poll_state').select('last_polled_at, last_error').eq('tenant_id', tenantId).maybeSingle()
-  return NextResponse.json({ items, counts, lastChecked: state?.last_polled_at ?? null, lastError: state?.last_error ?? null })
+  const { data: extra } = await db.from('email_accounts').select('address, last_error').eq('tenant_id', tenantId).eq('active', true)
+  const extraErr = (extra ?? []).filter((x) => x.last_error).map((x) => `${x.address}: ${x.last_error}`).join(' | ')
+  return NextResponse.json({ items, counts, lastChecked: state?.last_polled_at ?? null, lastError: [state?.last_error, extraErr].filter(Boolean).join(' | ') || null, extraMailboxes: (extra ?? []).map((x) => x.address) })
 }
 
 /**

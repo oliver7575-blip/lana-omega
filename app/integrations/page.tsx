@@ -3,6 +3,7 @@
 import ChannelSwitches from '@/components/ChannelSwitches'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import EmailAccountsPanel from '@/components/EmailAccountsPanel'
 import { INTEGRATIONS, type IntegrationType } from '@/lib/integrations'
 
 interface IntegrationStatus {
@@ -232,6 +233,7 @@ export default function IntegrationsPage() {
                 </button>
               </div>
             )}
+            {def.type === 'email' && <div style={{ marginTop: 16 }}><EmailAccountsPanel /></div>}
           </div>
         )
       })}

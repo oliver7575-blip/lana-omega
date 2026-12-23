@@ -12,14 +12,16 @@ interface InMail {
   reply_text: string | null; reply_status: 'sent' | 'not_sent' | 'failed' | null; reply_detail: string | null
   read: boolean; attachments: Att[]
   lana_off?: boolean
+  mailbox?: string | null
 }
 interface OutMail {
   kind: 'out'; id: string; at: string; folder: string
   to_email: string; cc: string | null; subject: string; body_text: string
   reply_to_email_id: string | null; sent_by: string | null; status: string; error: string | null; read: true
+  mailbox?: string | null
 }
 type Mail = InMail | OutMail
-interface Compose { to: string; cc: string; subject: string; body: string; signature: boolean; replyToId?: string; title: string }
+interface Compose { to: string; cc: string; subject: string; body: string; signature: boolean; replyToId?: string; title: string; from?: string }
 
 const LABEL: Record<string, string> = { inquiry: 'Inquiry', reservation: 'Reservation', billing: 'Billing', job: 'Job application', sales: 'Sales / partners', other: 'Other', automated: 'Automated', review: 'Review' }
 const COLOR: Record<string, string> = {
@@ -67,6 +69,7 @@ export default function Mailbox() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<string | null>(null)
 
+  const [extraBoxes, setExtraBoxes] = useState<string[]>([])
   const [compose, setCompose] = useState<Compose | null>(null)
   const [sending, setSending] = useState(false)
   const [sendErr, setSendErr] = useState<string | null>(null)
@@ -79,7 +82,7 @@ export default function Mailbox() {
       const r = await fetch(`/api/email/mailbox?folder=${folder}${showAutomated ? '&automated=1' : ''}`)
       const j = await r.json()
       setItems(j.items ?? []); setCounts(j.counts ?? { inbox: 0, spam: 0, trash: 0 })
-      setLastChecked(j.lastChecked ?? null); setLastError(j.lastError ?? null)
+      setExtraBoxes(j.extraMailboxes ?? []); setLastChecked(j.lastChecked ?? null); setLastError(j.lastError ?? null)
     } finally { setLoading(false) }
   }, [folder, showAutomated])
   useEffect(() => { setLoading(true); setSelected(new Set()); setOpen(null); load() }, [load])
@@ -142,7 +145,7 @@ export default function Mailbox() {
 
   function reply(m: InMail) {
     setSendErr(null)
-    setCompose({ title: `Reply to ${m.from_email}`, to: m.from_email ?? '', cc: '', subject: m.subject?.toLowerCase().startsWith('re:') ? m.subject : `Re: ${m.subject ?? ''}`, body: m.reply_status !== 'sent' && m.reply_text ? m.reply_text : '', signature: true, replyToId: m.id })
+    setCompose({ title: `Reply to ${m.from_email}`, to: m.from_email ?? '', cc: '', subject: m.subject?.toLowerCase().startsWith('re:') ? m.subject : `Re: ${m.subject ?? ''}`, body: m.reply_status !== 'sent' && m.reply_text ? m.reply_text : '', signature: true, replyToId: m.id, from: m.mailbox ?? '' })
   }
   function forward(m: Mail) {
     setSendErr(null)
@@ -214,6 +217,12 @@ export default function Mailbox() {
             <div className="mb-4 rounded-xl border border-line bg-surface/50 p-3">
               <div className="mb-2 flex items-center justify-between"><p className="text-sm font-semibold text-white">{compose.title}</p><button onClick={() => setCompose(null)} className="text-navy/50 hover:text-navy" aria-label="Close">✕</button></div>
               <div className="space-y-2">
+                {extraBoxes.length > 0 && (
+                  <select className={field} value={compose.from ?? ''} onChange={(e) => setCompose({ ...compose, from: e.target.value })}>
+                    <option value="">From: {account?.from ?? 'main mailbox'}</option>
+                    {extraBoxes.map((a) => <option key={a} value={a}>From: {a}</option>)}
+                  </select>
+                )}
                 <input className={field} type="email" placeholder="To" value={compose.to} onChange={(e) => setCompose({ ...compose, to: e.target.value })} autoFocus={!compose.to} />
                 <input className={field} placeholder="Cc (optional, separate with commas)" value={compose.cc} onChange={(e) => setCompose({ ...compose, cc: e.target.value })} />
                 <input className={field} placeholder="Subject" value={compose.subject} onChange={(e) => setCompose({ ...compose, subject: e.target.value })} />
@@ -314,7 +323,7 @@ export default function Mailbox() {
                           <span className={`truncate text-sm text-white ${m.kind === 'in' && unread(m) ? 'font-bold' : 'font-medium'}`}>
                             {m.kind === 'in' ? m.from_name || m.from_email || 'Unknown sender' : `To ${m.to_email}${m.cc ? `, cc ${m.cc}` : ''}`}
                           </span>
-                          <span className="shrink-0 text-[11px] text-navy/45">{when(m.at)}</span>
+                          <span className="shrink-0 text-[11px] text-navy/45">{m.mailbox ? <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5" title={m.kind === 'in' ? 'Received at this mailbox' : 'Sent from this mailbox'}>{m.mailbox}</span> : null}{when(m.at)}</span>
                         </span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                           {m.kind === 'in' && folder === 'inbox' && (handled
