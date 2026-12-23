@@ -96,6 +96,16 @@ export default function DashboardPage() {
         <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LINE}`, background: CARD }}>↻ Refresh</button>
       </div>
 
+      {/* A: today's numbers */}
+      <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {tiles.map((x) => (
+          <div key={x.label} className="rounded-xl px-4 py-3" style={{ background: CARD, border: `1px solid ${LINE}` }}>
+            <p className="text-[26px] font-semibold leading-none" style={{ color: x.color }}>{x.n}</p>
+            <p className="mt-1.5 truncate text-[12px]" style={{ color: MUTE }}>{x.label}</p>
+          </div>
+        ))}
+      </div>
+
       {/* B: needs you now + money */}
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Needs you now" accent={MAROON} right={<span className="rounded-full px-2 text-[12px] font-semibold" style={{ background: needTotal ? '#f5e6e9' : '#e9f4ec', color: needTotal ? MAROON : '#27603d' }}>{needTotal || 'All clear ✓'}</span>}>
@@ -135,16 +145,6 @@ export default function DashboardPage() {
             </>
           )}
         </div>
-      </div>
-
-      {/* A: today's numbers */}
-      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        {tiles.map((x) => (
-          <div key={x.label} className="rounded-xl px-4 py-3" style={{ background: CARD, border: `1px solid ${LINE}` }}>
-            <p className="text-[26px] font-semibold leading-none" style={{ color: x.color }}>{x.n}</p>
-            <p className="mt-1.5 truncate text-[12px]" style={{ color: MUTE }}>{x.label}</p>
-          </div>
-        ))}
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
