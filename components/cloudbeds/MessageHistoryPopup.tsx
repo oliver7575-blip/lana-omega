@@ -1,6 +1,7 @@
 'use client'
 
 import { createRoot, type Root } from 'react-dom/client'
+import { visibleInterval } from '@/lib/visible-interval'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cbApi } from './shared'
 import { btn, chip, headerGradient, priTeal } from './ui'
@@ -58,8 +59,8 @@ function Popup({ reservationId, guestName, onClose }: Props & { onClose: () => v
   // Keep the history fresh while the pop-up is open.
   useEffect(() => {
     if (!conv) return
-    const t = setInterval(() => load(conv), 8000)
-    return () => clearInterval(t)
+    const t = visibleInterval(() => load(conv), 8000)
+    return () => t()
   }, [conv, load])
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [msgs.length])
