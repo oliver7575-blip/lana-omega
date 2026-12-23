@@ -146,6 +146,22 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     }
   }
 
+  // Owner only: Costs, Templates and Rooms & rate plans (pages, their data, and changes to rooms/plans).
+  // Rates still reads the room/plan setup, so only writes to it are refused.
+  if (user && !isEmployee && (path.startsWith('/costs') || path.startsWith('/automations') || path.startsWith('/pms/rooms')
+      || path.startsWith('/api/costs') || path.startsWith('/api/automations') || (path.startsWith('/api/pms/setup') && !['GET', 'HEAD'].includes(request.method)))) {
+    const { data: tenantId } = await supabase.rpc('current_tenant_id')
+    const { data: me } = await supabase.from('staff_users').select('role').eq('auth_uid', user.id).eq('tenant_id', tenantId as string).maybeSingle()
+    // Observers keep their own read-only rules below; everyone else but the Owner is kept out.
+    if (me && me.role !== 'owner' && me.role !== 'observer') {
+      if (path.startsWith('/api/')) return NextResponse.json({ error: 'Only the Owner can open this.' }, { status: 403 })
+      const url = request.nextUrl.clone()
+      url.pathname = '/'
+      url.search = ''
+      return NextResponse.redirect(url)
+    }
+  }
+
   // Observers never see the Costs area (page or data).
   const observerBlockedPages = ['/settings', '/staff', '/email', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales', '/observer-log']
   if (isObserver && !path.startsWith('/api/') && observerBlockedPages.some((b) => path === b || path.startsWith(b + '/'))) {
