@@ -80,6 +80,8 @@ interface WaitlistToolInput {
   email: string
   phone: string
   dateRequested: string
+  checkIn?: string
+  checkOut?: string
   notes?: string
 }
 
@@ -301,6 +303,8 @@ export async function generateReply(
             type: 'string',
             description: 'The dates or date range the guest wants, as they described it',
           },
+          checkIn: { type: 'string', description: 'Arrival date as YYYY-MM-DD, when the guest gave one (work out the year from today)' },
+          checkOut: { type: 'string', description: 'Departure date as YYYY-MM-DD, when known' },
           notes: {
             type: 'string',
             description: 'Any other relevant detail the guest mentioned, optional',

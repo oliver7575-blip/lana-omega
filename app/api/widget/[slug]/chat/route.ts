@@ -259,6 +259,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       email: string
       phone: string
       dateRequested: string
+      checkIn?: string
+      checkOut?: string
       notes?: string
     }) => {
       const { error: insertError } = await supabase.from('waitlist_entries').insert({
@@ -268,6 +270,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         email: input.email,
         phone: input.phone,
         date_requested: input.dateRequested,
+        check_in: /^\d{4}-\d{2}-\d{2}$/.test(input.checkIn ?? '') ? input.checkIn : null,
+        check_out: /^\d{4}-\d{2}-\d{2}$/.test(input.checkOut ?? '') ? input.checkOut : null,
         notes: input.notes ?? null,
       })
 

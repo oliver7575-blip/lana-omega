@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import LiveRefresh from './LiveRefresh'
 import EnableNotifications from './EnableNotifications'
+import WaitlistCalendar from './WaitlistCalendar'
 import { setTheme, syncThemeFromAccount, useTheme } from '@/lib/theme'
 import { HOLO_BG } from '@/components/cloudbeds/ui'
 import {
@@ -107,6 +108,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   }, [bare, pathname, tick])
 
   useEffect(() => setOpen(false), [pathname])
+  const [waitOpen, setWaitOpen] = useState(false)
   useEffect(() => { if (!bare) syncThemeFromAccount() }, [bare])
 
   // Full-screen calendar: the side menu slides out when the pointer touches the left edge of the window
@@ -357,7 +359,12 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <div className="my-4 border-t border-line" />
 
       <div className="space-y-1">
-        {item('/waitlist', 'Waitlist', ListIcon, pathname.startsWith('/waitlist'))}
+        {/* Waitlist opens as a popup calendar (the /waitlist page shows the same thing). */}
+        <button type="button" onClick={() => { setOpen(false); setWaitOpen(true) }}
+          className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${waitOpen || pathname.startsWith('/waitlist') ? 'esc-nav-on bg-white/[0.05] text-white' : 'text-navy/80 hover:bg-white/[0.03] hover:text-navy'}`}>
+          <ListIcon className="shrink-0 opacity-80" />
+          <span className="flex-1">Waitlist</span>
+        </button>
         {!info?.readOnly && !isEmployee && item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
         {!info?.readOnly && !isEmployee && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
         {!info?.readOnly && !isEmployee && ownerItem('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
@@ -420,6 +427,11 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         </button>
       </div>
       {open && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setOpen(false)} />}
+      {waitOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-3" onClick={(e) => { if (e.target === e.currentTarget) setWaitOpen(false) }}>
+          <WaitlistCalendar onClose={() => setWaitOpen(false)} />
+        </div>
+      )}
       {focus && (
         <span className={`pointer-events-none fixed left-0 top-1/2 z-50 h-16 w-[3px] -translate-y-1/2 rounded-r-full bg-white/30 transition-opacity ${peek || pinned ? 'opacity-0' : 'opacity-100'}`} aria-hidden="true" />
       )}
