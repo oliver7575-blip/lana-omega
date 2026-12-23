@@ -191,11 +191,14 @@ html[data-brand='escalon'] .esc-today::after {
   border-radius: 50%;
   background: var(--esc-yellow);
 }
-/* Bookings: quiet concrete with a coloured edge (the channel); guests in house solid violet with a yellow IN */
+/* Bookings: lavender with a coloured edge (the channel); guests in house solid violet with a yellow IN */
 html[data-brand='escalon'] .esc-bar {
-  background: #e6e2d8 !important;
-  color: #23241f !important;
-  -webkit-text-fill-color: #23241f;
+  /* Lavender from the Escalón violet: clearly visible on the paper calendar, still lighter than in-house (solid violet). */
+  background: #d6c9ea !important;
+  outline: 1px solid #b8a3d8;
+  outline-offset: -1px;
+  color: #2a1f3d !important;
+  -webkit-text-fill-color: #2a1f3d;
   font-weight: 600;
   border-radius: 3px !important;
   box-shadow: inset 3px 0 0 #8c8676 !important;
