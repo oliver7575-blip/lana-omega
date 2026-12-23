@@ -1,7 +1,7 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { useCallback, useEffect, useState } from 'react'
-import { visibleInterval } from '@/lib/visible-interval'
 import { usePmsKind } from '@/components/usePmsKind'
 
 interface Req {
@@ -67,8 +67,7 @@ export default function PaymentsPage() {
   }, [])
   useEffect(() => {
     load()
-    const t = visibleInterval(load, 20_000)
-    return () => t()
+    return undefined
   }, [load])
 
   async function doLookup() {
@@ -120,6 +119,7 @@ export default function PaymentsPage() {
 
   return (
     <div className="w-full">
+      <LiveRefresh tables={['payment_requests', 'payment_events']} onChange={load} pollMs={60000} />
       <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Payments</h1>
       <p className="mt-1 text-sm text-navy/55">
         {pms === 'omega' ? (

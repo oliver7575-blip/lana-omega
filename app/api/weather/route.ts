@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 
 // Each hotel's own spot (tenants.booking_config.weather_location {lat, lon, name}); Zipolite, Oaxaca by default.
 // Open-Meteo first; when it refuses (its free tier has a daily limit that Vercel's shared servers can use up),
@@ -83,6 +84,14 @@ export async function GET() {
   const key = `${spot.lat},${spot.lon}`
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < 30 * 60 * 1000) return NextResponse.json(hit.data)
+  // Shared copy (all servers): one fetch per place per 30 minutes keeps us well inside the free weather limits.
+  const svc = createServiceClient()
+  const { data: shared } = await svc.from('weather_cache').select('data, fetched_at').eq('key', key).maybeSingle()
+  if (shared && Date.now() - Date.parse(shared.fetched_at as string) < 30 * 60 * 1000) {
+    const d = { ...(shared.data as WeatherData), place: spot.name }
+    cache.set(key, { at: Date.parse(shared.fetched_at as string), data: d })
+    return NextResponse.json(d)
+  }
   let data: WeatherData | null = null
   const errors: string[] = []
   for (const source of [fromOpenMeteo, fromMetNo]) {
@@ -91,9 +100,11 @@ export async function GET() {
   if (!data) {
     console.error('weather failed', errors.join(' | '))
     if (hit) return NextResponse.json(hit.data) // an older forecast beats none
+    if (shared) return NextResponse.json({ ...(shared.data as WeatherData), place: spot.name })
     return NextResponse.json({ error: 'Weather is unavailable right now' }, { status: 502 })
   }
   const out = { ...data, place: spot.name }
   cache.set(key, { at: Date.now(), data: out })
+  await svc.from('weather_cache').upsert({ key, data: out, fetched_at: new Date().toISOString() }).then(() => {}, () => {})
   return NextResponse.json(out)
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import Link from 'next/link'
 import { visibleInterval } from '@/lib/visible-interval'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -101,12 +102,11 @@ export default function PosPage() {
   useEffect(() => {
     const loadMenu = () => fetch('/api/pos/menu').then((r) => r.json()).then((j) => setItems((j.items ?? []).filter((i: Item) => i.active))).catch(() => {})
     loadMenu()
-    const m = visibleInterval(loadMenu, 20000) // stock levels follow the sales
+    const m = visibleInterval(loadMenu, 60000) // stock levels follow the sales (also live, below)
     fetch('/api/pos/settings').then((r) => r.json()).then((j) => { setTestMode(j.testMode !== false); if (typeof j.taxRate === 'number') setTaxRate(j.taxRate) })
     fetch('/api/pos/tables').then((r) => r.json()).then((j) => { setTables(j.tables ?? []); setRoomSpots(j.rooms ?? {}); if (Array.isArray(j.areas)) setAreas(j.areas) })
     loadTabs(); loadGuests()
-    const t = visibleInterval(loadTabs, 8000) // other devices' changes show up
-    return () => { t(); m() }
+    return () => { m() }
   }, [loadTabs, loadGuests])
 
   const tableName = (slot: number) => tables.find((t) => t.slot === slot)?.name ?? `Table ${slot}`
@@ -424,6 +424,8 @@ export default function PosPage() {
 
   return (
     <main style={{ touchAction: 'manipulation' }}>
+      {/* Other devices' changes show up instantly; a back-up check every 60 s. */}
+      <LiveRefresh tables={['pos_tabs', 'pos_items']} onChange={() => { loadTabs() }} pollMs={60000} />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-[0.35em]" style={{ color: C.oliveHi }}>Escalón</p>

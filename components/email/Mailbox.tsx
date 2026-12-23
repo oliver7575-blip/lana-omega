@@ -7,7 +7,7 @@ type Folder = 'inbox' | 'sent' | 'spam' | 'trash'
 interface Att { id: string; filename: string; content_type: string | null; size_bytes: number | null }
 interface InMail {
   kind: 'in'; id: string; at: string; folder: string
-  from_email: string | null; from_name: string | null; subject: string | null; body_text: string | null
+  from_email: string | null; from_name: string | null; subject: string | null; body_preview: string | null
   category: string; summary: string | null; status: 'new' | 'done'
   action: string | null; action_detail: string | null
   reply_text: string | null; reply_status: 'sent' | 'not_sent' | 'failed' | null; reply_detail: string | null
@@ -16,7 +16,7 @@ interface InMail {
 }
 interface OutMail {
   kind: 'out'; id: string; at: string; folder: string
-  to_email: string; cc: string | null; subject: string; body_text: string
+  to_email: string; cc: string | null; subject: string; body_preview: string | null
   reply_to_email_id: string | null; sent_by: string | null; status: string; error: string | null; read: true
 }
 type Mail = InMail | OutMail
@@ -44,9 +44,9 @@ const when = (iso: string) => {
 const key = (m: Mail) => `${m.kind}:${m.id}`
 /** Unread = not opened AND still needing someone: an email that was answered or handled never shows as unread. */
 const unread = (m: Mail) => m.kind === 'in' && !m.read && m.status !== 'done'
-const quote = (m: Mail) => {
+const quote = (m: Mail, body: string) => {
   const who = m.kind === 'in' ? `${m.from_name ? `${m.from_name} ` : ''}<${m.from_email ?? ''}>` : `To ${m.to_email}`
-  return `\n\n---------- Forwarded message ----------\nFrom: ${who}\nDate: ${new Date(m.at).toLocaleString()}\nSubject: ${m.subject ?? ''}\n\n${m.body_text ?? ''}`
+  return `\n\n---------- Forwarded message ----------\nFrom: ${who}\nDate: ${new Date(m.at).toLocaleString()}\nSubject: ${m.subject ?? ''}\n\n${body}`
 }
 
 /** Email: Inbox (handled emails stay, marked ✓), Outbox, Spam, Trash — with the batch tools of a normal email program. */
@@ -68,6 +68,16 @@ export default function Mailbox() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<string | null>(null)
 
+  const [bodies, setBodies] = useState<Record<string, string>>({})
+  /** The full text of one email (the list only has a preview); fetched once, when opened. */
+  async function fullBody(m: Mail): Promise<string> {
+    const k = key(m)
+    if (bodies[k] !== undefined) return bodies[k]
+    const r = await fetch(`/api/email/mailbox?item=${m.kind}:${m.id}`).then((x) => x.json()).catch(() => ({ body: m.body_preview ?? '' }))
+    const b = String(r.body ?? '')
+    setBodies((all) => ({ ...all, [k]: b }))
+    return b
+  }
   const [compose, setCompose] = useState<Compose | null>(null)
   const [sending, setSending] = useState(false)
   const [sendErr, setSendErr] = useState<string | null>(null)
@@ -99,7 +109,7 @@ export default function Mailbox() {
         if (cat !== 'all' && m.category !== cat) return false
       }
       if (!s) return true
-      const hay = m.kind === 'in' ? `${m.from_name} ${m.from_email} ${m.subject} ${m.body_text}` : `${m.to_email} ${m.cc} ${m.subject} ${m.body_text}`
+      const hay = m.kind === 'in' ? `${m.from_name} ${m.from_email} ${m.subject} ${m.body_preview}` : `${m.to_email} ${m.cc} ${m.subject} ${m.body_preview}`
       return hay.toLowerCase().includes(s)
     })
   }, [items, folder, show, cat, search])
@@ -144,9 +154,10 @@ export default function Mailbox() {
     setSendErr(null)
     setCompose({ title: `Reply to ${m.from_email}`, to: m.from_email ?? '', cc: '', subject: m.subject?.toLowerCase().startsWith('re:') ? m.subject : `Re: ${m.subject ?? ''}`, body: m.reply_status !== 'sent' && m.reply_text ? m.reply_text : '', signature: true, replyToId: m.id })
   }
-  function forward(m: Mail) {
+  async function forward(m: Mail) {
     setSendErr(null)
-    setCompose({ title: 'Forward', to: '', cc: '', subject: m.subject?.toLowerCase().startsWith('fwd:') ? m.subject : `Fwd: ${m.subject ?? ''}`, body: quote(m), signature: true })
+    const body = await fullBody(m)
+    setCompose({ title: 'Forward', to: '', cc: '', subject: m.subject?.toLowerCase().startsWith('fwd:') ? m.subject : `Fwd: ${m.subject ?? ''}`, body: quote(m, body), signature: true })
   }
   async function send() {
     if (!compose) return
@@ -307,7 +318,7 @@ export default function Mailbox() {
                 <div key={k} className={`${needs ? 'border-l-[3px] border-l-[#e0a23a]' : 'border-l-[3px] border-l-transparent'} ${handled && folder === 'inbox' ? 'bg-surface/10' : 'bg-surface/30'}`}>
                   <div className="flex items-start gap-2 px-2">
                     <input type="checkbox" checked={selected.has(k)} onChange={() => setSelected((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })} className="mt-4 shrink-0 accent-clay" aria-label="Select" />
-                    <button onClick={() => { setOpen(expanded ? null : k); if (!expanded && m.kind === 'in' && !m.read) markRead([m], true) }} className="flex w-full min-w-0 items-start gap-3 px-2 py-3 text-left hover:bg-surface/60">
+                    <button onClick={() => { setOpen(expanded ? null : k); if (!expanded) fullBody(m); if (!expanded && m.kind === 'in' && !m.read) markRead([m], true) }} className="flex w-full min-w-0 items-start gap-3 px-2 py-3 text-left hover:bg-surface/60">
                       {m.kind === 'in'
                         ? <span title={unread(m) ? 'Unread' : 'Read'} className={`mt-2 h-2 w-2 shrink-0 rounded-full ${unread(m) ? 'bg-[#ef4d3f]' : 'bg-transparent'}`} />
                         : <span className="mt-0.5 shrink-0 text-[13px]" aria-hidden>📤</span>}
@@ -349,7 +360,7 @@ export default function Mailbox() {
                       ) : (
                         <p className="text-xs text-navy/50">To {m.to_email}{m.cc ? ` · cc ${m.cc}` : ''} · {new Date(m.at).toLocaleString()} · by {m.sent_by}{m.status === 'failed' ? ` · ✗ not sent: ${m.error}` : ''}</p>
                       )}
-                      <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 font-sans text-sm text-navy/85">{m.body_text || '(empty)'}</pre>
+                      <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 font-sans text-sm text-navy/85">{(bodies[key(m)] ?? `${m.body_preview ?? ''}${(m.body_preview ?? '').length >= 300 ? '…' : ''}`) || '(empty)'}</pre>
                       {m.kind === 'in' && m.attachments.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {m.attachments.map((a) => (

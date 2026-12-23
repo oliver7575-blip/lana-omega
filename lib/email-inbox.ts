@@ -129,7 +129,11 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
             continue
           }
         }
-        const sorted = await sortEmail(fromEmail, from?.name ?? '', subject, text, parsed.headers)
+        // Plain bulk mail (newsletters, mailing lists) is filed as Automated without asking the AI.
+        // Never for OTA guest relays (Booking.com / Airbnb / Expedia), which can carry list headers but are real guests.
+        const sorted = isPlainBulk(fromEmail, parsed.headers)
+          ? { category: 'automated' as EmailCategory, summary: subject.slice(0, 140) }
+          : await sortEmail(fromEmail, from?.name ?? '', subject, text, parsed.headers)
         // No address to reply to at all (no sender, or a no-reply/mailer address with no other reply-to) —
         // there's nothing a person could do by email either, so it's handled from the start.
         const noWayToReply = !canReplyToAddress(replyTo || fromEmail)
@@ -314,6 +318,13 @@ Arrival times often appear inside Booking.com / Airbnb relayed guest messages �
 
 review — only when category is "review", else null:
 {"platform": "booking"|"airbnb"|"google"|"tripadvisor"|"expedia"|"direct"|other lowercase name, "guest_name": string or null, "rating": number or null, "rating_scale": the maximum of that rating (e.g. 10 for Booking, 5 for Airbnb/Google) or null, "sentiment": "positive"|"neutral"|"negative", "review_text": the guest's own words, as written, or null if the email only links to the review}`
+
+function isPlainBulk(fromEmail: string, headers: Map<string, unknown>): boolean {
+  if (/(booking\.com|airbnb\.|expedia|vrbo|hotels\.com|agoda)/i.test(fromEmail)) return false
+  if (headers.has('in-reply-to')) return false // a reply in a conversation is never bulk
+  const precedence = String(headers.get('precedence') ?? '').toLowerCase()
+  return headers.has('list-unsubscribe') && (['bulk', 'list', 'junk'].includes(precedence) || headers.has('list-id') || /^(no-?reply|newsletter|news|marketing|info|hello|mailer)/i.test(fromEmail))
+}
 
 async function sortEmail(fromEmail: string, fromName: string, subject: string, text: string, headers: Map<string, unknown>): Promise<Sorted> {
   const autoHints = ['list-unsubscribe', 'auto-submitted', 'precedence'].filter((h) => headers.has(h)).join(', ')
