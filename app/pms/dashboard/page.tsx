@@ -252,7 +252,9 @@ export default function DashboardPage() {
         </Card>
     ),
   }
-  const ids = [...order.filter((id) => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER.filter((id) => !order.includes(id))]
+  // Employees don't get the forward-looking sections (next 14 nights, channel mix, coming up).
+  const hidden = emp ? ['nights', 'channels', 'coming'] : []
+  const ids = [...order.filter((id) => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER.filter((id) => !order.includes(id))].filter((id) => !hidden.includes(id))
   function saveOrder(next: string[]) {
     setOrder(next)
     try { localStorage.setItem('esc-dashboard-order', JSON.stringify(next)) } catch {}
