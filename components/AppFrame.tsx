@@ -337,7 +337,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {!info?.readOnly && item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
         {!info?.readOnly && item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
         {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
-        {!info?.readOnly && ownerItem('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
+        {/* Integrations (and Channels under it): Owner only — hidden for every other role. */}
+        {!info?.readOnly && !notOwner && item('/integrations', 'Integrations', ShareIcon, pathname.startsWith('/integrations'))}
         {!info?.readOnly && !notOwner && info?.pms === 'omega' && <div className="ml-8 border-l border-line pl-2">
           {sub('/pms/channels', 'Channels', pathname.startsWith('/pms/channels'))}
         </div>}
