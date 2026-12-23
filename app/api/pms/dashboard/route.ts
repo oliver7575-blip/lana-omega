@@ -23,7 +23,7 @@ export async function GET() {
   const today = day(tz)
   const end14 = add(today, 14), end30 = add(today, 30)
 
-  const [resQ, roomsQ, blocksQ, cancelledQ, cleaningQ, emailsQ, escQ, payQ, maintQ, tabsQ, waitQ] = await Promise.all([
+  const [resQ, roomsQ, blocksQ, cancelledQ, cleaningQ, emailsQ, escQ, payQ, maintQ, tabsQ] = await Promise.all([
     db.from('pms_reservations')
       .select('id, code, status, source, check_in, check_out, guest_name, estimated_arrival, total, ota_collects, created_at, adults, children, pms_reservation_rooms(room_id, room_type_id, price_total, pms_rooms(name), pms_room_types(name))')
       .eq('tenant_id', tenantId).in('status', ACTIVE).lte('check_in', end30).gte('check_out', add(today, -1)).limit(2000),
@@ -36,7 +36,6 @@ export async function GET() {
     db.from('payment_requests').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['needs_review', 'paid_unverified']),
     db.from('maintenance_tasks').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('priority', 'urgent').not('status', 'in', '(done,cancelled)'),
     db.from('pos_tabs').select('id, items').eq('tenant_id', tenantId).eq('status', 'open'),
-    db.from('waitlist_entries').select('check_in').eq('tenant_id', tenantId).gte('check_in', today).order('check_in').limit(200),
   ])
   const res = (resQ.data ?? []) as unknown as Res[]
   const rooms = roomsQ.data ?? []
@@ -94,8 +93,6 @@ export async function GET() {
   const coming = live.filter((r) => r.check_in > today && r.check_in <= end14).sort((a, b) => a.check_in.localeCompare(b.check_in)).slice(0, 12)
     .map((r) => ({ id: r.id, code: r.code, name: r.guest_name, checkIn: r.check_in, nights: nightsBetween(r.check_in, r.check_out), room: roomsOf(r), source: r.source, due: balance(r) > 0 }))
 
-  const wait: Record<string, number> = {}
-  for (const w of waitQ.data ?? []) if (w.check_in) wait[w.check_in as string] = (wait[w.check_in as string] ?? 0) + 1
 
   const openTabs = (tabsQ.data ?? []).filter((x) => Array.isArray(x.items) && (x.items as unknown[]).length > 0).length
   const due = arrivals.filter((a) => a.balance > 0).length
@@ -108,7 +105,7 @@ export async function GET() {
     needs: { emails: emailsQ.count ?? 0, escalations: escQ.count ?? 0, payments: payQ.count ?? 0, balancesDue: due, roomsNotReady: notReady, urgentMaintenance: maintQ.count ?? 0 },
     activity: { booked: bookedToday.length, cancelled: cancelledToday, roomNights: bookedToday.reduce((s, r) => s + nightsBetween(r.check_in, r.check_out) * r.pms_reservation_rooms.length, 0), revenue: bookedToday.reduce((s, r) => s + Number(r.total ?? 0), 0) },
     next14, avgRate: soldNights ? Math.round(roomRevenue / soldNights) : null,
-    channels: mix, coming, waitlist: Object.entries(wait).slice(0, 6).map(([d, n]) => ({ day: d, count: n })),
+    channels: mix, coming,
     bar: { openTabs },
   })
 }

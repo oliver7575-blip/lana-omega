@@ -15,9 +15,9 @@ interface Dash {
   avgRate: number | null
   channels: Record<string, number>
   coming: { id: string; code: string; name: string; checkIn: string; nights: number; room: string; source: string; due: boolean }[]
-  waitlist: { day: string; count: number }[]
   bar: { openTabs: number }
 }
+interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
 
 const VIOLET = '#5e3d8f', MAROON = '#7b2333', INK = '#2a2333', MUTE = '#6b6478', LINE = '#e6e0d6', CARD = '#ffffff'
@@ -44,6 +44,8 @@ export default function DashboardPage() {
   const [role, setRole] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [tab, setTab] = useState<'arrivals' | 'departures' | 'stayovers'>('arrivals')
+  const [wx, setWx] = useState<Weather | null>(null)
+  useEffect(() => { fetch('/api/weather').then((r) => (r.ok ? r.json() : null)).then((j) => j && setWx(j)).catch(() => {}) }, [])
 
   const load = useCallback(async () => {
     try {
@@ -220,21 +222,42 @@ export default function DashboardPage() {
             </ul>
           )}
         </Card>
-        <Card title="Waitlist" sub="people waiting">
-          {d.waitlist.length === 0 ? <p className="text-[13px]" style={{ color: MUTE }}>Nobody waiting.</p> : (
-            <ul className="text-[12.5px]">
-              {d.waitlist.map((w) => (
-                <li key={w.day} className="flex items-center justify-between py-1" style={{ borderTop: `1px solid ${LINE}` }}>
-                  <span>{fmtDate(w.day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                  <span className="flex items-center gap-1" style={{ color: '#d6343b' }}>📍 {w.count}</span>
-                </li>
-              ))}
-            </ul>
+        <Card title="Weather" sub={wx?.place ? wx.place : undefined}>
+          {!wx ? <p className="text-[13px]" style={{ color: MUTE }}>Loading…</p> : (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="text-[26px] leading-none" aria-hidden>{sky(wx.now.code).icon}</span>
+                <span><b className="text-[20px] font-semibold">{Math.round(wx.now.temp)}°</b> <span className="text-[12.5px]" style={{ color: MUTE }}>now · {sky(wx.now.code).text}</span></span>
+              </div>
+              <ul className="mt-2 text-[12.5px]">
+                {wx.days.slice(1, 4).map((w) => (
+                  <li key={w.date} className="flex items-center justify-between py-1" style={{ borderTop: `1px solid ${LINE}` }}>
+                    <span className="w-20" style={{ color: MUTE }}>{fmtDate(w.date, { weekday: 'short', day: 'numeric' })}</span>
+                    <span aria-hidden>{sky(w.code).icon}</span>
+                    <span>{Math.round(w.max)}° <span style={{ color: MUTE }}>/ {Math.round(w.min)}°</span></span>
+                    <span className="w-12 text-right" style={{ color: w.rain >= 40 ? '#2f7fb5' : MUTE }}>{w.rain}% 💧</span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Card>
       </div>
     </div>
   )
+}
+
+function sky(code: number): { icon: string; text: string } {
+  if (code === 0) return { icon: '☀️', text: 'Sunny' }
+  if (code === 1) return { icon: '🌤️', text: 'Mostly sunny' }
+  if (code === 2) return { icon: '⛅', text: 'Partly cloudy' }
+  if (code === 3) return { icon: '☁️', text: 'Cloudy' }
+  if (code === 45 || code === 48) return { icon: '🌫️', text: 'Fog' }
+  if (code >= 51 && code <= 57) return { icon: '🌦️', text: 'Drizzle' }
+  if (code >= 61 && code <= 67) return { icon: '🌧️', text: 'Rain' }
+  if (code >= 80 && code <= 82) return { icon: '🌦️', text: 'Showers' }
+  if (code >= 95) return { icon: '⛈️', text: 'Thunderstorm' }
+  return { icon: '🌤️', text: 'Fair' }
 }
 
 function Tile({ label, value, href }: { label: string; value: string; href?: string }) {
