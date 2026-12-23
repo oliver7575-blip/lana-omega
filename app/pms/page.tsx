@@ -138,6 +138,8 @@ export default function PmsCalendarPage() {
   useEffect(load, [load])
 
   const winFrom = data?.from ?? from
+  // The room column is just wide enough for the longest room-type name on one line (11 px caps ≈ 7.6 px a letter).
+  const labelW = Math.min(340, Math.max(150, Math.ceil(Math.max(0, ...(data?.roomTypes ?? []).map((t) => t.name.length)) * 7.6) + 20))
   const dates = Array.from({ length: DAYS }, (_, i) => addDays(winFrom, i))
 
   // After each load, put the anchor day at the left edge (keeps the view still when a week block is added).
@@ -156,14 +158,14 @@ export default function PmsCalendarPage() {
     const idx = Math.min(DAYS - 1, Math.max(0, Math.floor(el.scrollLeft / DAY_W)))
     setViewDay(dates[idx])
     if (loading.current) return
-    const visible = Math.ceil((el.clientWidth - 150) / DAY_W)
+    const visible = Math.ceil((el.clientWidth - labelW) / DAY_W)
     if (idx < 5) { anchor.current = dates[idx]; setFrom(addDays(winFrom, -SHIFT)) }
     else if (idx + visible > DAYS - 5) { anchor.current = dates[idx]; setFrom(addDays(winFrom, SHIFT)) }
   }
   function goTo(day: string) {
     const el = scroller.current
     const idx = Math.round(nightsBetween(winFrom, day))
-    const visible = el ? Math.ceil((el.clientWidth - 150) / DAY_W) : 21
+    const visible = el ? Math.ceil((el.clientWidth - labelW) / DAY_W) : 21
     if (el && data && idx >= 5 && idx + visible <= DAYS - 5) el.scrollTo({ left: idx * DAY_W, behavior: 'smooth' })
     else { anchor.current = day; setFrom(addDays(day, -SHIFT)) }
   }
@@ -219,7 +221,7 @@ export default function PmsCalendarPage() {
       load()
     } catch (e) { setError((e as Error).message) }
   }
-  const cols = `150px repeat(${DAYS}, ${DAY_W}px)`
+  const cols = `${labelW}px repeat(${DAYS}, ${DAY_W}px)`
 
   function bar(b: Booking, key: string) {
     const start = b.checkIn < winFrom ? 0 : dates.indexOf(b.checkIn)
@@ -351,8 +353,7 @@ export default function PmsCalendarPage() {
               return (
                 <div key={t.id}>
                   <div className="grid bg-white/[0.03]" style={{ gridTemplateColumns: cols }}>
-                    <div className="px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-navy/70">{t.name}
-                      <span className="ml-1 font-normal normal-case tracking-normal text-navy/40">price / night →</span>
+                    <div title={t.name} className="truncate whitespace-nowrap px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-navy/70">{t.name}
                     </div>
                     {dates.map((d) => {
                       const r = data.rates.find((x) => x.room_type_id === t.id && x.night === d)
