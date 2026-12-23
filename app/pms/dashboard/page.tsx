@@ -120,7 +120,7 @@ export default function DashboardPage() {
             <>
               <Tile label="Rooms · paid today" value={money(roomsToday)} />
               <Tile label="Bar · paid today" value={money(barToday)} />
-              <Tile label="Cash in the drawer" value={money(cash?.totals.all.cash ?? 0)} />
+              <Tile label="Total paid today" value={money(roomsToday + barToday)} />
               <Tile label="Open bar tabs" value={String(d.bar.openTabs)} href="/pos" />
             </>
           ) : (

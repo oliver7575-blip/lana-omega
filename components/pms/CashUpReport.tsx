@@ -51,7 +51,7 @@ export default function CashUpReport() {
       period: `${long(rep.from)}${rep.to !== rep.from ? ` – ${long(rep.to)}` : ''} · ${rep.bar ? 'rooms + bar' : 'rooms only'}`,
       notes: 'OTA = stays the channel collects (by arrival day), not money in hand · amounts in MXN',
       file: `cash-up-${rep.from}_${rep.to}${rep.bar ? '' : '-rooms-only'}.pdf`,
-      kpis: [...ms.map((m) => [LABEL[m], money(rep.totals.all[m])] as [string, string]), ['Received (without OTA)', money(received)], ['Cash in the drawer', money(rep.totals.all.cash)]],
+      kpis: [...ms.map((m) => [LABEL[m], money(rep.totals.all[m])] as [string, string]), ['Received (without OTA)', money(received)]],
       tables: [
         { title: 'By method', head: ['Method', 'Rooms', ...(rep.bar ? ['Bar'] : []), 'Total'],
           rows: ms.map((m) => [LABEL[m], money(rep.totals.room[m] + rep.totals.ota[m]), ...(rep.bar ? [money(rep.totals.bar[m])] : []), money(rep.totals.all[m])]) },
@@ -107,7 +107,6 @@ export default function CashUpReport() {
             <div className="rounded-lg border border-line bg-surface/60 p-3">
               <p className="text-[11px] uppercase tracking-wide text-navy/55">Received (without OTA)</p>
               <p className="mt-1 text-[20px] font-bold tabular-nums text-white">{money(inHand)}</p>
-              <p className="text-[11px] text-navy/50">Cash in the drawer: {money(rep.totals.all.cash)}</p>
             </div>
           </div>
           {!methods.length && <p className="mt-3 text-navy/55">No payments in this period.</p>}
