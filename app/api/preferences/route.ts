@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
 // Per-user view preferences, kept on the staff member's own record so they follow them across browsers.
-const KEYS = new Set(['calendar_room_type_order', 'dashboard_order', 'theme'])
+const KEYS = new Set(['calendar_room_type_order', 'dashboard_order', 'pms_dashboard_order', 'theme'])
 
 async function me() {
   const supabase = await createClient()

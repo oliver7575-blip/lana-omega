@@ -22,6 +22,9 @@ interface Cash { totals: { room: Record<string, number>; bar: Record<string, num
 
 const VIOLET = '#5e3d8f', MAROON = '#7b2333', INK = '#2a2333', MUTE = '#6b6478', LINE = '#e6e0d6', CARD = '#ffffff'
 const CHAN: Record<string, string> = { booking_com: '#2f5fb5', airbnb: '#c94f5a', expedia: '#b8860b', direct: '#5e3d8f', walk_in: '#7d8a3c', phone: '#7d8a3c', other: '#8a8295' }
+// Sections, their width in the 4-column grid, and the default order.
+const DEFAULT_ORDER = ['numbers', 'needs', 'money', 'guests', 'nights', 'activity', 'channels', 'coming', 'weather']
+const SPAN: Record<string, 'full' | 'half' | 'quarter'> = { numbers: 'full', needs: 'half', money: 'half', guests: 'half', nights: 'half', activity: 'quarter', channels: 'quarter', coming: 'quarter', weather: 'quarter' }
 const sum = (o?: Record<string, number>) => Object.values(o ?? {}).reduce((s, n) => s + Number(n || 0), 0)
 
 function Card({ title, sub, children, accent, right }: { title: string; sub?: string; children: React.ReactNode; accent?: string; right?: React.ReactNode }) {
@@ -44,6 +47,12 @@ export default function DashboardPage() {
   const [role, setRole] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [tab, setTab] = useState<'arrivals' | 'departures' | 'stayovers'>('arrivals')
+  const [order, setOrder] = useState<string[]>(DEFAULT_ORDER)
+  const [dragId, setDragId] = useState<string | null>(null)
+  useEffect(() => {
+    try { const l = JSON.parse(localStorage.getItem('esc-dashboard-order') ?? '[]'); if (Array.isArray(l) && l.length) setOrder(l.map(String)) } catch {}
+    fetch('/api/preferences').then((r) => r.json()).then((j) => { const v = j.preferences?.pms_dashboard_order; if (Array.isArray(v) && v.length) setOrder(v.map(String)) }).catch(() => {})
+  }, [])
   const [wx, setWx] = useState<Weather | null>(null)
   const [wxErr, setWxErr] = useState(false)
   useEffect(() => { fetch('/api/weather').then((r) => (r.ok ? r.json() : null)).then((j) => (j ? setWx(j) : setWxErr(true))).catch(() => setWxErr(true)) }, [])
@@ -86,18 +95,9 @@ export default function DashboardPage() {
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
   const long = new Date(`${d.today}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 
-  return (
-    <div className="w-full" style={{ color: INK }}>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight">Dashboard</h1>
-          <p className="text-[12.5px]" style={{ color: MUTE }}>{long} · updates every minute</p>
-        </div>
-        <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LINE}`, background: CARD }}>↻ Refresh</button>
-      </div>
-
-      {/* A: today's numbers */}
-      <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+  const blocks: Record<string, React.ReactNode> = {
+    numbers: (
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {tiles.map((x) => (
           <div key={x.label} className="rounded-xl px-4 py-3" style={{ background: CARD, border: `1px solid ${LINE}` }}>
             <p className="text-[26px] font-semibold leading-none" style={{ color: x.color }}>{x.n}</p>
@@ -105,9 +105,8 @@ export default function DashboardPage() {
           </div>
         ))}
       </div>
-
-      {/* B: needs you now + money */}
-      <div className="grid gap-3 lg:grid-cols-2">
+    ),
+    needs: (
         <Card title="Needs you now" accent={MAROON} right={<span className="rounded-full px-2 text-[12px] font-semibold" style={{ background: needTotal ? '#f5e6e9' : '#e9f4ec', color: needTotal ? MAROON : '#27603d' }}>{needTotal || 'All clear ✓'}</span>}>
           <ul>
             {needs.map((x) => {
@@ -128,7 +127,9 @@ export default function DashboardPage() {
             })}
           </ul>
         </Card>
-        <div className="grid grid-cols-2 gap-3">
+    ),
+    money: (
+        <div className="grid h-full grid-cols-2 gap-3">
           {canMoney ? (
             <>
               <Tile label="Rooms · paid today" value={money(roomsToday)} />
@@ -145,9 +146,8 @@ export default function DashboardPage() {
             </>
           )}
         </div>
-      </div>
-
-      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+    ),
+    guests: (
         <Card title="Today's guests" right={
           <div className="flex rounded-full p-0.5 text-[12px]" style={{ border: `1px solid ${LINE}` }}>
             {(['arrivals', 'departures', 'stayovers'] as const).map((k) => (
@@ -173,6 +173,8 @@ export default function DashboardPage() {
             </ul>
           )}
         </Card>
+    ),
+    nights: (
         <Card title="Next 14 nights" sub={`${d.totals.rooms} rooms${d.avgRate ? ` · avg ${money(d.avgRate)} / night` : ''}`}>
           <div className="flex h-[110px] items-end gap-1">
             {d.next14.map((n) => (
@@ -184,9 +186,8 @@ export default function DashboardPage() {
             ))}
           </div>
         </Card>
-      </div>
-
-      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+    ),
+    activity: (
         <Card title="Today's activity">
           <dl className="grid grid-cols-2 gap-y-1 text-[13px]">
             <dt style={{ color: MUTE }}>Booked today</dt><dd className="text-right font-medium">{d.activity.booked}</dd>
@@ -195,6 +196,8 @@ export default function DashboardPage() {
             {canMoney && <><dt style={{ color: MUTE }}>Booking value</dt><dd className="text-right font-medium">{money(d.activity.revenue)}</dd></>}
           </dl>
         </Card>
+    ),
+    channels: (
         <Card title="Where bookings come from" sub="next 30 days">
           {chanTotal === 0 ? <p className="text-[13px]" style={{ color: MUTE }}>No stays yet.</p> : (
             <>
@@ -209,6 +212,8 @@ export default function DashboardPage() {
             </>
           )}
         </Card>
+    ),
+    coming: (
         <Card title="Coming up" sub="next 14 days">
           {d.coming.length === 0 ? <p className="text-[13px]" style={{ color: MUTE }}>No arrivals.</p> : (
             <ul className="text-[12.5px]">
@@ -223,6 +228,8 @@ export default function DashboardPage() {
             </ul>
           )}
         </Card>
+    ),
+    weather: (
         <Card title="Weather" sub={wx?.place ? wx.place : undefined}>
           {!wx ? <p className="text-[13px]" style={{ color: MUTE }}>{wxErr ? 'Weather is unavailable right now.' : 'Loading…'}</p> : (
             <>
@@ -243,6 +250,44 @@ export default function DashboardPage() {
             </>
           )}
         </Card>
+    ),
+  }
+  const ids = [...order.filter((id) => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER.filter((id) => !order.includes(id))]
+  function saveOrder(next: string[]) {
+    setOrder(next)
+    try { localStorage.setItem('esc-dashboard-order', JSON.stringify(next)) } catch {}
+    fetch('/api/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'pms_dashboard_order', value: next }) }).catch(() => {})
+  }
+  function moveBlock(from: string, to: string) {
+    if (from === to) return
+    const next = ids.filter((x) => x !== from)
+    next.splice(next.indexOf(to), 0, from)
+    saveOrder(next)
+  }
+  function stepBlock(id: string, dir: -1 | 1) {
+    const next = [...ids]; const i = next.indexOf(id); const j = i + dir
+    if (j < 0 || j >= next.length) return
+    ;[next[i], next[j]] = [next[j], next[i]]
+    saveOrder(next)
+  }
+
+  return (
+    <div className="w-full" style={{ color: INK }}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight">Dashboard</h1>
+          <p className="text-[12.5px]" style={{ color: MUTE }}>{long} · updates every minute</p>
+        </div>
+        <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LINE}`, background: CARD }}>↻ Refresh</button>
+      </div>
+
+      <p className="mb-2 text-[11.5px]" style={{ color: MUTE }}>Drag a section by its ⋮⋮ tab (or use ▲ ▼) to put it where you want. Your order is saved for you.</p>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {ids.map((id, i) => (
+          <Movable key={id} id={id} span={SPAN[id]} first={i === 0} last={i === ids.length - 1} dragId={dragId} setDragId={setDragId} onMove={moveBlock} onStep={stepBlock}>
+            {blocks[id]}
+          </Movable>
+        ))}
       </div>
     </div>
   )
@@ -259,6 +304,34 @@ function sky(code: number): { icon: string; text: string } {
   if (code >= 80 && code <= 82) return { icon: '🌦️', text: 'Showers' }
   if (code >= 95) return { icon: '⛈️', text: 'Thunderstorm' }
   return { icon: '🌤️', text: 'Fair' }
+}
+
+/** A dashboard section with a tab on top: drag the ⋮⋮ to move it, or ▲ ▼ to step it. */
+function Movable({ id, span, first, last, dragId, setDragId, onMove, onStep, children }: {
+  id: string; span: 'full' | 'half' | 'quarter'; first: boolean; last: boolean; dragId: string | null; setDragId: (v: string | null) => void
+  onMove: (from: string, to: string) => void; onStep: (id: string, dir: -1 | 1) => void; children: React.ReactNode
+}) {
+  const [over, setOver] = useState(false)
+  const btn = 'flex h-5 w-5 items-center justify-center rounded-full text-[10px] leading-none hover:bg-black/5 disabled:opacity-25'
+  const cols = span === 'full' ? 'md:col-span-2 xl:col-span-4' : span === 'half' ? 'md:col-span-2 xl:col-span-2' : ''
+  return (
+    <div
+      className={`group relative min-w-0 pt-2 ${cols} ${dragId === id ? 'opacity-50' : ''} [&>section]:h-full`}
+      style={over && dragId && dragId !== id ? { outline: `2px dashed ${VIOLET}`, outlineOffset: 2, borderRadius: 14 } : undefined}
+      onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(true) } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); if (dragId) onMove(dragId, id); setDragId(null) }}
+    >
+      <div className="absolute left-1/2 top-0 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full px-1.5 py-0.5 opacity-70 transition group-hover:opacity-100"
+        style={{ background: '#ece6f5', color: VIOLET, border: '1px solid #d8cdea' }}>
+        <button disabled={first} onClick={() => onStep(id, -1)} className={btn} aria-label="Move up">▲</button>
+        <span draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); setDragId(id) }} onDragEnd={() => setDragId(null)}
+          title="Drag to move" className="cursor-grab select-none px-1 text-[12px] leading-none active:cursor-grabbing" aria-hidden="true">⋮⋮</span>
+        <button disabled={last} onClick={() => onStep(id, 1)} className={btn} aria-label="Move down">▼</button>
+      </div>
+      {children}
+    </div>
+  )
 }
 
 function Tile({ label, value, href }: { label: string; value: string; href?: string }) {
