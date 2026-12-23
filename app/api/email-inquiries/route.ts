@@ -16,6 +16,7 @@ export async function GET(request: Request) {
     .from('inbound_emails')
     .select('id, from_email, from_name, subject, body_text, received_at, category, summary, status, action, action_detail, reply_text, reply_status, reply_detail')
     .neq('category', 'review')
+    .eq('folder', 'inbox')
     .order('received_at', { ascending: false })
     .limit(300)
   if (!showAutomated) q = q.neq('category', 'automated')

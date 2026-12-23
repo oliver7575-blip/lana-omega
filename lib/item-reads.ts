@@ -14,7 +14,7 @@ export async function readIds(supabase: SupabaseClient, staffId: string, kind: R
 /** Sidebar bubbles: unread emails to handle, and unread reviews. */
 export async function unreadCounts(supabase: SupabaseClient, staffId: string): Promise<{ emails: number; reviews: number }> {
   const [{ data: emails }, { data: reviews }, readEmails, readReviews] = await Promise.all([
-    supabase.from('inbound_emails').select('id').in('category', EMAIL_NEEDS_ATTENTION).eq('status', 'new').limit(1000),
+    supabase.from('inbound_emails').select('id').in('category', EMAIL_NEEDS_ATTENTION).eq('status', 'new').eq('folder', 'inbox').limit(1000),
     supabase.from('reviews').select('id').eq('status', 'new').limit(1000),
     readIds(supabase, staffId, 'email'),
     readIds(supabase, staffId, 'review'),

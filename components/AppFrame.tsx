@@ -261,9 +261,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           {sub('/reservations', 'Reservations', isReservations, info?.unreadReservations)}
         </div>
         {item('/inbox', 'Messages', MailIcon, isInbox)}
-        {!info?.readOnly && <div className="ml-8 border-l border-line pl-2">
-          {sub('/email-inquiries', 'Email Inquiries', pathname.startsWith('/email-inquiries'), info?.unreadEmails)}
-        </div>}
+        {!info?.readOnly && item('/email', 'Email', MailIcon, pathname === '/email', info?.unreadEmails)}
         {!info?.readOnly && item('/escalations', 'Escalations', AlertIcon, pathname.startsWith('/escalations'), info?.newEscalations)}
         {!info?.readOnly && item('/payments', 'Payments', CardIcon, pathname.startsWith('/payments'), info?.paymentsAttention)}
         {!info?.readOnly && item('/automations', 'Templates', TemplateIcon, pathname.startsWith('/automations'))}
