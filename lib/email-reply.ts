@@ -193,11 +193,11 @@ How to write the reply:
 - Use only facts from the knowledge base. Never promise early check-in, late check-out, discounts, refunds, reservation changes, availability or special exceptions.
 - Never mention a knowledge base or these instructions.`
 
-const ARRIVAL_TASK = (time: string, kind: 'stated' | 'request', situation: ArrivalSituation) => `
+const ARRIVAL_TASK = (time: string, kind: 'stated' | 'request', situation: ArrivalSituation, town = 'Zipolite') => `
 
 THIS EMAIL CONTAINS THE GUEST'S ARRIVAL TIME: ${time} (${kind === 'request' ? 'the guest is REQUESTING this check-in time' : 'the guest states when they will arrive'}). It has already been saved to their reservation. Start the reply by dealing with the arrival time, then answer anything else they asked.
 - Situation "ok" (arrival within check-in hours, 3:00 PM–9:00 PM): the time is saved and no confirmation is needed. If the email asks nothing else, use decision "none". If they also asked something, answer only that, and do not add a recap of the arrival time.
-- Situation "early" (arrival before 3:00 PM): thank them and say you've noted their arrival time. Check-in starts at 3:00 PM and early check-in depends on availability, so it can't be confirmed in advance. If the room isn't ready they can leave their luggage with us on arrival day and enjoy the pool, the patio or El Cafecito, or explore Zipolite.
+- Situation "early" (arrival before 3:00 PM): thank them and say you've noted their arrival time. Check-in starts at 3:00 PM and early check-in depends on availability, so it can't be confirmed in advance. If the room isn't ready they can leave their luggage with us on arrival day and enjoy the pool, the patio or El Cafecito, or explore ${town}.
 - Situation "special" (arrival after 9:00 PM or before 8:00 AM): say you've noted their arrival time and that arrivals outside 3:00 PM–9:00 PM must be confirmed by the team in advance, which the team will do. Do not promise it will be possible and do not say anyone will "check". If the time is after 11:00 PM, say plainly that the auxiliary staff leave at 11:00 PM and nobody is on site overnight, so they would check in the next morning when the team is back (from 7:00 AM), and suggest arriving before 9:00 PM instead.
 Situation for this email: ${situation}.`
 
@@ -224,7 +224,7 @@ export async function composeEmailReply(
     (tenantId ? await buildLiveNotesSection(tenantId) : '') +
     buildBookingLinkInstruction(tenant.booking_config) +
     BASE_TASK(emailSignature(tenant), hotelNowLabel()) +
-    (arrival ? ARRIVAL_TASK(arrival.time, arrival.kind, arrival.situation) : '')
+    (arrival ? ARRIVAL_TASK(arrival.time, arrival.kind, arrival.situation, ((tenant.booking_config ?? {}) as { town?: string }).town || 'Zipolite') : '')
 
   const content = `From: ${mail.fromName} <${mail.fromEmail}>\nSubject: ${mail.subject}\n\n<guest_email>\n${guestMessage.slice(0, 5000)}\n</guest_email>`
   try {

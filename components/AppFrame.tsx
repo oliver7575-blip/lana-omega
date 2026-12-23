@@ -36,6 +36,7 @@ interface ShellInfo {
   readOnly?: boolean
   role?: string
   tenantName: string
+  town?: string
   tenantId?: string
   tenants?: { id: string; name: string }[]
   pms?: 'cloudbeds' | 'lodgify' | 'omega' | null
@@ -268,7 +269,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
                 )}
                 <span>
                   <span className="block font-display text-[20px] leading-tight text-white">{info.tenantName}</span>
-                  <span className="block text-[11px] text-navy/60">Zipolite · PMS</span>
+                  <span className="block text-[11px] text-navy/60">{info.town ?? ''} · PMS</span>
                 </span>
               </>
             )}

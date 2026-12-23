@@ -35,6 +35,7 @@ export async function GET() {
     readOnly: staff.role === 'observer',
     role: staff.role,
     tenantName: tenant?.name ?? '',
+    town: ((tenant?.booking_config ?? {}) as { town?: string }).town || 'Zipolite',
     // Panel logo: the sidebar shows the name, the logo or both; the image itself comes from /api/panel-logo-img?v=…
     ...(() => {
       const cfg = (tenant?.booking_config ?? {}) as { panel_logo?: string; panel_logo_mode?: string }
