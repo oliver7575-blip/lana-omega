@@ -86,10 +86,14 @@ export async function GET(req: Request) {
     byEmail.set(a.email_id as string, [...(byEmail.get(a.email_id as string) ?? []), { id: a.id, filename: a.filename, content_type: a.content_type, size_bytes: a.size_bytes }])
   }
   const ignored = await loadIgnored(db, tenantId).catch(() => [])
+  // "Lana off" per sender (email_lana_off) — only where this database has it.
+  const { data: offRows, error: offErr } = await db.from('email_lana_off').select('address').eq('tenant_id', tenantId)
+  const lanaOff = offErr ? null : new Set((offRows ?? []).map((r) => String(r.address)))
   const items = [
     ...inbound
       .filter((e) => folder !== 'inbox' || !matchesIgnored(ignored, { email: e.from_email as string | null }))
-      .map((e) => ({ kind: 'in' as const, ...e, at: e.received_at, read: reads.has(e.id as string), attachments: byEmail.get(e.id as string) ?? [] })),
+      .map((e) => ({ kind: 'in' as const, ...e, at: e.received_at, read: reads.has(e.id as string), attachments: byEmail.get(e.id as string) ?? [],
+        ...(lanaOff ? { lana_off: lanaOff.has(String(e.from_email ?? '').toLowerCase()) } : {}) })),
     ...outbound.map((e) => ({ kind: 'out' as const, ...e, at: e.sent_at, read: true })),
   ].sort((a, b) => String(b.at).localeCompare(String(a.at)))
 

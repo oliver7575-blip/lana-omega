@@ -11,6 +11,7 @@ interface InMail {
   action: string | null; action_detail: string | null
   reply_text: string | null; reply_status: 'sent' | 'not_sent' | 'failed' | null; reply_detail: string | null
   read: boolean; attachments: Att[]
+  lana_off?: boolean
 }
 interface OutMail {
   kind: 'out'; id: string; at: string; folder: string
@@ -121,6 +122,15 @@ export default function Mailbox() {
     setItems((all) => all.map((m) => (m.kind === 'in' && ids.includes(m.id) ? { ...m, read } : m)))
     setSelected(new Set())
     await fetch('/api/item-reads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'email', ids, read }) })
+  }
+  async function toggleLana(m: InMail) {
+    const sender = (m.from_email ?? '').toLowerCase()
+    if (!sender) return
+    const off = !m.lana_off
+    setItems((all) => all.map((x) => (x.kind === 'in' && (x.from_email ?? '').toLowerCase() === sender ? { ...x, lana_off: off } : x)))
+    const r = await fetch('/api/email-inquiries/lana', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ address: sender, off }) })
+    if (!r.ok) { setItems((all) => all.map((x) => (x.kind === 'in' && (x.from_email ?? '').toLowerCase() === sender ? { ...x, lana_off: !off } : x))); setFlash('Could not change Lana for this sender') }
+    else setFlash(off ? `Lana won't answer ${sender}` : `Lana answers ${sender} again`)
   }
   async function ignoreSender(m: InMail) {
     if (!m.from_email || !confirm(`Ignore ${m.from_email}? Their emails leave the panel and future ones are not saved or answered. You can undo it in Settings → Ignored senders.`)) return
@@ -314,6 +324,7 @@ export default function Mailbox() {
                           <span className="min-w-0 truncate text-sm text-navy/85">{m.kind === 'in' && m.attachments.length > 0 && <span className="mr-1">📎</span>}{m.kind === 'out' && m.reply_to_email_id ? '↩ ' : ''}{m.subject}</span>
                         </span>
                         {m.kind === 'in' && m.summary && <span className="mt-0.5 block truncate text-xs text-navy/55">{m.summary}</span>}
+                        {m.kind === 'in' && m.lana_off && <span className="mt-0.5 block text-[11px] text-amber-300">⏸ Lana is off for this sender</span>}
                         {m.kind === 'in' && handled && m.reply_status === 'sent' && <span className="mt-0.5 block truncate text-[11px] text-emerald-300/80">✉ {m.reply_detail ?? 'Answered'}</span>}
                       </span>
                     </button>
@@ -360,6 +371,11 @@ export default function Mailbox() {
                         {folder === 'spam' && <button onClick={() => act([m], 'notspam', {}, 'Moved back to Inbox')} className={btn}>Not spam</button>}
                         {folder !== 'trash' ? <button onClick={() => act([m], 'trash', {}, 'Moved to Trash')} className={`${btn} text-red-300`}>🗑 Trash</button>
                           : <button onClick={() => act([m], 'restore', {}, 'Restored')} className={btn}>Restore</button>}
+                        {m.kind === 'in' && m.from_email && folder === 'inbox' && m.lana_off !== undefined && (
+                          <button onClick={() => toggleLana(m)} title={m.lana_off ? 'Lana will answer this sender again' : 'Lana stops answering this sender, so you can handle it yourself'} className={`${btn} ${m.lana_off ? 'text-amber-300' : ''}`}>
+                            {m.lana_off ? '▶ Turn Lana back on' : '⏸ Turn Lana off for this sender'}
+                          </button>
+                        )}
                         {m.kind === 'in' && m.from_email && folder === 'inbox' && <button onClick={() => ignoreSender(m)} className={`${btn} text-red-300`}>🚫 Ignore sender</button>}
                         {m.kind === 'in' && folder === 'inbox' && (
                           <select value={m.category} onChange={(e) => act([m], 'category', { category: e.target.value })} className="ml-auto rounded-md border border-line bg-surface px-2 py-1 text-xs text-navy">
