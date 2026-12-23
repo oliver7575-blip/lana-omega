@@ -4,7 +4,7 @@ import { dbError, pmsCaller } from '@/lib/pms-staff'
 const DAY = 86400000
 
 /**
- * Calendar data for ?from=YYYY-MM-DD&days=N (max 62): rooms grouped by type, every
+ * Calendar data for ?from=YYYY-MM-DD&days=N (max 92): rooms grouped by type, every
  * booking overlapping the window (with its room, or unassigned) and today's counts.
  */
 export async function GET(req: Request) {
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url)
   const today = url.searchParams.get('today') || new Date().toISOString().slice(0, 10)
   const from = url.searchParams.get('from') || today
-  const days = Math.min(62, Math.max(1, Number(url.searchParams.get('days') || 21)))
+  const days = Math.min(92, Math.max(1, Number(url.searchParams.get('days') || 21)))
   const to = new Date(new Date(from + 'T00:00:00Z').getTime() + days * DAY).toISOString().slice(0, 10)
 
   const [types, rooms, res, todayRes, rates, blocks] = await Promise.all([

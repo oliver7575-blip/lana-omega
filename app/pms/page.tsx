@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PmsTabs, SOURCE_BAR, SOURCES, addDays, api, btnGhost, fmtDate, hotelToday, nightsBetween, weekday } from '@/components/pms/shared'
 import MoveDialog, { type MoveTarget } from '@/components/pms/MoveDialog'
 import BlockDialog, { BLOCK_REASONS, type BlockDraft } from '@/components/pms/BlockDialog'
@@ -19,7 +19,11 @@ interface CalData {
   summary: { arrivals: number; arrived: number; departures: number; departed: number; inHouse: number; occupied: number; totalRooms: number }
 }
 
-const DAYS = 21
+// The calendar keeps 9 weeks loaded and scrolls sideways (swipe / trackpad / scroll bar),
+// like the Soirée and Lalo calendars. Near either edge it loads 3 more weeks that way.
+const DAYS = 63
+const SHIFT = 21
+const DAY_W = 44
 
 /** Spread unassigned bookings of one type over as few lanes as possible. */
 function lanes(list: Booking[]): Booking[][] {
@@ -34,7 +38,11 @@ function lanes(list: Booking[]): Booking[][] {
 
 export default function PmsCalendarPage() {
   const today = useMemo(() => hotelToday(), [])
-  const [from, setFrom] = useState(addDays(today, -2))
+  const [from, setFrom] = useState(addDays(today, -2 - SHIFT))
+  const scroller = useRef<HTMLDivElement>(null)
+  const anchor = useRef<string | null>(addDays(today, -2)) // day to show at the left edge after the next load
+  const loading = useRef(false)
+  const [viewDay, setViewDay] = useState(addDays(today, -2))
   const [data, setData] = useState<CalData | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Drag & drop: the booking being dragged and which of its nights was grabbed.
@@ -122,11 +130,43 @@ export default function PmsCalendarPage() {
 
   const load = useCallback(() => {
     setError(null)
-    api<CalData>(`/api/pms/calendar?from=${from}&days=${DAYS}&today=${today}`).then(setData).catch((e) => setError(e.message))
+    loading.current = true
+    api<CalData>(`/api/pms/calendar?from=${from}&days=${DAYS}&today=${today}`)
+      .then(setData).catch((e) => setError(e.message)).finally(() => { loading.current = false })
   }, [from, today])
   useEffect(load, [load])
 
-  const dates = Array.from({ length: DAYS }, (_, i) => addDays(from, i))
+  const winFrom = data?.from ?? from
+  const dates = Array.from({ length: DAYS }, (_, i) => addDays(winFrom, i))
+
+  // After each load, put the anchor day at the left edge (keeps the view still when a week block is added).
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || !data || !anchor.current) return
+    const idx = Math.max(0, Math.round(nightsBetween(data.from, anchor.current)))
+    el.scrollLeft = idx * DAY_W
+    setViewDay(anchor.current)
+    anchor.current = null
+  }, [data])
+
+  function onScroll() {
+    const el = scroller.current
+    if (!el || !data) return
+    const idx = Math.min(DAYS - 1, Math.max(0, Math.floor(el.scrollLeft / DAY_W)))
+    setViewDay(dates[idx])
+    if (loading.current) return
+    const visible = Math.ceil((el.clientWidth - 150) / DAY_W)
+    if (idx < 5) { anchor.current = dates[idx]; setFrom(addDays(winFrom, -SHIFT)) }
+    else if (idx + visible > DAYS - 5) { anchor.current = dates[idx]; setFrom(addDays(winFrom, SHIFT)) }
+  }
+  function goTo(day: string) {
+    const el = scroller.current
+    const idx = Math.round(nightsBetween(winFrom, day))
+    const visible = el ? Math.ceil((el.clientWidth - 150) / DAY_W) : 21
+    if (el && data && idx >= 5 && idx + visible <= DAYS - 5) el.scrollTo({ left: idx * DAY_W, behavior: 'smooth' })
+    else { anchor.current = day; setFrom(addDays(day, -SHIFT)) }
+  }
+  const scrollWeeks = (n: number) => scroller.current?.scrollBy({ left: n * 7 * DAY_W, behavior: 'smooth' })
   const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null)
 
   async function removeBlock(id: string, label: string) {
@@ -135,7 +175,7 @@ export default function PmsCalendarPage() {
   }
 
   function blockBar(k: CalData['blocks'][number]) {
-    const start = k.from < from ? 0 : dates.indexOf(k.from)
+    const start = k.from < winFrom ? 0 : dates.indexOf(k.from)
     const endIdx = k.to > dates[DAYS - 1] ? DAYS : dates.indexOf(k.to)
     if (start < 0 || endIdx <= start) return null
     const why = BLOCK_REASONS[k.reason] ?? k.reason
@@ -170,10 +210,10 @@ export default function PmsCalendarPage() {
       load()
     } catch (e) { setError((e as Error).message) }
   }
-  const cols = `150px repeat(${DAYS}, minmax(34px, 1fr))`
+  const cols = `150px repeat(${DAYS}, ${DAY_W}px)`
 
   function bar(b: Booking, key: string) {
-    const start = b.checkIn < from ? 0 : dates.indexOf(b.checkIn)
+    const start = b.checkIn < winFrom ? 0 : dates.indexOf(b.checkIn)
     const endIdx = b.checkOut > dates[DAYS - 1] ? DAYS : dates.indexOf(b.checkOut)
     if (start < 0 || endIdx <= start) return null
     const movable = b.status === 'confirmed' || b.status === 'checked_in'
@@ -187,7 +227,7 @@ export default function PmsCalendarPage() {
           const rect = e.currentTarget.getBoundingClientRect()
           const span = endIdx - start
           const grabbed = Math.min(span - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * span)))
-          const hidden = b.checkIn < from ? nightsBetween(b.checkIn, from) : 0
+          const hidden = b.checkIn < winFrom ? nightsBetween(b.checkIn, winFrom) : 0
           pending.current = { b, offset: grabbed + hidden, x: e.clientX, y: e.clientY }
         }}
         title={`${b.guestName} · ${b.code} · ${SOURCES[b.source] ?? b.source} · ${fmtDate(b.checkIn)}–${fmtDate(b.checkOut)}`}
@@ -254,11 +294,11 @@ export default function PmsCalendarPage() {
 
       <div className="mb-2 flex min-h-[34px] flex-nowrap items-center gap-2">
         <span className="esc-seg flex shrink-0 items-center gap-2 whitespace-nowrap" role="group" aria-label="Dates">
-          <button className={btnGhost} onClick={() => setFrom(addDays(from, -7))}>‹ Week</button>
-          <button className={`${btnGhost} esc-seg-on`} onClick={() => setFrom(addDays(today, -2))}>Today</button>
-          <button className={btnGhost} onClick={() => setFrom(addDays(from, 7))}>Week ›</button>
+          <button className={btnGhost} onClick={() => scrollWeeks(-1)}>‹ Week</button>
+          <button className={`${btnGhost} esc-seg-on`} onClick={() => goTo(addDays(today, -2))}>Today</button>
+          <button className={btnGhost} onClick={() => scrollWeeks(1)}>Week ›</button>
         </span>
-        <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)}
+        <input type="date" value={viewDay} onChange={(e) => e.target.value && goTo(e.target.value)}
           className="shrink-0 rounded-md border border-line bg-paper px-2 py-0.5 text-[12px] text-white" />
         <button className={`${btnGhost} shrink-0 whitespace-nowrap`} title="Send every price, restriction and availability (next 500 days) to Channex"
           onClick={async () => {
@@ -285,8 +325,8 @@ export default function PmsCalendarPage() {
       {!data && !error && <p className="text-[13px] text-navy/55">Loading…</p>}
 
       {data && (
-        <div className={`esc-cal overflow-x-auto rounded-lg border border-line ${drag ? 'cursor-grabbing select-none' : ''}`}>
-          <div className="min-w-[900px]">
+        <div ref={scroller} onScroll={onScroll} className={`esc-cal esc-cal-scroll overflow-x-auto overscroll-x-contain rounded-lg border border-line ${drag ? 'cursor-grabbing select-none' : ''}`}>
+          <div className="w-max min-w-full">
             <div className="grid border-b border-line bg-surface/60" style={{ gridTemplateColumns: cols }}>
               <div className="px-2 py-1 text-[11px] text-navy/55">Room</div>
               {dates.map((d) => (

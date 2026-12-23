@@ -301,3 +301,6 @@ html[data-brand='escalon'] .esc-pick b { color: #5e3d8f; }
 /* Calendar header: Block dates — light violet pill, second to New reservation. */
 html[data-brand='escalon'] .esc-block { background: #ece6f5 !important; border: none !important; border-radius: 999px !important; color: #5e3d8f !important; font-weight: 500; padding: 0.45rem 1rem !important; }
 html[data-brand='escalon'] .esc-block:hover { background: #e2d9f0 !important; }
+
+/* Calendar scrolls sideways: the room-name column stays put. */
+.esc-cal-scroll .grid > :first-child { position: sticky; left: 0; z-index: 20; background: rgb(var(--paper)); box-shadow: 1px 0 0 rgba(0,0,0,0.08); }
