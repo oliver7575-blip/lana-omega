@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -77,10 +78,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       }
     }
     load()
-    const t = setInterval(load, 30000)
+    const t = visibleInterval(load, 30000)
     return () => {
       stop = true
-      clearInterval(t)
+      t()
     }
   }, [bare, pathname, tick])
 

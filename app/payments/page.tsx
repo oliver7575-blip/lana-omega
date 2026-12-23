@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 
 interface Req {
   id: string
@@ -64,8 +65,8 @@ export default function PaymentsPage() {
   }, [])
   useEffect(() => {
     load()
-    const t = setInterval(load, 20_000)
-    return () => clearInterval(t)
+    const t = visibleInterval(load, 20_000)
+    return () => t()
   }, [load])
 
   async function doLookup() {

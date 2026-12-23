@@ -5,13 +5,14 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
 /**
- * Keeps a page up to date without manual refreshes: listens for database
- * changes (Supabase Realtime) and re-renders. Polls as a safety net.
+ * Keeps a page up to date without manual refreshes: listens for database changes (Supabase Realtime)
+ * and re-renders, with a slow poll as a safety net. While nobody can see the page (other tab, minimised,
+ * screen locked) it goes quiet — no polling, no live connection — and catches up the moment it is seen again.
  */
 export default function LiveRefresh({
   tables,
   onChange,
-  pollMs = 20000,
+  pollMs = 60000,
 }: {
   tables: string[]
   onChange?: () => void
@@ -28,19 +29,32 @@ export default function LiveRefresh({
       timer = setTimeout(() => (cb.current ? cb.current() : router.refresh()), 400)
     }
     const supabase = createClient()
-    const channel = supabase.channel(`live-${tables.join('-')}-${Math.random().toString(36).slice(2)}`)
-    for (const table of tables) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table }, refresh)
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    let poll: ReturnType<typeof setInterval> | null = null
+
+    const start = () => {
+      if (channel) return
+      channel = supabase.channel(`live-${tables.join('-')}-${Math.random().toString(36).slice(2)}`)
+      for (const table of tables) channel.on('postgres_changes', { event: '*', schema: 'public', table }, refresh)
+      channel.subscribe()
+      poll = setInterval(refresh, pollMs)
     }
-    channel.subscribe()
-    const poll = setInterval(refresh, pollMs)
-    const onFocus = () => refresh()
-    window.addEventListener('focus', onFocus)
+    const stop = () => {
+      if (poll) clearInterval(poll)
+      poll = null
+      if (channel) supabase.removeChannel(channel)
+      channel = null
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') { refresh(); start() } else stop()
+    }
+
+    if (document.visibilityState === 'visible') start()
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       if (timer) clearTimeout(timer)
-      clearInterval(poll)
-      window.removeEventListener('focus', onFocus)
-      supabase.removeChannel(channel)
+      document.removeEventListener('visibilitychange', onVisibility)
+      stop()
     }
   }, [tables.join(','), pollMs]) // eslint-disable-line react-hooks/exhaustive-deps
 

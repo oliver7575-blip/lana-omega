@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 
 type Folder = 'inbox' | 'sent' | 'spam' | 'trash'
 interface Att { id: string; filename: string; content_type: string | null; size_bytes: number | null }
@@ -86,7 +87,7 @@ export default function Mailbox() {
     } finally { setLoading(false) }
   }, [folder, showAutomated])
   useEffect(() => { setLoading(true); setSelected(new Set()); setOpen(null); load() }, [load])
-  useEffect(() => { const t = setInterval(load, 60_000); return () => clearInterval(t) }, [load])
+  useEffect(() => visibleInterval(load, 60_000), [load])
   useEffect(() => {
     fetch('/api/email').then((r) => r.json()).then((j) => setAccount({ connected: !!j.connected, from: j.from ?? null, fromName: j.fromName ?? null })).catch(() => {})
     fetch('/api/email/signature').then((r) => r.json()).then(setSig).catch(() => {})

@@ -176,7 +176,7 @@ export default function MaintenancePage() {
   return (
     <main className="min-w-0 overflow-x-hidden p-2 md:p-3">
       <div className="min-h-[calc(100vh-1.5rem)] min-w-0 rounded-2xl p-3 text-[#eaf0fb] antialiased" style={{ background: HOLO_BG }}>
-      <LiveRefresh tables={['maintenance_tasks', 'maintenance_task_events']} onChange={load} pollMs={30000} />
+      <LiveRefresh tables={['maintenance_tasks', 'maintenance_task_events']} onChange={load} pollMs={60000} />
       <div className="mb-4 flex min-h-[56px] flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-3">

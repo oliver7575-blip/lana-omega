@@ -124,7 +124,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
 
   return (
     <div className={`flex min-h-0 flex-col ${embedded ? 'h-full' : 'min-h-[calc(100vh-4rem)] md:h-[calc(100vh-4rem)]'}`}>
-      <LiveRefresh tables={['messages', 'conversations', 'escalations']} pollMs={15000} />
+      <LiveRefresh tables={['messages', 'conversations', 'escalations']} pollMs={60000} />
       <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 md:px-8">
         <div className="min-w-0">
           <Link href="/inbox" className={`text-xs text-navy/60 hover:text-navy ${embedded ? 'lg:hidden' : ''}`}>← Back to Inbox</Link>

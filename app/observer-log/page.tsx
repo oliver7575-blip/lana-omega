@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 import Link from 'next/link'
 
 interface Row { id: number; created_at: string; email: string | null; kind: string; method: string; path: string; query: string | null; ip: string | null; user_agent: string | null }
@@ -20,8 +21,8 @@ export default function ObserverLogPage() {
       .then((j: { rows?: Row[]; observers?: string[]; error?: string }) => { if (j.error) setError(j.error); else { setError(''); setRows(j.rows ?? []); setObservers(j.observers ?? []) } })
       .catch(() => setError('Could not load'))
     load()
-    const t = setInterval(load, 30000)
-    return () => clearInterval(t)
+    const t = visibleInterval(load, 30000)
+    return () => t()
   }, [email])
 
   const shown = rows.filter((r) => kind === 'all' || r.kind === kind)

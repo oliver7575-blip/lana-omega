@@ -1,6 +1,7 @@
 'use client'
 
 import PropertyClock from '@/components/PropertyClock'
+import { visibleInterval } from '@/lib/visible-interval'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import ReservationModal from '@/components/cloudbeds/ReservationModal'
@@ -394,12 +395,11 @@ export default function CalendarPage() {
   }, [dayW, span])
 
   useEffect(() => {
-    const t = setInterval(refreshVisible, 30000)
-    // Coming back to this tab (e.g. after clearing a balance in Cloudbeds) refreshes at once.
+    // Quiet while the tab is hidden; coming back (e.g. after clearing a balance in Cloudbeds) refreshes at once.
+    const t = visibleInterval(refreshVisible, 30000)
     const onShow = () => { if (document.visibilityState === 'visible') refreshVisible() }
-    document.addEventListener('visibilitychange', onShow)
     window.addEventListener('focus', onShow)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow) }
+    return () => { t(); window.removeEventListener('focus', onShow) }
   }, [refreshVisible])
 
   useEffect(() => {

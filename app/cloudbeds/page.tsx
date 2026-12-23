@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 import Link from 'next/link'
 import PropertyClock from '@/components/PropertyClock'
 import { tone, useTheme } from '@/lib/theme'
@@ -188,8 +189,8 @@ export default function DashviewPage() {
   useEffect(() => { loadList() }, [loadList])
   useEffect(() => { if (summary?.today && !cal) loadCal(summary.today) }, [summary?.today, cal, loadCal])
   useEffect(() => {
-    const t = setInterval(() => { loadSummary(); loadList(); if (summary?.today) loadCal(summary.today) }, 60000)
-    return () => clearInterval(t)
+    const t = visibleInterval(() => { loadSummary(); loadList(); if (summary?.today) loadCal(summary.today) }, 60000)
+    return () => t()
   }, [loadSummary, loadList, loadCal, summary?.today])
 
   const refreshAll = () => { loadSummary(); loadList(); if (summary?.today) loadCal(summary.today) }
