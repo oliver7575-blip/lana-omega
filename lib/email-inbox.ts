@@ -116,6 +116,18 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
         const replyTo = parsed.replyTo?.value?.[0]?.address ?? null
         // Blacklisted sender (Settings → Ignored senders): not stored, shown or answered.
         if (await isIgnoredSender(db, tenantId, { email: fromEmail }) || (replyTo && (await isIgnoredSender(db, tenantId, { email: replyTo })))) continue
+        // A sender someone moved to Spam before: straight to Spam — not sorted, answered or shown in the inbox.
+        if (fromEmail) {
+          const { data: spammer } = await db.from('inbound_emails').select('id').eq('tenant_id', tenantId).eq('from_email', fromEmail).eq('folder', 'spam').limit(1).maybeSingle()
+          if (spammer) {
+            await db.from('inbound_emails').insert({
+              tenant_id: tenantId, message_id: messageId, imap_uid: uid, from_email: fromEmail, from_name: from?.name || null,
+              subject, body_text: text.slice(0, 20_000), received_at: receivedAt, category: 'other', summary: null, status: 'done',
+              folder: 'spam', attachments_checked: true,
+            })
+            continue
+          }
+        }
         const sorted = await sortEmail(fromEmail, from?.name ?? '', subject, text, parsed.headers)
         // No address to reply to at all (no sender, or a no-reply/mailer address with no other reply-to) —
         // there's nothing a person could do by email either, so it's handled from the start.

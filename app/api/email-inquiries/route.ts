@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { readIds } from '@/lib/item-reads'
+import { syncEmailEscalations } from '@/lib/email-escalation-sync'
 
 const CATEGORIES = ['inquiry', 'reservation', 'billing', 'job', 'sales', 'other', 'automated', 'review']
 
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
     .from('inbound_emails')
     .select('id, from_email, from_name, subject, body_text, received_at, category, summary, status, action, action_detail, reply_text, reply_status, reply_detail')
     .neq('category', 'review')
+    .eq('folder', 'inbox')
     .order('received_at', { ascending: false })
     .limit(300)
   if (!showAutomated) q = q.neq('category', 'automated')
@@ -47,17 +49,6 @@ export async function GET(request: Request) {
 }
 
 
-/** Keeps an email's complaint escalation (Needs me) in step with the email being handled / reopened. */
-async function syncEscalations(supabase: Awaited<ReturnType<typeof createClient>>, emailIds: string[], status: string | undefined, by: string) {
-  if (status !== 'done' && status !== 'new') return
-  const { data: mails } = await supabase.from('inbound_emails').select('message_id').in('id', emailIds)
-  const mids = (mails ?? []).map((m) => m.message_id as string).filter(Boolean)
-  if (!mids.length) return
-  const patch = status === 'done' ? { handled_at: new Date().toISOString(), handled_by: by, status: 'read' } : { handled_at: null, handled_by: null }
-  const q = supabase.from('escalations').update(patch).in('email_reply->>messageId', mids)
-  await (status === 'done' ? q.is('handled_at', null) : q.not('handled_at', 'is', null))
-}
-
 /** Mark handled / new, or move to another category (staff correcting the sorting). */
 export async function PATCH(request: Request) {
   const supabase = await createClient()
@@ -72,7 +63,7 @@ export async function PATCH(request: Request) {
     if (body.status !== 'new' && body.status !== 'done') return NextResponse.json({ error: 'Nothing to change' }, { status: 400 })
     const { error } = await supabase.from('inbound_emails').update({ status: body.status }).in('id', ids)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    await syncEscalations(supabase, ids, body.status, user.email ?? 'staff').catch(() => {})
+    await syncEmailEscalations(supabase, ids, body.status, user.email ?? 'staff').catch(() => {})
     return NextResponse.json({ ok: true, count: ids.length })
   }
 
@@ -83,7 +74,7 @@ export async function PATCH(request: Request) {
   if (!Object.keys(update).length) return NextResponse.json({ error: 'Nothing to change' }, { status: 400 })
   const { data: row, error } = await supabase.from('inbound_emails').update(update).eq('id', body.id).select('id, tenant_id, from_name, summary, received_at').single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (update.status) await syncEscalations(supabase, [body.id], update.status, user.email ?? 'staff').catch(() => {})
+  if (update.status) await syncEmailEscalations(supabase, [body.id], update.status, user.email ?? 'staff').catch(() => {})
   // Moved to "review" by staff → also list it under Reviews.
   if (update.category === 'review' && row) {
     const { data: existing } = await supabase.from('reviews').select('id').eq('email_id', row.id).maybeSingle()
