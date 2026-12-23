@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { visibleInterval } from '@/lib/visible-interval'
+import LiveRefresh from '@/components/LiveRefresh'
 
 type Folder = 'inbox' | 'sent' | 'spam' | 'trash'
 interface Att { id: string; filename: string; content_type: string | null; size_bytes: number | null }
@@ -84,7 +84,6 @@ export default function Mailbox() {
     } finally { setLoading(false) }
   }, [folder, showAutomated])
   useEffect(() => { setLoading(true); setSelected(new Set()); setOpen(null); load() }, [load])
-  useEffect(() => visibleInterval(load, 60_000), [load])
   useEffect(() => {
     fetch('/api/email').then((r) => r.json()).then((j) => setAccount({ connected: !!j.connected, from: j.from ?? null, fromName: j.fromName ?? null })).catch(() => {})
     fetch('/api/email/signature').then((r) => r.json()).then(setSig).catch(() => {})
@@ -170,12 +169,14 @@ export default function Mailbox() {
 
   return (
     <div className="w-full">
+      {/* New mail shows the moment the server saves it; a slow back-up check covers a dropped connection. */}
+      <LiveRefresh tables={['inbound_emails', 'outbound_emails']} onChange={load} pollMs={300000} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Email</h1>
           <p className="mt-1 text-sm text-navy/55">
             {account?.from ? <b className="text-white">{account.fromName ? `${account.fromName} <${account.from}>` : account.from}</b> : 'The hotel’s email account'}
-            {' · '}{lastChecked ? `checked ${new Date(lastChecked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'not checked yet'} · every 5 min
+            {' · '}{lastChecked ? `checked ${new Date(lastChecked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'not checked yet'} · every 2 min
           </p>
         </div>
         <div className="flex items-center gap-2">
