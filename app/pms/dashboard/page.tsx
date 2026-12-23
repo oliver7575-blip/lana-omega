@@ -342,7 +342,7 @@ export default function DashboardPage() {
     ),
   }
   // Employees don't get the money tiles, channel mix or coming up (bar takings are in their top row).
-  const hidden = emp ? ['money', 'channels', 'coming'] : []
+  const hidden = emp ? ['money', 'nights', 'channels', 'coming'] : []
   const ids = [...order.filter((id) => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER.filter((id) => !order.includes(id))].filter((id) => !hidden.includes(id))
   function saveOrder(next: string[]) {
     setOrder(next)
