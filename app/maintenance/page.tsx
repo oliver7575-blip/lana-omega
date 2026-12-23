@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import PropertyClock from '@/components/PropertyClock'
 import StaffModal from '@/components/maintenance/StaffModal'
 import TaskModal from '@/components/maintenance/TaskModal'
@@ -64,16 +65,14 @@ export default function MaintenancePage() {
   const [flash, setFlash] = useState<string | null>(null)
   const [view, setView] = useState<'maintenance' | 'cleaning'>('maintenance')
 
-  // ?view=cleaning opens the Cleaning panel (and survives a reload).
+  // Cleaning has its own page (/cleaning); old ?view=cleaning links go there. The toggle switches page.
+  const router = useRouter()
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('view') === 'cleaning') setView('cleaning')
-  }, [])
+    if (new URLSearchParams(window.location.search).get('view') === 'cleaning') router.replace('/cleaning')
+  }, [router])
   const switchView = (v: 'maintenance' | 'cleaning') => {
-    setView(v)
-    const url = new URL(window.location.href)
-    if (v === 'cleaning') url.searchParams.set('view', 'cleaning')
-    else url.searchParams.delete('view')
-    window.history.replaceState(null, '', url.toString())
+    if (v === 'cleaning') router.push('/cleaning')
+    else setView('maintenance')
   }
 
   const load = useCallback(async () => {

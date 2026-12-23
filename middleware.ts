@@ -127,6 +127,24 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     }
   }
 
+  // Employee (below Admin): no Maintenance, Cleaning, Shifts & payroll or Staff — pages or data.
+  // The Templates page may still read the maintenance reminder template.
+  const isEmployee = (user?.app_metadata as { role?: string } | undefined)?.role === 'employee'
+  if (isEmployee) {
+    const pages = ['/maintenance', '/cleaning', '/shifts', '/staff']
+    const apis = ['/api/maintenance', '/api/cleaning', '/api/hr', '/api/staff']
+    const under = (b: string) => path === b || path.startsWith(b + '/')
+    if (!path.startsWith('/api/') && pages.some(under)) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/'
+      url.search = ''
+      return NextResponse.redirect(url)
+    }
+    if (apis.some(under) && !(path === '/api/maintenance/template' && request.method === 'GET')) {
+      return NextResponse.json({ error: 'Not available for Employee accounts.' }, { status: 403 })
+    }
+  }
+
   // Observers never see the Costs area (page or data).
   const observerBlockedPages = ['/settings', '/staff', '/email', '/email-inquiries', '/automations', '/integrations', '/escalations', '/payments', '/reviews', '/sales', '/observer-log']
   if (isObserver && !path.startsWith('/api/') && observerBlockedPages.some((b) => path === b || path.startsWith(b + '/'))) {
@@ -158,8 +176,8 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   // Panel staff can't open the cleaner pages.
   if (user && !isCleaner && isCleanerArea && !isCleanerLogin) {
     const url = request.nextUrl.clone()
-    url.pathname = '/maintenance'
-    url.search = '?view=cleaning'
+    url.pathname = '/cleaning'
+    url.search = ''
     return NextResponse.redirect(url)
   }
 

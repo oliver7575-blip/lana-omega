@@ -12,10 +12,11 @@ interface StaffMember {
   created_at: string
 }
 
-const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', observer: 'Observer', cleaning: 'Cleaning', maintenance: 'Maintenance', staff: 'Staff' }
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', employee: 'Employee', observer: 'Observer', cleaning: 'Cleaning', maintenance: 'Maintenance', staff: 'Staff' }
 const ROLE_HELP: Record<string, string> = {
   owner: 'Full access to the panel, including deleting the hotel.',
   admin: 'Full access to the panel and settings.',
+  employee: 'Works in the panel like an Admin (calendar, reservations, messages, bar POS…) but doesn’t see Maintenance, Cleaning, Shifts & payroll or Staff.',
   observer: 'Sees everything an Admin sees (chats, reservations, every side panel) but can’t change anything: no edits to reservations, no messages or emails sent, no settings.',
   cleaning: 'Signs in on the normal login page with their username — sees only their cleaning page (clock in/out, rooms, guest requests). Assign their rooms under Maintenance → Cleaning → Cleaning staff.',
   maintenance: 'Signs in on the normal login page with their username — sees the hotel day, calendar and their own maintenance tasks (can’t pick or assign rooms). Linked to the Maintenance staff member with the same phone number, or added there.',
@@ -166,14 +167,15 @@ export default function StaffPage() {
             </span>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {isOwner && ['owner', 'admin', 'observer'].includes(s.role) && (
+            {isOwner && ['owner', 'admin', 'employee', 'observer'].includes(s.role) && (
               <select aria-label="Change role" value={s.role} onChange={(e) => handleRole(s.id, s.full_name || s.email, e.target.value)}>
                 <option value="owner">Owner</option>
                 <option value="admin">Admin</option>
+                <option value="employee">Employee</option>
                 <option value="observer">Observer</option>
               </select>
             )}
-          {(isOwner || s.role === 'observer') && <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>}
+          {(isOwner || s.role === 'observer' || s.role === 'employee') && <button onClick={() => handleRemove(s.id, s.full_name || s.email, s.role)}>Remove</button>}
           </div>
         </div>
       ))}
@@ -190,6 +192,7 @@ export default function StaffPage() {
             <select value={role} onChange={(e) => setRole(e.target.value)} style={{ padding: 6 }}>
               {isOwner && <option value="owner">Owner</option>}
               {isOwner && <option value="admin">Admin</option>}
+              <option value="employee">Employee</option>
               <option value="observer">Observer</option>
             </select>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'rgba(231,233,240,0.6)' }}>{ROLE_HELP[role]}</p>

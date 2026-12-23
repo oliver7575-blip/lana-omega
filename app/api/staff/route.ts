@@ -5,7 +5,7 @@ import { normalizePhone } from '@/lib/phone'
 import { createMaintenanceLogin, deleteCleaner, deleteMaintenanceLogin, maintenanceLogins, saveCleanerLogin } from '@/lib/cleaner-account'
 
 /** Roles you can give a new account: Owner and Admin use the panel; Cleaning gets the cleaner page only. */
-const PANEL_ROLES = ['owner', 'admin', 'observer']
+const PANEL_ROLES = ['owner', 'admin', 'employee', 'observer']
 
 export async function GET() {
   const supabase = await createClient()
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
   }
 
   if (!role || !PANEL_ROLES.includes(role)) {
-    return NextResponse.json({ error: 'Choose a role: Owner, Admin or Observer' }, { status: 400 })
+    return NextResponse.json({ error: 'Choose a role: Owner, Admin, Employee or Observer' }, { status: 400 })
   }
   const finalRole = role
   // Only an Owner can add Owners or Admins; an Admin can add Observers.
@@ -171,7 +171,8 @@ export async function POST(request: Request) {
     password,
     email_confirm: true,
     // The Observer flag lives on the login itself, so the server can refuse every change before any route runs.
-    ...(finalRole === 'observer' ? { app_metadata: { role: 'observer' } } : {}),
+    // Employee is flagged the same way, so the server keeps them out of Maintenance, Cleaning, Shifts and Staff.
+    ...(finalRole === 'observer' || finalRole === 'employee' ? { app_metadata: { role: finalRole } } : {}),
   })
 
   if (authError || !newAuthUser?.user) {
@@ -339,7 +340,7 @@ export async function PATCH(request: Request) {
 
   const { staffId, role } = (await request.json().catch(() => ({}))) as { staffId?: string; role?: string }
   if (!staffId || !role || !PANEL_ROLES.includes(role)) {
-    return NextResponse.json({ error: 'Choose Owner, Admin or Observer' }, { status: 400 })
+    return NextResponse.json({ error: 'Choose Owner, Admin, Employee or Observer' }, { status: 400 })
   }
   if (staffId === callerRow.id) return NextResponse.json({ error: 'You cannot change your own role' }, { status: 400 })
 
@@ -368,7 +369,7 @@ export async function PATCH(request: Request) {
   if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
 
   // The read-only flag lives on the login itself: set for Observer, cleared for anything else.
-  const { error: metaErr } = await db.auth.admin.updateUserById(target.auth_uid as string, { app_metadata: { role: role === 'observer' ? 'observer' : null } })
+  const { error: metaErr } = await db.auth.admin.updateUserById(target.auth_uid as string, { app_metadata: { role: role === 'observer' || role === 'employee' ? role : null } })
   if (metaErr) return NextResponse.json({ error: `Role saved, but the read-only flag could not be updated: ${metaErr.message}` }, { status: 500 })
 
   return NextResponse.json({ success: true })

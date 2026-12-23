@@ -13,6 +13,7 @@ import {
   DollarIcon,
   BedIcon,
   HammerIcon,
+  SparkleIcon,
   ChatIcon,
   CalendarClockIcon,
   StarIcon,
@@ -149,7 +150,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const isReservations = pathname.startsWith('/reservations')
   const legacy = LEGACY.some((p) => pathname.startsWith(p))
   // Pages that already draw their own Soirée-blue card.
-  const selfStyled = pathname.startsWith('/cloudbeds') || pathname.startsWith('/reservations') || pathname.startsWith('/maintenance')
+  const selfStyled = pathname.startsWith('/cloudbeds') || pathname.startsWith('/reservations') || pathname.startsWith('/maintenance') || pathname.startsWith('/cleaning')
 
   // Multi-hotel logins: switch hotel, then reload so every page and the live
   // updates follow the newly selected hotel.
@@ -188,6 +189,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
 
   // Settings and Integrations: Owner only. Others see them greyed out, with no link.
   const notOwner = !!info && info.role !== 'owner'
+  // Employee: below Admin — no Maintenance, Cleaning, Shifts & payroll or Staff.
+  const isEmployee = info?.role === 'employee'
   const ownerItem = (href: string, label: string, Icon: typeof MailIcon, active: boolean) => notOwner ? (
     <span title="Owner only" aria-disabled="true" className="flex cursor-not-allowed select-none items-center gap-3 rounded-lg px-3 py-2 text-sm text-navy/30">
       <Icon className="shrink-0 opacity-40" />
@@ -345,8 +348,9 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {info?.brand === 'lalo'
           ? !info?.readOnly && item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : !info?.readOnly && item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
-        {item('/maintenance', 'Maintenance/Cleaning', HammerIcon, pathname.startsWith('/maintenance'))}
-        {!info?.readOnly && info?.pms === 'omega' && item('/shifts', 'Shifts & payroll', CalendarClockIcon, pathname.startsWith('/shifts'))}
+        {!isEmployee && item('/maintenance', 'Maintenance', HammerIcon, pathname.startsWith('/maintenance'))}
+        {!isEmployee && item('/cleaning', 'Cleaning', SparkleIcon, pathname.startsWith('/cleaning'))}
+        {!info?.readOnly && !isEmployee && info?.pms === 'omega' && item('/shifts', 'Shifts & payroll', CalendarClockIcon, pathname.startsWith('/shifts'))}
         {!info?.readOnly && info?.pos && item('/pos', 'Bar POS', DollarIcon, pathname.startsWith('/pos'))}
       </div>
 
@@ -354,7 +358,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
 
       <div className="space-y-1">
         {item('/waitlist', 'Waitlist', ListIcon, pathname.startsWith('/waitlist'))}
-        {!info?.readOnly && item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
+        {!info?.readOnly && !isEmployee && item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
         {!info?.readOnly && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
         {!info?.readOnly && ownerItem('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
         <EnableNotifications compact />
