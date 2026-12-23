@@ -35,7 +35,7 @@ export async function GET() {
     db.from('escalations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'new'),
     db.from('payment_requests').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['needs_review', 'paid_unverified']),
     db.from('maintenance_tasks').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('priority', 'urgent').not('status', 'in', '(done,cancelled)'),
-    db.from('pos_tabs').select('id, items').eq('tenant_id', tenantId).eq('status', 'open'),
+    db.from('pos_tabs').select('id, items, status, paid_amount, closed_at, refunds').eq('tenant_id', tenantId).or(`status.eq.open,and(status.eq.paid,closed_at.gte.${add(today, -2)})`),
   ])
   const res = (resQ.data ?? []) as unknown as Res[]
   const rooms = roomsQ.data ?? []
@@ -94,7 +94,14 @@ export async function GET() {
     .map((r) => ({ id: r.id, code: r.code, name: r.guest_name, checkIn: r.check_in, nights: nightsBetween(r.check_in, r.check_out), room: roomsOf(r), source: r.source, due: balance(r) > 0 }))
 
 
-  const openTabs = (tabsQ.data ?? []).filter((x) => Array.isArray(x.items) && (x.items as unknown[]).length > 0).length
+  const openTabs = (tabsQ.data ?? []).filter((x) => x.status === 'open' && Array.isArray(x.items) && (x.items as unknown[]).length > 0).length
+  // Bar money taken today (paid bills closed today, less refunds made today) — same rule as the cash-up report.
+  let barPaidToday = 0
+  for (const x of tabsQ.data ?? []) {
+    if (x.status !== 'paid') continue
+    if (isToday(x.closed_at as string)) barPaidToday += Number(x.paid_amount ?? 0)
+    for (const f of ((x.refunds as { at: string; amount: number }[] | null) ?? [])) if (isToday(f.at)) barPaidToday -= Number(f.amount)
+  }
   const due = arrivals.filter((a) => a.balance > 0).length
   const notReady = arrivals.filter((a) => a.roomReady === false).length
 
@@ -106,6 +113,6 @@ export async function GET() {
     activity: { booked: bookedToday.length, cancelled: cancelledToday, roomNights: bookedToday.reduce((s, r) => s + nightsBetween(r.check_in, r.check_out) * r.pms_reservation_rooms.length, 0), revenue: bookedToday.reduce((s, r) => s + Number(r.total ?? 0), 0) },
     next14, avgRate: soldNights ? Math.round(roomRevenue / soldNights) : null,
     channels: mix, coming,
-    bar: { openTabs },
+    bar: { openTabs, paidToday: Math.round(barPaidToday * 100) / 100 },
   })
 }

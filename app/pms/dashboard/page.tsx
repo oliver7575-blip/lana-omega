@@ -15,7 +15,7 @@ interface Dash {
   avgRate: number | null
   channels: Record<string, number>
   coming: { id: string; code: string; name: string; checkIn: string; nights: number; room: string; source: string; due: boolean }[]
-  bar: { openTabs: number }
+  bar: { openTabs: number; paidToday: number }
 }
 interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
@@ -88,8 +88,10 @@ export default function DashboardPage() {
     { n: d.totals.arrivals, label: 'Arrivals', color: '#2f7d4f' },
     { n: d.totals.departures, label: 'Departures', color: '#a8721a' },
     { n: d.totals.stayovers, label: 'Stayovers', color: VIOLET },
-    { n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK },
-    { n: d.totals.free, label: 'Free tonight', color: '#2f7fb5' },
+    // Employees see the bar here instead of occupancy.
+    ...(emp
+      ? [{ n: money(d.bar.paidToday), label: 'Bar · paid today', color: INK }, { n: d.bar.openTabs, label: 'Open bar tabs', color: '#2f7fb5' }]
+      : [{ n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK }, { n: d.totals.free, label: 'Free tonight', color: '#2f7fb5' }]),
   ]
   const list = d.guests[tab]
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
@@ -252,8 +254,8 @@ export default function DashboardPage() {
         </Card>
     ),
   }
-  // Employees don't get the forward-looking sections (next 14 nights, channel mix, coming up).
-  const hidden = emp ? ['nights', 'channels', 'coming'] : []
+  // Employees don't get the money tiles, channel mix or coming up (bar takings are in their top row).
+  const hidden = emp ? ['money', 'channels', 'coming'] : []
   const ids = [...order.filter((id) => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER.filter((id) => !order.includes(id))].filter((id) => !hidden.includes(id))
   function saveOrder(next: string[]) {
     setOrder(next)
