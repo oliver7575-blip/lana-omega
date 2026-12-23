@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import IgnoredSendersSettings from '@/components/IgnoredSendersSettings'
 import EnableNotifications from '@/components/EnableNotifications'
+import PanelLogoSettings from '@/components/PanelLogoSettings'
 import { usePmsKind } from '@/components/usePmsKind'
 
 const STARTER_TEMPLATE = [
@@ -352,6 +353,8 @@ export default function SettingsPage() {
       </p>
       <h1>Settings</h1>
       <p style={{ color: 'rgba(231,233,240,0.55)' }}>Status: {status}</p>
+
+      {canEdit && <PanelLogoSettings />}
 
 
       {status === 'onboarding' && canEdit && (

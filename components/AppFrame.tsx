@@ -41,6 +41,8 @@ interface ShellInfo {
   pms?: 'cloudbeds' | 'lodgify' | 'omega' | null
   brand?: string
   pos?: boolean
+  logoMode?: 'name' | 'logo' | 'both'
+  logoV?: string
   unreadReservations: number
   unreadEmails: number
   unreadReviews: number
@@ -94,7 +96,9 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     }
     load()
     const t = setInterval(load, 30000)
+    window.addEventListener('panel-brand-changed', load)
     return () => {
+      window.removeEventListener('panel-brand-changed', load)
       stop = true
       clearInterval(t)
     }
@@ -250,11 +254,24 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {/* Escalón (Violeta look): maroon mark + the name in its serif, left-aligned. */}
         {!focus && info?.brand === 'escalon' && (
           <Link href="/" className="esc-logo flex items-center gap-2.5 px-2 text-left">
-            <span aria-hidden className="h-[34px] w-[34px] shrink-0 rounded-md" style={{ background: '#7b2333', border: '2px solid #5e3d8f' }} />
-            <span>
-              <span className="block font-display text-[20px] leading-tight text-white">{info.tenantName}</span>
-              <span className="block text-[11px] text-navy/60">Zipolite · PMS</span>
-            </span>
+            {info.logoMode === 'logo' && info.logoV ? (
+              // Logo only: it takes the whole spot.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/panel-logo-img?v=${info.logoV}`} alt={info.tenantName} className="max-h-[52px] max-w-[190px] object-contain" />
+            ) : (
+              <>
+                {info.logoMode === 'both' && info.logoV ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/api/panel-logo-img?v=${info.logoV}`} alt="" className="h-[38px] max-w-[64px] shrink-0 object-contain" />
+                ) : (
+                  <span aria-hidden className="h-[34px] w-[34px] shrink-0 rounded-md" style={{ background: '#7b2333', border: '2px solid #5e3d8f' }} />
+                )}
+                <span>
+                  <span className="block font-display text-[20px] leading-tight text-white">{info.tenantName}</span>
+                  <span className="block text-[11px] text-navy/60">Zipolite · PMS</span>
+                </span>
+              </>
+            )}
           </Link>
         )}
         {!focus && info?.brand !== 'escalon' && <p className="font-display text-base italic text-clay">Lana · admin</p>}
@@ -367,8 +384,13 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <div className="flex items-center justify-between border-b border-line px-4 py-3 md:hidden">
         {info?.brand === 'escalon' ? (
           <Link href="/" className="flex items-center gap-2">
-            <span aria-hidden className="h-[26px] w-[26px] rounded-md" style={{ background: '#7b2333', border: '2px solid #5e3d8f' }} />
-            <span className="font-display text-[19px] text-white">{info.tenantName}</span>
+            {info.logoMode !== 'name' && info.logoV ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/panel-logo-img?v=${info.logoV}`} alt={info.logoMode === 'logo' ? info.tenantName : ''} className="h-[28px] max-w-[120px] object-contain" />
+            ) : (
+              <span aria-hidden className="h-[26px] w-[26px] rounded-md" style={{ background: '#7b2333', border: '2px solid #5e3d8f' }} />
+            )}
+            {info.logoMode !== 'logo' && <span className="font-display text-[19px] text-white">{info.tenantName}</span>}
           </Link>
         ) : (
           <p className="font-display text-lg italic text-clay">

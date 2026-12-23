@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { createHash } from 'crypto'
 import { createClient } from '@/lib/supabase/server'
 import { unreadConversationIds } from '@/lib/inbox'
 import { unreadCounts } from '@/lib/item-reads'
@@ -20,7 +21,7 @@ export async function GET() {
 
   const [{ data: pmsRows }, { data: tenant }, { count: newEscalations }, unreadReservations, unread, { count: paymentsAttention }, { data: tenants }] = await Promise.all([
     supabase.from('tenant_integrations').select('integration_type').in('integration_type', ['pms_cloudbeds', 'pms_lodgify', 'pms_omega']).eq('status', 'connected'),
-    supabase.from('tenants').select('name, slug, channel_settings').eq('id', staff.tenant_id).single(),
+    supabase.from('tenants').select('name, slug, channel_settings, booking_config').eq('id', staff.tenant_id).single(),
     supabase.from('escalations').select('id', { count: 'exact', head: true }).eq('status', 'new'),
     unreadConversationIds(supabase, staff.id as string, { reservationsOnly: true }).then((ids) => ids.length),
     unreadCounts(supabase, staff.id as string),
@@ -34,6 +35,13 @@ export async function GET() {
     readOnly: staff.role === 'observer',
     role: staff.role,
     tenantName: tenant?.name ?? '',
+    // Panel logo: the sidebar shows the name, the logo or both; the image itself comes from /api/panel-logo-img?v=…
+    ...(() => {
+      const cfg = (tenant?.booking_config ?? {}) as { panel_logo?: string; panel_logo_mode?: string }
+      return cfg.panel_logo && cfg.panel_logo_mode && cfg.panel_logo_mode !== 'name'
+        ? { logoMode: cfg.panel_logo_mode, logoV: createHash('sha256').update(cfg.panel_logo).digest('hex').slice(0, 12) }
+        : { logoMode: 'name' }
+    })(),
     pos: (tenant?.channel_settings as { pos?: boolean } | null)?.pos === true,
     brand: tenant?.slug === 'lalo' ? 'lalo' : tenant?.slug === 'escalon' ? 'escalon' : '',
     pms: (pmsRows ?? []).some((r) => r.integration_type === 'pms_omega') ? 'omega' : (pmsRows ?? []).some((r) => r.integration_type === 'pms_cloudbeds') ? 'cloudbeds' : (pmsRows ?? []).some((r) => r.integration_type === 'pms_lodgify') ? 'lodgify' : null,
