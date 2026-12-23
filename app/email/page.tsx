@@ -47,7 +47,7 @@ export default function EmailPage() {
           <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Email</h1>
           <p className="mt-1 text-sm text-navy/55">
             Emails that need a person, and sending from {account?.from ? <b className="text-white">{account.fromName ? `${account.fromName} <${account.from}>` : account.from}</b> : 'the hotel’s email account'}.
-            {' '}Answered or handled emails move to <a href="/email-inquiries" className="underline">Automised Email inquiries</a>.
+            {' '}Answered or handled emails move to <a href="/email-inquiries" className="underline">Automatised Email inquiries</a>.
           </p>
         </div>
         <div className="flex items-center gap-2">

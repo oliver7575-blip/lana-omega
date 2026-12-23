@@ -21,7 +21,7 @@ export async function GET() {
 
 /**
  * POST { to, cc?, subject, body, replyToId? } — sends from the hotel's connected email account.
- * A reply to an inbox email is threaded (In-Reply-To) and marks that email handled, so it moves to Automised Email inquiries.
+ * A reply to an inbox email is threaded (In-Reply-To) and marks that email handled, so it moves to Automatised Email inquiries.
  */
 export async function POST(req: Request) {
   const c = await posCaller()

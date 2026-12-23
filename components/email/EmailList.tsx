@@ -48,7 +48,7 @@ const FILTERS = ['all', 'inquiry', 'reservation', 'billing', 'job', 'sales', 'ot
 /**
  * The hotel's incoming emails.
  *  mode 'inbox'   → Email: emails that still need a person (not handled). Reply here; a reply marks the email handled.
- *  mode 'handled' → Automised Email inquiries: emails Lana answered or that were marked handled. Can be marked un-handled.
+ *  mode 'handled' → Automatised Email inquiries: emails Lana answered or that were marked handled. Can be marked un-handled.
  */
 export default function EmailList({ mode, onSent }: { mode: 'inbox' | 'handled'; onSent?: () => void }) {
   const [emails, setEmails] = useState<Email[]>([])
@@ -334,7 +334,7 @@ export default function EmailList({ mode, onSent }: { mode: 'inbox' | 'handled';
                         }} className="rounded-lg bg-clay px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">{sending ? 'Sending…' : 'Send reply'}</button>
                         <button onClick={() => setReplyFor(null)} className="rounded-lg border border-line px-3 py-1.5 text-xs text-navy">Cancel</button>
                       </div>
-                      <p className="mt-1 text-[11px] text-navy/45">Sent from the hotel&apos;s email account. After sending, the email moves to Automised Email inquiries.</p>
+                      <p className="mt-1 text-[11px] text-navy/45">Sent from the hotel&apos;s email account. After sending, the email moves to Automatised Email inquiries.</p>
                     </div>
                   )}
                 </div>
