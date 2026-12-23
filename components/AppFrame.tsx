@@ -78,7 +78,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       }
     }
     load()
-    const t = visibleInterval(load, 30000)
+    const t = visibleInterval(load, 60000)
     return () => {
       stop = true
       t()

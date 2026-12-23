@@ -1,7 +1,7 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { useCallback, useEffect, useState } from 'react'
-import { visibleInterval } from '@/lib/visible-interval'
 
 interface Req {
   id: string
@@ -65,8 +65,7 @@ export default function PaymentsPage() {
   }, [])
   useEffect(() => {
     load()
-    const t = visibleInterval(load, 20_000)
-    return () => t()
+    return undefined
   }, [load])
 
   async function doLookup() {
@@ -118,6 +117,7 @@ export default function PaymentsPage() {
 
   return (
     <div className="w-full">
+      <LiveRefresh tables={['payment_requests', 'payment_events']} onChange={load} pollMs={60000} />
       <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Payments</h1>
       <p className="mt-1 text-sm text-navy/55">
         Secure payment links for <strong>direct bookings</strong> only — Cloudbeds: Website/Booking Engine; Lodgify: bookings made on the Lodgify booking website, or created through the API / manually with taxes above 0. The PMS hosts the payment page (Stripe) and records the payment on the reservation itself. Booking.com / Airbnb and other

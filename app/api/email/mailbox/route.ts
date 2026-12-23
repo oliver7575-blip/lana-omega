@@ -12,8 +12,8 @@ import { syncEmailEscalations } from '@/lib/email-escalation-sync'
 type Folder = 'inbox' | 'sent' | 'spam' | 'trash'
 const FOLDERS: Folder[] = ['inbox', 'sent', 'spam', 'trash']
 const CATEGORIES = ['inquiry', 'reservation', 'billing', 'job', 'sales', 'other', 'automated', 'review']
-const IN_COLS = 'id, mailbox, from_email, from_name, subject, body_text, received_at, category, summary, status, action, action_detail, reply_text, reply_status, reply_detail, folder, trashed_at'
-const OUT_COLS = 'id, mailbox, to_email, cc, subject, body_text, reply_to_email_id, sent_by, status, error, sent_at, folder, trashed_at'
+const IN_COLS = 'id, mailbox, from_email, from_name, subject, body_preview, received_at, category, summary, status, action, action_detail, reply_text, reply_status, reply_detail, folder, trashed_at'
+const OUT_COLS = 'id, mailbox, to_email, cc, subject, body_preview, reply_to_email_id, sent_by, status, error, sent_at, folder, trashed_at'
 const BUCKET = 'email-attachments'
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
 
@@ -37,6 +37,14 @@ export async function GET(req: Request) {
   const c = await posCaller()
   if ('error' in c) return c.error
   const url = new URL(req.url)
+  // One email's full text (the list only carries a short preview): ?item=in:<id> or ?item=out:<id>
+  const item = url.searchParams.get('item')
+  if (item) {
+    const [kind, id] = item.split(':')
+    if (!uuid(id) || !['in', 'out'].includes(kind)) return NextResponse.json({ error: 'Bad item' }, { status: 400 })
+    const { data } = await c.db.from(kind === 'in' ? 'inbound_emails' : 'outbound_emails').select('body_text').eq('tenant_id', c.tenantId).eq('id', id).maybeSingle()
+    return NextResponse.json({ body: (data?.body_text as string | null) ?? '' })
+  }
   const folder = (FOLDERS.includes(url.searchParams.get('folder') as Folder) ? url.searchParams.get('folder') : 'inbox') as Folder
   const showAutomated = url.searchParams.get('automated') === '1'
   const { db, tenantId } = c
