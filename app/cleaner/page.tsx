@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { visibleInterval } from '@/lib/visible-interval'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { swrClear, swrFetch, swrGet, swrRefresh } from '@/lib/cleaner-cache'
@@ -117,8 +118,8 @@ export default function CleanerPage() {
     const c = swrGet<Data>('/api/cleaner')
     if (c) setData(c)
     load()
-    const t = setInterval(load, 15000)
-    return () => clearInterval(t)
+    const t = visibleInterval(load, 15000)
+    return () => t()
   }, [load])
 
   async function act(action: string, extra: Record<string, string | undefined> = {}) {
