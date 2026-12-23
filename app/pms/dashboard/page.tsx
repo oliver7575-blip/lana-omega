@@ -45,7 +45,8 @@ export default function DashboardPage() {
   const [err, setErr] = useState<string | null>(null)
   const [tab, setTab] = useState<'arrivals' | 'departures' | 'stayovers'>('arrivals')
   const [wx, setWx] = useState<Weather | null>(null)
-  useEffect(() => { fetch('/api/weather').then((r) => (r.ok ? r.json() : null)).then((j) => j && setWx(j)).catch(() => {}) }, [])
+  const [wxErr, setWxErr] = useState(false)
+  useEffect(() => { fetch('/api/weather').then((r) => (r.ok ? r.json() : null)).then((j) => (j ? setWx(j) : setWxErr(true))).catch(() => setWxErr(true)) }, [])
 
   const load = useCallback(async () => {
     try {
@@ -223,7 +224,7 @@ export default function DashboardPage() {
           )}
         </Card>
         <Card title="Weather" sub={wx?.place ? wx.place : undefined}>
-          {!wx ? <p className="text-[13px]" style={{ color: MUTE }}>Loading…</p> : (
+          {!wx ? <p className="text-[13px]" style={{ color: MUTE }}>{wxErr ? 'Weather is unavailable right now.' : 'Loading…'}</p> : (
             <>
               <div className="flex items-center gap-2">
                 <span className="text-[26px] leading-none" aria-hidden>{sky(wx.now.code).icon}</span>
