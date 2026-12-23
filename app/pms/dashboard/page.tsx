@@ -84,13 +84,13 @@ export default function DashboardPage() {
   const needTotal = needs.reduce((s, x) => s + x.n, 0)
   const roomsToday = sum(cash?.totals.room)
   const barToday = sum(cash?.totals.bar)
-  const tiles = [
+  const tiles: { n: string | number; label: string; color: string; href?: string }[] = [
     { n: d.totals.arrivals, label: 'Arrivals', color: '#2f7d4f' },
     { n: d.totals.departures, label: 'Departures', color: '#a8721a' },
     { n: d.totals.stayovers, label: 'Stayovers', color: VIOLET },
     // Employees see the bar here instead of occupancy.
     ...(emp
-      ? [{ n: money(d.bar.paidToday), label: 'Bar · paid today', color: INK }, { n: d.bar.openTabs, label: 'Open bar tabs', color: '#2f7fb5' }]
+      ? [{ n: money(d.bar.paidToday), label: 'Bar · paid today', color: INK }, { n: d.bar.openTabs, label: 'Open bar tabs', color: '#2f7fb5', href: '/pos' }]
       : [{ n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK }, { n: d.totals.free, label: 'Free tonight', color: '#2f7fb5' }]),
   ]
   const list = d.guests[tab]
@@ -100,12 +100,15 @@ export default function DashboardPage() {
   const blocks: Record<string, React.ReactNode> = {
     numbers: (
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        {tiles.map((x) => (
-          <div key={x.label} className="rounded-xl px-4 py-3" style={{ background: CARD, border: `1px solid ${LINE}` }}>
-            <p className="text-[26px] font-semibold leading-none" style={{ color: x.color }}>{x.n}</p>
-            <p className="mt-1.5 truncate text-[12px]" style={{ color: MUTE }}>{x.label}</p>
-          </div>
-        ))}
+        {tiles.map((x) => {
+          const body = (
+            <div className="h-full rounded-xl px-4 py-3" style={{ background: CARD, border: `1px solid ${LINE}` }}>
+              <p className="text-[26px] font-semibold leading-none" style={{ color: x.color }}>{x.n}</p>
+              <p className="mt-1.5 truncate text-[12px]" style={{ color: MUTE }}>{x.label}{x.href ? ' →' : ''}</p>
+            </div>
+          )
+          return x.href ? <Link key={x.label} href={x.href} className="no-underline hover:opacity-90">{body}</Link> : <div key={x.label}>{body}</div>
+        })}
       </div>
     ),
     needs: (
