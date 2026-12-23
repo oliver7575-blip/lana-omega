@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PmsTabs, addDays, api, btn, btnGhost, fmtDate, hotelToday, input, weekday } from '@/components/pms/shared'
 
@@ -127,6 +128,7 @@ export default function RatesPage() {
 
   return (
     <div className="w-full">
+      <LiveRefresh tables={['pms_rates', 'pms_plan_rates', 'pms_reservations', 'pms_blocks']} onChange={() => { const a = document.activeElement; if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return; load() }} pollMs={30000} />
       <h1 className="esc-h1 mb-2 text-[20px] font-semibold leading-tight tracking-tight text-white">Rates</h1>
       <PmsTabs active="rates" />
 

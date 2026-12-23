@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { useEffect, useMemo, useState } from 'react'
 import { PmsTabs, api, fmtDate, hotelToday, input, money } from '@/components/pms/shared'
 
@@ -17,6 +18,7 @@ export default function GuestsPage() {
   const [filter, setFilter] = useState('')
   const [rows, setRows] = useState<Guest[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -24,10 +26,11 @@ export default function GuestsPage() {
         .then((r) => { setRows(r.guests); setError(null) }).catch((e) => setError(e.message))
     }, q ? 250 : 0)
     return () => clearTimeout(t)
-  }, [q, filter, today])
+  }, [q, filter, today, tick])
 
   return (
     <div className="w-full">
+      <LiveRefresh tables={['pms_reservations', 'guest_profiles']} onChange={() => setTick((n) => n + 1)} pollMs={30000} />
       <div className="mb-2 flex items-end justify-between">
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Guests</h1>
       </div>

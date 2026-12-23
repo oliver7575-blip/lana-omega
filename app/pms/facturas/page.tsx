@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, btn, btnGhost, fmtDate, hotelToday, input, money } from '@/components/pms/shared'
 import CsdPanel from '@/components/pms/CsdPanel'
@@ -45,6 +46,7 @@ export default function FacturasPage() {
 
   return (
     <div className="w-full max-w-5xl text-[13px]">
+      <LiveRefresh tables={['cfdi_requests', 'pms_invoices']} onChange={load} pollMs={30000} />
       <h1 className="esc-h1 text-[22px] font-semibold text-white">Facturas</h1>
       <p className="mt-1 text-navy/60">Guests request their own factura with the link on their receipt (bar) or from the reservation. Everything nobody asked a factura for goes into one factura global per month.</p>
       {d && !d.connected && <p className="mt-3 rounded bg-amber-500/15 px-3 py-2 text-amber-100">Connect <b>Facturación CFDI (SenHub)</b> under Integrations first.</p>}

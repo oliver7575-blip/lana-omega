@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PmsTabs, SOURCE_BAR, SOURCES, addDays, api, btnGhost, fmtDate, hotelToday, nightsBetween, weekday } from '@/components/pms/shared'
 import MoveDialog, { type MoveTarget } from '@/components/pms/MoveDialog'
@@ -168,6 +169,14 @@ export default function PmsCalendarPage() {
   }
   const scrollWeeks = (n: number) => scroller.current?.scrollBy({ left: n * 7 * DAY_W, behavior: 'smooth' })
   const [blockDraft, setBlockDraft] = useState<BlockDraft | null>(null)
+  // Live: new OTA bookings, changes and cancellations appear by themselves — but never while you are
+  // dragging, picking dates or have a popup open (it catches up on the next change or within 20 s).
+  const busyRef = useRef(false)
+  busyRef.current = !!(drag || move || pick || choice || blockDraft)
+  const quietReload = useCallback(() => {
+    if (busyRef.current || loading.current || anchor.current) return
+    api<CalData>(`/api/pms/calendar?from=${from}&days=${DAYS}&today=${today}`).then((d) => { if (!busyRef.current) setData(d) }).catch(() => {})
+  }, [from, today])
 
   async function removeBlock(id: string, label: string) {
     if (!window.confirm(`Remove this block (${label})? The room is for sale again on those dates.`)) return
@@ -267,6 +276,7 @@ export default function PmsCalendarPage() {
 
   return (
     <div className="w-full">
+      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'pms_rates', 'pms_plan_rates', 'room_cleaning']} onChange={quietReload} pollMs={20000} />
       <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Calendar</h1>
         <span className="flex gap-2">

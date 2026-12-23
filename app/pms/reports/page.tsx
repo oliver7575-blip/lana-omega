@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import LiveRefresh from '@/components/LiveRefresh'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import CashUpReport from '@/components/pms/CashUpReport'
 import PdfButton, { type PdfReport } from '@/components/pms/ReportPdf'
 import { PmsTabs, SOURCES, api, btn, fmtDate, hotelToday, input, money } from '@/components/pms/shared'
@@ -71,10 +72,16 @@ function SalesReport() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const lastQ = useRef<string | null>(null)
+  async function rerun() {
+    if (!lastQ.current || busy) return
+    try { setRep(await api<Report>(`/api/pms/reports/sales?${lastQ.current}`)) } catch { /* keep what is shown */ }
+  }
   async function run() {
     setBusy(true); setError(null)
     try {
       const q = new URLSearchParams({ from, to, basis, types: types.join(','), sources: sources.join(',') })
+      lastQ.current = q.toString()
       const j = await api<Report>(`/api/pms/reports/sales?${q}`)
       setRep(j)
       if (!allTypes.length) setAllTypes(j.room_types)
@@ -117,6 +124,7 @@ function SalesReport() {
 
   return (
     <div className="w-full">
+      <LiveRefresh tables={['pms_reservations', 'pms_folio_lines']} onChange={rerun} pollMs={60000} />
       <PmsTabs active="reports" />
 
       <section className="mb-4 space-y-3 rounded-lg border border-line bg-surface/40 p-3 text-[13px]">

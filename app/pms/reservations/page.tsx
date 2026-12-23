@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { PmsTabs, SOURCES, StatusPill, api, fmtDate, hotelToday, input, money, nightsBetween } from '@/components/pms/shared'
@@ -24,6 +25,7 @@ function List() {
   const [q, setQ] = useState(sp.get('q') || '')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -31,10 +33,11 @@ function List() {
         .then((r) => { setRows(r.reservations); setError(null) }).catch((e) => setError(e.message))
     }, q ? 250 : 0)
     return () => clearTimeout(t)
-  }, [view, q, today])
+  }, [view, q, today, tick])
 
   return (
     <div className="w-full">
+      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_folio_lines', 'pms_checkins']} onChange={() => setTick((n) => n + 1)} pollMs={20000} />
       <div className="mb-2 flex items-end justify-between">
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Reservations</h1>
         <a href="/pms/reservations/new" className="rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90">+ New reservation</a>

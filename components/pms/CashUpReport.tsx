@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, btn, fmtDate, hotelToday, input, money } from './shared'
 import PdfButton, { type PdfReport } from './ReportPdf'
@@ -75,6 +76,7 @@ export default function CashUpReport() {
 
   return (
     <div className="text-[13px]">
+      <LiveRefresh tables={['pms_folio_lines', 'pos_tabs']} onChange={() => { if (rep && !busy) run(rep.from, rep.to, rep.bar) }} pollMs={60000} />
       <section className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border border-line bg-surface/40 p-3 print:hidden">
         {presets.map(([l, f, t]) => (
           <button key={l} onClick={() => { setFrom(f); setTo(t); run(f, t) }} className={`rounded-full border px-2.5 py-0.5 text-[12px] ${from === f && to === t ? 'border-clay bg-clay/20 text-white' : 'border-line text-navy/70 hover:text-white'}`}>{l}</button>

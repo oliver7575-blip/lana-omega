@@ -1,5 +1,6 @@
 'use client'
 
+import LiveRefresh from '@/components/LiveRefresh'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { SOURCES, api, fmtDate, money } from '@/components/pms/shared'
@@ -81,7 +82,7 @@ export default function DashboardPage() {
       if (r.ok) { setCash(await r.json()); setCanMoney(true) } else setCanMoney(false)
     } catch (e) { setErr((e as Error).message) }
   }, [])
-  useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t) }, [load])
+  useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t) }, [load])
   useEffect(() => { fetch('/api/shell').then((r) => r.json()).then((j) => setRole(j.role ?? null)).catch(() => {}) }, [])
 
   if (err) return <p className="text-sm text-red-600">{err}</p>
@@ -364,10 +365,11 @@ export default function DashboardPage() {
 
   return (
     <div className="w-full" style={{ color: INK }}>
+      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'room_cleaning', 'escalations', 'pms_checkins']} onChange={load} pollMs={30000} />
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight">Dashboard</h1>
-          <p className="text-[12.5px]" style={{ color: MUTE }}>{long} · updates every minute</p>
+          <p className="text-[12.5px]" style={{ color: MUTE }}>{long} · updates every 30 seconds</p>
         </div>
         <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LINE}`, background: CARD }}>↻ Refresh</button>
       </div>
