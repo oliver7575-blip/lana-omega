@@ -22,9 +22,9 @@ interface CalData {
 
 // The calendar keeps 9 weeks loaded and scrolls sideways (swipe / trackpad / scroll bar),
 // like the Soirée and Lalo calendars. Near either edge it loads 3 more weeks that way.
-const DAYS = 63
-const SHIFT = 21
-const DAY_W = 44
+const DAYS = 91
+const SHIFT = 28
+const VIEWS = [10, 20, 30] as const
 
 /** Spread unassigned bookings of one type over as few lanes as possible. */
 function lanes(list: Booking[]): Booking[][] {
@@ -138,9 +138,29 @@ export default function PmsCalendarPage() {
   useEffect(load, [load])
 
   const winFrom = data?.from ?? from
+  // 10 / 20 / 30-day view: the day columns are sized so that many days fill the screen (remembered on this device).
+  const [span, setSpan] = useState<number>(() => { try { const v = Number(localStorage.getItem('esc-cal-span')); return VIEWS.includes(v as 10) ? v : 20 } catch { return 20 } })
+  const [boxW, setBoxW] = useState(0)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setBoxW(el.clientWidth))
+    ro.observe(el); setBoxW(el.clientWidth)
+    return () => ro.disconnect()
+  }, [!!data]) // eslint-disable-line react-hooks/exhaustive-deps
   // The room column is just wide enough for the longest room-type name on one line (11 px caps ≈ 7.6 px a letter).
   const labelW = Math.min(340, Math.max(150, Math.ceil(Math.max(0, ...(data?.roomTypes ?? []).map((t) => t.name.length)) * 7.6) + 20))
   const dates = Array.from({ length: DAYS }, (_, i) => addDays(winFrom, i))
+  const DAY_W = boxW ? Math.max(26, Math.floor((boxW - labelW) / span)) : 44
+  // Changing the view (or the window size) keeps the first day on screen where it was.
+  const keepDay = useRef<string | null>(null)
+  keepDay.current = viewDay
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || !data || anchor.current || !keepDay.current) return
+    el.scrollLeft = Math.max(0, Math.round(nightsBetween(winFrom, keepDay.current))) * DAY_W
+  }, [DAY_W]) // eslint-disable-line react-hooks/exhaustive-deps
+  function chooseSpan(n: number) { setSpan(n); try { localStorage.setItem('esc-cal-span', String(n)) } catch {} }
 
   // After each load, put the anchor day at the left edge (keeps the view still when a week block is added).
   useLayoutEffect(() => {
@@ -309,6 +329,11 @@ export default function PmsCalendarPage() {
           <button className={btnGhost} onClick={() => scrollWeeks(-1)}>‹ Week</button>
           <button className={`${btnGhost} esc-seg-on`} onClick={() => goTo(addDays(today, -2))}>Today</button>
           <button className={btnGhost} onClick={() => scrollWeeks(1)}>Week ›</button>
+        </span>
+        <span className="esc-seg flex shrink-0 items-center gap-1 whitespace-nowrap" role="group" aria-label="Days shown">
+          {VIEWS.map((n) => (
+            <button key={n} aria-pressed={span === n} className={`${btnGhost} ${span === n ? 'esc-seg-on' : ''}`} onClick={() => chooseSpan(n)}>{n} days</button>
+          ))}
         </span>
         <input type="date" value={viewDay} onChange={(e) => e.target.value && goTo(e.target.value)}
           className="shrink-0 rounded-md border border-line bg-paper px-2 py-0.5 text-[12px] text-white" />
