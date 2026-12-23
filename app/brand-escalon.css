@@ -297,3 +297,7 @@ html[data-brand='escalon'] .esc-choice-on { border: 1.5px solid #5e3d8f !importa
 
 html[data-brand='escalon'] .esc-pick { background: #f1ecf8 !important; border-color: rgba(94, 61, 143, 0.35) !important; color: #2b2540 !important; }
 html[data-brand='escalon'] .esc-pick b { color: #5e3d8f; }
+
+/* Calendar header: Block dates — light violet pill, second to New reservation. */
+html[data-brand='escalon'] .esc-block { background: #ece6f5 !important; border: none !important; border-radius: 999px !important; color: #5e3d8f !important; font-weight: 500; padding: 0.45rem 1rem !important; }
+html[data-brand='escalon'] .esc-block:hover { background: #e2d9f0 !important; }

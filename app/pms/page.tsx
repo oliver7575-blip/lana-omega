@@ -231,7 +231,7 @@ export default function PmsCalendarPage() {
         <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight text-white">Calendar</h1>
         <span className="flex gap-2">
         <button type="button" onClick={() => setBlockDraft({ from: today, to: addDays(today, 1), roomIds: [] })}
-          className="rounded-md border border-line px-3 py-1 text-[13px] text-white hover:bg-white/5">⛔ Block dates</button>
+          className="esc-block inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1 text-[13px] text-white hover:bg-white/5"><span aria-hidden>🛠</span>Block dates</button>
         <a href="/pms/reservations/new" className="esc-primary rounded-md bg-clay px-3 py-1 text-[13px] font-medium text-white hover:opacity-90"><span className="esc-plus" aria-hidden>+</span> New reservation</a>
         </span>
       </div>
