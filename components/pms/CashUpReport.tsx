@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, btn, fmtDate, hotelToday, input, money } from './shared'
+import PdfButton, { type PdfReport } from './ReportPdf'
 
 type Method = 'cash' | 'card' | 'stripe' | 'transfer' | 'ota' | 'other'
 interface Line { day: string; at: string; source: 'room' | 'ota' | 'bar'; method: Method; amount: number; ref: string; who: string | null; note: string | null; link: string | null }
@@ -40,6 +41,28 @@ export default function CashUpReport() {
   const inHand = rep ? methods.filter((m) => m !== 'ota').reduce((s, m) => s + rep.totals.all[m], 0) : 0
   const lines = (rep?.lines ?? []).filter((l) => !only || l.method === only)
 
+  function pdfReport(): PdfReport | null {
+    if (!rep) return null
+    const long = (d: string) => fmtDate(d, { day: 'numeric', month: 'short', year: 'numeric' })
+    const ms = (rep.methods ?? []).filter((m) => rep.totals.all[m] !== 0)
+    const received = ms.filter((m) => m !== 'ota').reduce((t, m) => t + rep.totals.all[m], 0)
+    return {
+      title: 'Payments / cash-up report',
+      period: `${long(rep.from)}${rep.to !== rep.from ? ` – ${long(rep.to)}` : ''} · ${rep.bar ? 'rooms + bar' : 'rooms only'}`,
+      notes: 'OTA = stays the channel collects (by arrival day), not money in hand · amounts in MXN',
+      file: `cash-up-${rep.from}_${rep.to}${rep.bar ? '' : '-rooms-only'}.pdf`,
+      kpis: [...ms.map((m) => [LABEL[m], money(rep.totals.all[m])] as [string, string]), ['Received (without OTA)', money(received)], ['Cash in the drawer', money(rep.totals.all.cash)]],
+      tables: [
+        { title: 'By method', head: ['Method', 'Rooms', ...(rep.bar ? ['Bar'] : []), 'Total'],
+          rows: ms.map((m) => [LABEL[m], money(rep.totals.room[m] + rep.totals.ota[m]), ...(rep.bar ? [money(rep.totals.bar[m])] : []), money(rep.totals.all[m])]) },
+        ...(rep.by_day.length > 1 ? [{ title: 'By day', head: ['Day', ...ms.map((m) => LABEL[m]), 'Total'],
+          rows: rep.by_day.map((d) => [fmtDate(d.day, { weekday: 'short', day: 'numeric', month: 'short' }), ...ms.map((m) => (d[m] ? money(d[m]) : '')), money(ms.reduce((t, m) => t + d[m], 0))]) }] : []),
+        { title: `Every payment (${rep.lines.length})`, head: ['When', 'Source', 'Method', 'Reference', 'By / note', 'Amount'], rightFrom: 5,
+          rows: rep.lines.map((l) => [`${fmtDate(l.day)} ${l.source !== 'ota' ? new Date(l.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' }) : ''}`.trim(), SRC[l.source], LABEL[l.method], l.ref, [l.who, l.note].filter(Boolean).join(' · '), money(l.amount)]) },
+      ],
+    }
+  }
+
   function csv() {
     if (!rep) return
     const rows = [['Date', 'Time', 'Source', 'Method', 'Amount', 'Reference', 'By', 'Note'], ...rep.lines.map((l) => [l.day, l.at.slice(11, 16), SRC[l.source], LABEL[l.method], l.amount, l.ref, l.who ?? '', l.note ?? ''])]
@@ -65,6 +88,7 @@ export default function CashUpReport() {
         <span className="ml-auto flex gap-2">
           <button className="rounded-md border border-line px-3 py-1" onClick={csv} disabled={!rep}>CSV</button>
           <button className="rounded-md border border-line px-3 py-1" onClick={() => window.print()}>Print</button>
+          <PdfButton disabled={!rep || busy} build={pdfReport} />
         </span>
       </section>
       {error && <p className="mb-3 rounded bg-red-500/15 px-3 py-2 text-red-200">{error}</p>}

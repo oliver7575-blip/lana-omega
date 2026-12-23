@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import CashUpReport from '@/components/pms/CashUpReport'
+import PdfButton, { type PdfReport } from '@/components/pms/ReportPdf'
 import { PmsTabs, SOURCES, api, btn, fmtDate, hotelToday, input, money } from '@/components/pms/shared'
 
 interface B { nights: number; net: number; iva: number; ish: number; total: number; other: number }
@@ -88,6 +89,32 @@ function SalesReport() {
   const head = ['Nights', 'Net', 'IVA', 'ISH', 'Extras & bar', 'Total']
   const fname = (what: string) => `escalon-${what}-${from}_${to}.csv`
 
+  // The PDF covers the report as last run (its own dates and filters), not unsaved field edits.
+  function pdfReport(): PdfReport | null {
+    if (!rep || !s) return null
+    const long = (d: string) => fmtDate(d, { day: 'numeric', month: 'short', year: 'numeric' })
+    const typeNames = types.length ? allTypes.filter((t) => types.includes(t.id)).map((t) => t.name).join(', ') : 'all room types'
+    const chanNames = sources.length ? sources.map((k) => SOURCES[k] ?? k).join(', ') : 'all channels'
+    const money6 = (b: B) => [b.nights, money(b.net), money(b.iva), money(b.ish), money(b.other), money(b.total)]
+    return {
+      title: 'Room sales report',
+      period: `${long(rep.from)} – ${long(rep.to)} · ${rep.basis === 'stay' ? 'nights stayed' : 'bookings made in these dates'}`,
+      notes: `${typeNames} · ${chanNames} · cancelled bookings and unpaid booking-page holds left out · amounts in MXN`,
+      file: `sales-report-${rep.from}_${rep.to}.pdf`,
+      kpis: [
+        ['Total sales', money(s.total)], ['Net (before tax)', money(s.net)], ['IVA', money(s.iva)], ['ISH', money(s.ish)],
+        ['Room nights', String(s.nights)], ['ADR (net)', money(s.adr)], ['Occupancy', s.occupancy == null ? '—' : `${s.occupancy}%`], ['RevPAR (net)', s.revpar == null ? '—' : money(s.revpar)],
+      ],
+      tables: [
+        { title: 'By room type', head: ['Room type', ...head], rows: rep.by_type.map((r) => [r.name, ...money6(r)]) },
+        { title: 'By channel', head: ['Channel', ...head], rows: rep.by_source.map((r) => [SOURCES[r.source] ?? r.source, ...money6(r)]) },
+        { title: 'By day', head: ['Date', ...head], rows: rep.by_day.map((r) => [fmtDate(r.day, { weekday: 'short', day: 'numeric', month: 'short' }), ...money6(r)]) },
+        { title: `Reservations (${rep.reservations.length})`, head: ['Code', 'Guest', 'Channel', 'Stay', 'Room', ...head], rightFrom: 5,
+          rows: rep.reservations.map((r) => [r.code, r.guest, SOURCES[r.source] ?? r.source, `${fmtDate(r.check_in)} – ${fmtDate(r.check_out)}`, r.room ?? r.type, ...money6(r)]) },
+      ],
+    }
+  }
+
   return (
     <div className="w-full">
       <PmsTabs active="reports" />
@@ -103,6 +130,7 @@ function SalesReport() {
             </select>
           </label>
           <button className={btn} disabled={busy} onClick={run}>{busy ? 'Running…' : 'Run report'}</button>
+          <span className="ml-auto"><PdfButton disabled={!rep || busy} build={pdfReport} /></span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {PRESETS.map(([label, f]) => (
