@@ -41,6 +41,8 @@ const when = (iso: string) => {
     : d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
 }
 const key = (m: Mail) => `${m.kind}:${m.id}`
+/** Unread = not opened AND still needing someone: an email that was answered or handled never shows as unread. */
+const unread = (m: Mail) => m.kind === 'in' && !m.read && m.status !== 'done'
 const quote = (m: Mail) => {
   const who = m.kind === 'in' ? `${m.from_name ? `${m.from_name} ` : ''}<${m.from_email ?? ''}>` : `To ${m.to_email}`
   return `\n\n---------- Forwarded message ----------\nFrom: ${who}\nDate: ${new Date(m.at).toLocaleString()}\nSubject: ${m.subject ?? ''}\n\n${m.body_text ?? ''}`
@@ -305,11 +307,11 @@ export default function Mailbox() {
                     <input type="checkbox" checked={selected.has(k)} onChange={() => setSelected((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })} className="mt-4 shrink-0 accent-clay" aria-label="Select" />
                     <button onClick={() => { setOpen(expanded ? null : k); if (!expanded && m.kind === 'in' && !m.read) markRead([m], true) }} className="flex w-full min-w-0 items-start gap-3 px-2 py-3 text-left hover:bg-surface/60">
                       {m.kind === 'in'
-                        ? <span title={m.read ? 'Read' : 'Unread'} className={`mt-2 h-2 w-2 shrink-0 rounded-full ${m.read ? 'bg-transparent' : 'bg-[#ef4d3f]'}`} />
+                        ? <span title={unread(m) ? 'Unread' : 'Read'} className={`mt-2 h-2 w-2 shrink-0 rounded-full ${unread(m) ? 'bg-[#ef4d3f]' : 'bg-transparent'}`} />
                         : <span className="mt-0.5 shrink-0 text-[13px]" aria-hidden>📤</span>}
                       <span className={`min-w-0 flex-1 ${handled && folder === 'inbox' ? 'opacity-70' : ''}`}>
                         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                          <span className={`truncate text-sm text-white ${m.kind === 'in' && !m.read ? 'font-bold' : 'font-medium'}`}>
+                          <span className={`truncate text-sm text-white ${m.kind === 'in' && unread(m) ? 'font-bold' : 'font-medium'}`}>
                             {m.kind === 'in' ? m.from_name || m.from_email || 'Unknown sender' : `To ${m.to_email}${m.cc ? `, cc ${m.cc}` : ''}`}
                           </span>
                           <span className="shrink-0 text-[11px] text-navy/45">{when(m.at)}</span>

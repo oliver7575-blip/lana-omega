@@ -58,7 +58,7 @@ export async function POST(req: Request) {
   })
   await c.db.from('outbound_emails').insert({
     tenant_id: c.tenantId, to_email: to, cc: cc.join(', ') || null, subject, body_text: textBody, reply_to_email_id: reply?.id ?? null,
-    sent_by: c.email, status: res.success ? 'sent' : 'failed', error: res.success ? null : res.error ?? 'Send failed',
+    sent_by: c.email, status: res.success ? 'sent' : 'failed', error: res.success ? null : res.error ?? 'Send failed', message_id: res.messageId ?? null,
   })
   if (!res.success) return NextResponse.json({ error: res.error ?? 'Could not send the email' }, { status: 502 })
   if (reply) await c.db.from('inbound_emails').update({ status: 'done', reply_text: body, reply_status: 'sent', reply_detail: `Answered by ${c.email}` }).eq('id', reply.id)

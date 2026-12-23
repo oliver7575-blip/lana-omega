@@ -1,6 +1,7 @@
 import { isIgnoredSender } from './ignored-senders'
 import { emailSource, guestForEmail, logEmailMessage } from './email-thread'
 import { ImapFlow } from 'imapflow'
+import { importSentFolder } from './email-sent-folder'
 import { simpleParser } from 'mailparser'
 import { createServiceClient } from './supabase/service'
 import { decryptCredentials, type EncryptedPayload } from './crypto'
@@ -231,6 +232,8 @@ export async function pollInbox(tenantId: string): Promise<PollResult> {
     } finally {
       lock.release()
     }
+    // Mail in the Sent folder (also written in Gmail / webmail) → the panel's Outbox.
+    await importSentFolder(db, client, tenantId).catch((e) => console.warn('[email-inbox] Sent folder not read', e instanceof Error ? e.message : e))
     await client.logout()
     return { tenantId, fetched, filed }
   } catch (err) {

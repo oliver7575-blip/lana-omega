@@ -1,4 +1,6 @@
 import nodemailer from 'nodemailer'
+import MailComposer from 'nodemailer/lib/mail-composer'
+import { appendToSentFolder } from './email-sent-folder'
 import { createServiceClient } from './supabase/service'
 import { decryptCredentials } from './crypto'
 
@@ -93,7 +95,7 @@ export async function sendTenantEmail(
   subject: string,
   html: string,
   opts: { text?: string; inReplyTo?: string; references?: string } = {}
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; messageId?: string }> {
   const supabase = createServiceClient()
   const { data: integration } = await supabase
     .from('tenant_integrations')
@@ -125,7 +127,7 @@ export async function sendTenantEmail(
       auth: { user: config.smtp_user, pass: smtp_password },
       connectionTimeout: 15000,
     })
-    await transporter.sendMail({
+    const mail = {
       from: config.from_name ? `"${config.from_name}" <${config.smtp_user}>` : config.smtp_user,
       to,
       subject,
@@ -133,13 +135,20 @@ export async function sendTenantEmail(
       text: opts.text ?? htmlToText(html),
       // Quoted-printable (the default for long lines) gets hard-wrapped every ~76 characters by relays such as
       // Booking.com's guest chat; base64 keeps each paragraph as one line.
-      textEncoding: 'base64',
+      textEncoding: 'base64' as const,
       ...(opts.inReplyTo ? { inReplyTo: opts.inReplyTo } : {}),
       ...(opts.references ? { references: opts.references } : {}),
       // Lets you tell Omega's emails apart from Beta's (Gmail → Show original).
       headers: { 'X-Sent-By': 'Lana Omega' },
-    })
-    return { success: true }
+    }
+    // Build the message once, send it, and put the very same copy in the mailbox's Sent folder.
+    const composed = new MailComposer(mail).compile()
+    const raw = await composed.build()
+    const messageId = composed.messageId()
+    const recipients = to.split(/[,;]/).map((x) => x.trim()).filter(Boolean)
+    await transporter.sendMail({ envelope: { from: config.smtp_user, to: recipients }, raw })
+    await Promise.race([appendToSentFolder(tenantId, raw), new Promise((r) => setTimeout(r, 8000))]).catch(() => {})
+    return { success: true, messageId }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : 'Email send failed' }
   }
