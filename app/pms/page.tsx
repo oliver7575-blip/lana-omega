@@ -337,24 +337,27 @@ export default function PmsCalendarPage() {
         </span>
         <input type="date" value={viewDay} onChange={(e) => e.target.value && goTo(e.target.value)}
           className="shrink-0 rounded-md border border-line bg-paper px-2 py-0.5 text-[12px] text-white" />
-        <button className={`${btnGhost} shrink-0 whitespace-nowrap`} title="Send every price, restriction and availability (next 500 days) to Channex"
-          onClick={async () => {
-            if (!confirm('Send ALL prices, restrictions and availability for the next 500 days to Channex now?\n\nUse it when the channels look out of step. Normal changes are sent automatically.')) return
-            try {
-              const r = await api<{ sent: string[] }>('/api/pms/rates', { method: 'POST', body: JSON.stringify({ action: 'full' }) })
-              alert(`Full sync sent.\n\n${r.sent.join('\n')}`)
-            } catch (e) { alert((e as Error).message) }
-          }}>⟳ Full sync</button>
         {pick && (
           <span className="esc-pick ml-auto flex h-[26px] min-w-0 max-w-[460px] flex-1 items-center gap-2 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-2 text-[11px] leading-none text-white">
             <span className="truncate">Check-in <b>{fmtDate(pick.checkIn)}</b>{pickHover && pickHover > pick.checkIn ? <> → check-out <b>{fmtDate(pickHover)}</b> · {nightsBetween(pick.checkIn, pickHover)} night{nightsBetween(pick.checkIn, pickHover) === 1 ? '' : 's'}</> : ' · now click check-out'}</span>
             <button className="ml-auto shrink-0 rounded px-1 text-[11px] text-navy/70 hover:bg-white/10" onClick={() => { setPick(null); setPickHover(null) }}>Cancel (Esc)</button>
           </span>
         )}
-        <span className={`ml-auto gap-2 text-[11px] text-navy/55 ${pick ? 'hidden' : 'flex'} whitespace-nowrap`}>
-          {Object.entries({ direct: 'Direct', booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia', walk_in: 'Walk-in/phone' }).map(([k, l]) => (
-            <span key={k} className="flex items-center gap-1"><span className={`inline-block h-2 w-3 rounded-sm ${SOURCE_BAR[k]}`} />{l}</span>
-          ))}
+        {/* Full sync sits above the channel legend, at its right end (over "Walk-in/phone"). */}
+        <span className={`${pick ? '' : 'ml-auto'} flex shrink-0 flex-col items-end gap-1`}>
+            <button className={`${btnGhost} whitespace-nowrap`} title="Send every price, restriction and availability (next 500 days) to Channex"
+              onClick={async () => {
+                if (!confirm('Send ALL prices, restrictions and availability for the next 500 days to Channex now?\n\nUse it when the channels look out of step. Normal changes are sent automatically.')) return
+                try {
+                  const r = await api<{ sent: string[] }>('/api/pms/rates', { method: 'POST', body: JSON.stringify({ action: 'full' }) })
+                  alert(`Full sync sent.\n\n${r.sent.join('\n')}`)
+                } catch (e) { alert((e as Error).message) }
+              }}>⟳ Full sync</button>
+          <span className={`flex gap-2 text-[11px] text-navy/55 ${pick ? 'invisible' : ''} whitespace-nowrap`}>
+            {Object.entries({ direct: 'Direct', booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia', walk_in: 'Walk-in/phone' }).map(([k, l]) => (
+              <span key={k} className="flex items-center gap-1"><span className={`inline-block h-2 w-3 rounded-sm ${SOURCE_BAR[k]}`} />{l}</span>
+            ))}
+          </span>
         </span>
       </div>
 
