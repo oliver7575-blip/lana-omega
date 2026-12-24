@@ -368,8 +368,9 @@ export default function DashboardPage() {
       <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'room_cleaning', 'escalations', 'pms_checkins']} onChange={load} pollMs={30000} />
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="esc-h1 text-[20px] font-semibold leading-tight tracking-tight">Dashboard</h1>
-          <p className="text-[12.5px]" style={{ color: MUTE }}>{long} · updates every 30 seconds</p>
+          <h1 className="esc-title">Dashboard</h1>
+          <div aria-hidden className="mt-2.5 h-[2px] w-11" style={{ background: VIOLET }} />
+          <p className="mt-2 text-[13px]" style={{ color: MUTE }}>{long}</p>
         </div>
         <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LINE}`, background: CARD }}>↻ Refresh</button>
       </div>

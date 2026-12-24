@@ -316,3 +316,14 @@ html[data-brand='escalon'] .esc-block:hover { background: #e2d9f0 !important; }
 
 /* Calendar scrolls sideways: the room-name column stays put. */
 .esc-cal-scroll .grid > :first-child { position: sticky; left: 0; z-index: 20; background: rgb(var(--paper)); box-shadow: 1px 0 0 rgba(0,0,0,0.08); }
+
+/* Page title, style C: Bodoni capitals with wide spacing (a short violet rule sits under it). */
+html[data-brand='escalon'] .esc-title {
+  font-family: var(--font-bodoni), 'Bodoni 72', Didot, Georgia, serif;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #2a2333;
+}
