@@ -8,7 +8,7 @@ html[data-brand='escalon'],
 html[data-brand='escalon'][data-theme] {
   --paper: 241 239 233; /* #f1efe9 concrete */
   --surface: 251 250 247; /* #fbfaf7 */
-  --line: 217 212 201; /* #d9d4c9 */
+  --line: 216 205 232; /* #d8cde8 lavender hairline (editorial look) */
   --navy: 35 36 31; /* #23241f text */
   --clay: 94 61 143; /* #5e3d8f violet */
   --ink: 94 61 143;
@@ -339,4 +339,39 @@ html[data-brand='escalon'] .esc-title::after {
   height: 2px;
   margin-top: 10px;
   background: #5e3d8f;
+}
+
+/* ---------- Editorial "lavender band" look (whole panel) ---------- */
+/* Section titles: a soft violet strip with a violet top rule, Tenor Sans. */
+html[data-brand='escalon'] .esc-band-title {
+  font-family: var(--font-tenor), 'Tenor Sans', system-ui, sans-serif !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em;
+}
+html[data-brand='escalon'] .panel-content h2:not(.flex):not(.esc-band-title):not(.sr-only) {
+  display: block;
+  background: #ece6f5;
+  border-top: 2px solid #5e3d8f;
+  padding: 6px 10px !important;
+  margin-bottom: 8px;
+  font-family: var(--font-tenor), 'Tenor Sans', system-ui, sans-serif !important;
+  font-size: 15px !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  color: #2a2333 !important;
+  -webkit-text-fill-color: #2a2333;
+}
+/* Big figures in Bodoni. */
+html[data-brand='escalon'] .esc-figure {
+  font-family: var(--font-bodoni), 'Bodoni 72', Didot, Georgia, serif !important;
+  font-weight: 500;
+}
+/* Cards across the panel: flatter, squarer, lavender hairlines instead of rounded white boxes with shadows. */
+html[data-brand='escalon'] .panel-content .rounded-xl.border,
+html[data-brand='escalon'] .panel-content .rounded-2xl.border,
+html[data-brand='escalon'] .panel-content .rounded-lg.border {
+  border-radius: 4px !important;
+  box-shadow: none !important;
 }

@@ -23,7 +23,7 @@ interface Dash {
 interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
 
-const VIOLET = '#5e3d8f', MAROON = '#7b2333', INK = '#2a2333', MUTE = '#6b6478', LINE = '#e6e0d6', CARD = '#ffffff'
+const VIOLET = '#5e3d8f', MAROON = '#7b2333', INK = '#2a2333', MUTE = '#6b6478', LINE = '#e6dff0', LAV = '#ece6f5', LAV_M = '#f5e6e9', LAV_RULE = '#d6c9ea'
 const CHAN: Record<string, string> = { booking_com: '#2f5fb5', airbnb: '#c94f5a', expedia: '#b8860b', direct: '#5e3d8f', walk_in: '#7d8a3c', phone: '#7d8a3c', other: '#8a8295' }
 // Sections, their width in the 4-column grid, and the default order.
 const DEFAULT_ORDER = ['numbers', 'needs', 'money', 'rooms', 'arrivals', 'checkin', 'guests', 'nights', 'activity', 'channels', 'coming', 'weather']
@@ -32,12 +32,13 @@ const sum = (o?: Record<string, number>) => Object.values(o ?? {}).reduce((s, n)
 
 function Card({ title, sub, children, accent, right }: { title: string; sub?: string; children: React.ReactNode; accent?: string; right?: React.ReactNode }) {
   return (
-    <section className="min-w-0 rounded-xl p-4" style={{ background: CARD, border: `1px solid ${LINE}`, ...(accent ? { borderLeft: `4px solid ${accent}` } : {}) }}>
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h2 className="text-[13.5px] font-semibold" style={{ color: INK }}>{title}</h2>
+    // Editorial "lavender band": a soft violet title strip with a violet top rule (maroon for Needs you now), open body below.
+    <section className="min-w-0">
+      <div className="mb-1 flex min-h-[34px] items-center justify-between gap-2 px-2.5 py-1.5" style={{ background: accent === MAROON ? LAV_M : LAV, borderTop: `2px solid ${accent === MAROON ? MAROON : VIOLET}` }}>
+        <h2 className="esc-band-title text-[15px]" style={{ color: INK }}>{title}</h2>
         {right ?? (sub && <span className="truncate text-[11.5px]" style={{ color: MUTE }}>{sub}</span>)}
       </div>
-      {children}
+      <div className="px-2.5">{children}</div>
     </section>
   )
 }
@@ -126,11 +127,11 @@ export default function DashboardPage() {
   const blocks: Record<string, React.ReactNode> = {
     rooms: (
       <Card title="Rooms today" right={<span className="text-[11.5px]" style={{ color: MUTE }}>{Object.entries(BOARD).map(([, v]) => v.label).join(' · ')}</span>}>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
-          {d.board.map((b) => {
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8">
+          {d.board.map((b, i) => {
             const st = BOARD[b.state]
             const inner = (
-              <div className="h-full rounded-lg px-2.5 py-2" style={{ background: st.bg, border: `1px solid ${LINE}` }}>
+              <div className="h-full px-2 py-2" style={{ borderLeft: i % 8 === 0 ? 'none' : `1px solid ${LINE}`, borderBottom: `1px solid ${LINE}` }}>
                 <div className="flex items-center justify-between gap-1">
                   <b className="truncate text-[13px]" style={{ color: INK }}>{b.name}</b>
                   {b.clean && <span title={`Cleaning: ${b.clean}`} className="text-[10.5px] font-medium" style={{ color: b.clean === 'clean' ? '#27603d' : b.clean === 'cleaning' ? '#1f4f86' : '#8f2a2f' }}>{b.clean === 'clean' ? '✓ clean' : b.clean === 'cleaning' ? '◐ cleaning' : '● dirty'}</span>}
@@ -184,11 +185,11 @@ export default function DashboardPage() {
       </Card>
     ),
     numbers: (
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        {tiles.map((x) => {
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
+        {tiles.map((x, i) => {
           const body = (
-            <div className="h-full rounded-xl px-4 py-3" style={{ background: CARD, border: `1px solid ${LINE}` }}>
-              <p className="text-[26px] font-semibold leading-none" style={{ color: x.color }}>{x.n}</p>
+            <div className="h-full px-4 py-3" style={{ borderLeft: i === 0 ? 'none' : `1px solid ${LAV_RULE}` }}>
+              <p className="esc-figure text-[30px] leading-none" style={{ color: x.color }}>{x.n}</p>
               <p className="mt-1.5 truncate text-[12px]" style={{ color: MUTE }}>{x.label}{x.href ? ' →' : ''}</p>
             </div>
           )
@@ -219,23 +220,14 @@ export default function DashboardPage() {
         </Card>
     ),
     money: (
-        <div className="grid h-full grid-cols-2 gap-3">
-          {canMoney ? (
-            <>
-              <Tile label="Rooms · paid today" value={money(roomsToday)} />
-              <Tile label="Bar · paid today" value={money(barToday)} />
-              <Tile label="Total paid today" value={money(roomsToday + barToday)} />
-              <Tile label="Open bar tabs" value={String(d.bar.openTabs)} href="/pos" />
-            </>
-          ) : (
-            <>
-              <Tile label="Arrivals · Departures" value={`${d.totals.arrivals} · ${d.totals.departures}`} />
-              <Tile label="In house" value={String(d.totals.stayovers + d.totals.arrivals)} />
-              <Tile label="Free tonight" value={String(d.totals.free)} />
-              <Tile label="Open bar tabs" value={String(d.bar.openTabs)} href="/pos" />
-            </>
-          )}
-        </div>
+        <Card title="Money today">
+          <ul>
+            <Tile label="Rooms · paid today" value={money(roomsToday)} />
+            <Tile label="Bar · paid today" value={money(barToday)} />
+            <Tile label="Total paid today" value={money(roomsToday + barToday)} />
+            <Tile label="Open bar tabs" value={String(d.bar.openTabs)} href="/pos" />
+          </ul>
+        </Card>
     ),
     guests: (
         <Card title="Today's guests" right={
@@ -371,7 +363,7 @@ export default function DashboardPage() {
           <h1 className="esc-title">Dashboard</h1>
           <p className="mt-2 text-[13px]" style={{ color: MUTE }}>{long}</p>
         </div>
-        <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LINE}`, background: CARD }}>↻ Refresh</button>
+        <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LAV_RULE}`, background: LAV, color: VIOLET }}>↻ Refresh</button>
       </div>
 
       <p className="mb-2 text-[11.5px]" style={{ color: MUTE }}>Drag a section by its ⋮⋮ tab (or use ▲ ▼) to put it where you want. Your order is saved for you.</p>
@@ -429,12 +421,11 @@ function Movable({ id, span, first, last, dragId, setDragId, onMove, onStep, chi
 
 function Tile({ label, value, href }: { label: string; value: string; href?: string }) {
   const body = (
-    <div className="h-full rounded-xl px-4 py-3" style={{ background: CARD, border: `1px solid ${LINE}` }}>
-      <p className="text-[12px]" style={{ color: MUTE }}>{label}</p>
-      <p className="mt-1 text-[22px] font-semibold leading-tight" style={{ color: INK }}>{value}</p>
-    </div>
+    <span className="flex items-center justify-between py-1.5 text-[13px]" style={{ color: INK }}>
+      <span>{label}{href ? ' →' : ''}</span><span className="esc-figure text-[18px]">{value}</span>
+    </span>
   )
-  return href ? <Link href={href} className="no-underline hover:opacity-90">{body}</Link> : body
+  return <li style={{ borderTop: `1px solid ${LINE}` }} className="first:border-t-0">{href ? <Link href={href} className="block no-underline hover:opacity-80">{body}</Link> : body}</li>
 }
 
 function Pill({ bg, fg, children }: { bg: string; fg: string; children: React.ReactNode }) {
