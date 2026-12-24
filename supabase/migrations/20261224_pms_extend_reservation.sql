@@ -1,0 +1,3 @@
+-- Extend a stay: adds nights after check-out in the same room, one price (before tax) per new night.
+-- Applied to the Escalón DB via the Supabase MCP; the function body lives in the database (see pms_extend_reservation).
+-- Execute only for service_role (the API route checks the staff member).

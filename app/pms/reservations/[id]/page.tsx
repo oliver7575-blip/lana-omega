@@ -4,6 +4,7 @@ import FacturaLinkPanel from '@/components/pms/FacturaLinkPanel'
 import { Fragment, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import InvoicesPanel from '@/components/pms/InvoicesPanel'
 import OnlineCheckinPanel from '@/components/pms/OnlineCheckinPanel'
+import ExtendStay from '@/components/pms/ExtendStay'
 import { PmsTabs, SOURCES, StatusPill, api, btn, btnGhost, fmtDate, hotelToday, input, money, nightsBetween } from '@/components/pms/shared'
 
 interface Detail {
@@ -199,6 +200,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         <StatusPill status={r.status} />
         <span className="text-[12px] text-navy/55">{SOURCES[r.source] ?? r.source}{r.channel_booking_id ? ` · ${r.channel_booking_id}` : ''}</span>
         <div className="ml-auto flex flex-wrap gap-2">
+          {(r.status === 'confirmed' || r.status === 'checked_in') && <ExtendStay reservationId={r.id} isOta={['booking_com', 'airbnb', 'expedia'].includes(r.source)} onDone={load} />}
           {r.status === 'confirmed' && <button className={btn} disabled={busy || r.check_in > today} title={r.check_in > today ? 'Check-in date has not arrived yet' : ''} onClick={() => act({ action: 'check_in' })}>Check in</button>}
           {r.status === 'checked_in' && (
             <button className={btn} disabled={busy}
