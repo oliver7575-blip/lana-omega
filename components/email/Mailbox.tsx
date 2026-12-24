@@ -103,6 +103,22 @@ export default function Mailbox() {
     fetch('/api/email').then((r) => r.json()).then((j) => setAccount({ connected: !!j.connected, from: j.from ?? null, fromName: j.fromName ?? null })).catch(() => {})
     fetch('/api/email/signature').then((r) => r.json()).then(setSig).catch(() => {})
   }, [])
+  // Tell the server someone is looking, so the mailboxes are read at the fast pace (otherwise every ~15 min).
+  useEffect(() => {
+    const beat = () => { if (document.visibilityState === 'visible') fetch('/api/email/presence', { method: 'POST' }).catch(() => {}) }
+    beat()
+    const t = setInterval(beat, 60_000)
+    document.addEventListener('visibilitychange', beat)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', beat) }
+  }, [])
+  const [checking, setChecking] = useState(false)
+  async function checkNow() {
+    setChecking(true)
+    const r = await fetch('/api/email/check', { method: 'POST' }).then((x) => x.json()).catch(() => ({ error: 'Network error' }))
+    setChecking(false)
+    setFlash(r.error ? `Check finished with a problem: ${r.error}` : r.fetched ? `${r.fetched} new email${r.fetched === 1 ? '' : 's'}` : 'No new emails')
+    load()
+  }
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t) }, [flash])
 
   const visible = useMemo(() => {
@@ -193,15 +209,16 @@ export default function Mailbox() {
           <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Email</h1>
           <p className="mt-1 text-sm text-navy/55">
             {account?.from ? <b className="text-white">{account.fromName ? `${account.fromName} <${account.from}>` : account.from}</b> : 'The hotel’s email account'}
-            {' · '}{lastChecked ? `checked ${new Date(lastChecked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'not checked yet'} · every 2 min
+            {' · '}{lastChecked ? `checked ${new Date(lastChecked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'not checked yet'} · every 2 min while this page is open
           </p>
           {extras.map((x) => (
             <p key={x.address} className="text-sm text-navy/55">
-              <b className="text-white">{x.label ? `${x.label} <${x.address}>` : x.address}</b>{' · '}{x.lastChecked ? `checked ${new Date(x.lastChecked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'not checked yet'} · every 2 min{x.error ? <span className="text-red-300"> · problem: {x.error}</span> : null}
+              <b className="text-white">{x.label ? `${x.label} <${x.address}>` : x.address}</b>{' · '}{x.lastChecked ? `checked ${new Date(x.lastChecked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'not checked yet'} · every 2 min while this page is open{x.error ? <span className="text-red-300"> · problem: {x.error}</span> : null}
             </p>
           ))}
         </div>
         <div className="flex items-center gap-2">
+          <button onClick={checkNow} disabled={checking} className="rounded-lg border border-line px-3 py-2 text-sm text-navy hover:bg-white/5 disabled:opacity-50">{checking ? 'Checking…' : '⟳ Check now'}</button>
           <button onClick={() => { setSigOpen(!sigOpen); setSigMsg(null) }} className="rounded-lg border border-line px-3 py-2 text-sm text-navy hover:bg-white/5">Signature</button>
           <button onClick={() => { setSendErr(null); setCompose({ title: 'New email', to: '', cc: '', subject: '', body: '', signature: true }) }} className="esc-primary flex items-center gap-2 rounded-lg bg-clay px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
             <span aria-hidden>✉</span> New email

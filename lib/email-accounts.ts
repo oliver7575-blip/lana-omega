@@ -23,6 +23,7 @@ export interface MailboxState {
   last_uid: number | null
   sent_uid_validity: number | null
   sent_last_uid: number | null
+  last_polled_at: string | null
 }
 
 const imapFor = (c: { smtp_host?: string; imap_host?: string }) => c.imap_host?.trim() || (c.smtp_host ?? '').replace(/^smtp\./i, 'imap.')
@@ -62,7 +63,7 @@ export async function mailboxForSend(db: SupabaseClient, tenantId: string, opts:
 }
 
 export async function readState(db: SupabaseClient, tenantId: string, mb: Mailbox): Promise<MailboxState | null> {
-  const cols = 'uid_validity, last_uid, sent_uid_validity, sent_last_uid'
+  const cols = 'uid_validity, last_uid, sent_uid_validity, sent_last_uid, last_polled_at'
   const q = mb.id ? db.from('email_accounts').select(cols).eq('id', mb.id) : db.from('email_poll_state').select(cols).eq('tenant_id', tenantId)
   const { data } = await q.maybeSingle()
   return (data as MailboxState | null) ?? null

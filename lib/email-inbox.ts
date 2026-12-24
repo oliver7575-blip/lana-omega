@@ -53,13 +53,24 @@ export interface PollResult {
 }
 
 /** Reads every mailbox of the hotel (the main one and the extra ones). */
-export async function pollInbox(tenantId: string): Promise<PollResult> {
+/** With nobody looking at the Email page a mailbox is only read this often (the cron runs more often than that). */
+const IDLE_MINUTES = 14
+/** The Email page sends a heartbeat about every minute while it is open and visible. */
+const PRESENT_SECONDS = 150
+
+export async function pollInbox(tenantId: string, opts: { force?: boolean } = {}): Promise<PollResult> {
   const db = createServiceClient()
   const boxes = await loadMailboxes(db, tenantId)
   if (!boxes.length) return { tenantId, fetched: 0, filed: 0, error: 'Email not connected' }
   const total: PollResult = { tenantId, fetched: 0, filed: 0 }
   const errors: string[] = []
+  const { data: seen } = await db.from('panel_presence').select('seen_at').eq('tenant_id', tenantId).maybeSingle()
+  const present = !!seen && Date.now() - new Date(seen.seen_at as string).getTime() < PRESENT_SECONDS * 1000
   for (const mb of boxes) {
+    if (!opts.force && !present) {
+      const st = await readState(db, tenantId, mb)
+      if (st?.last_polled_at && Date.now() - new Date(st.last_polled_at).getTime() < IDLE_MINUTES * 60_000) continue
+    }
     const r = await pollMailbox(tenantId, mb, new Set(boxes.map((b) => b.address)))
     total.fetched += r.fetched
     total.filed += r.filed
