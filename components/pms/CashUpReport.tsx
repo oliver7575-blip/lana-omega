@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, btn, fmtDate, hotelToday, input, money } from './shared'
 import PdfButton, { type PdfReport } from './ReportPdf'
 
-type Method = 'cash' | 'card' | 'stripe' | 'transfer' | 'ota' | 'other'
+type Method = 'cash' | 'card' | 'stripe' | 'transfer' | 'ota' | 'pro_bono' | 'other'
 interface Line { day: string; at: string; source: 'room' | 'ota' | 'bar'; method: Method; amount: number; ref: string; who: string | null; note: string | null; link: string | null }
 interface Rep {
   from: string; to: string; bar: boolean; methods: Method[]
@@ -13,7 +13,7 @@ interface Rep {
   by_day: ({ day: string } & Record<Method, number>)[]
   lines: Line[]
 }
-const LABEL: Record<Method, string> = { cash: 'Cash', card: 'Card (terminal)', stripe: 'Stripe (online / QR)', transfer: 'Transfer', ota: 'OTA (channel collects)', other: 'Other' }
+const LABEL: Record<Method, string> = { cash: 'Cash', card: 'Card (terminal)', stripe: 'Stripe (online / QR)', transfer: 'Transfer', ota: 'OTA (channel collects)', pro_bono: 'Pro Bono (no money)', other: 'Other' }
 const SRC: Record<string, string> = { room: 'Room', ota: 'OTA', bar: 'Bar' }
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 
@@ -39,14 +39,14 @@ export default function CashUpReport() {
     ['This month', `${today.slice(0, 8)}01`, today],
   ]
   const methods = (rep?.methods ?? []).filter((m) => (rep?.totals.all[m] ?? 0) !== 0)
-  const inHand = rep ? methods.filter((m) => m !== 'ota').reduce((s, m) => s + rep.totals.all[m], 0) : 0
+  const inHand = rep ? methods.filter((m) => m !== 'ota' && m !== 'pro_bono').reduce((s, m) => s + rep.totals.all[m], 0) : 0
   const lines = (rep?.lines ?? []).filter((l) => !only || l.method === only)
 
   function pdfReport(): PdfReport | null {
     if (!rep) return null
     const long = (d: string) => fmtDate(d, { day: 'numeric', month: 'short', year: 'numeric' })
     const ms = (rep.methods ?? []).filter((m) => rep.totals.all[m] !== 0)
-    const received = ms.filter((m) => m !== 'ota').reduce((t, m) => t + rep.totals.all[m], 0)
+    const received = ms.filter((m) => m !== 'ota' && m !== 'pro_bono').reduce((t, m) => t + rep.totals.all[m], 0)
     return {
       title: 'Payments / cash-up report',
       period: `${long(rep.from)}${rep.to !== rep.from ? ` – ${long(rep.to)}` : ''} · ${rep.bar ? 'rooms + bar' : 'rooms only'}`,

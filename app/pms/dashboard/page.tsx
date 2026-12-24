@@ -28,7 +28,8 @@ const CHAN: Record<string, string> = { booking_com: '#2f5fb5', airbnb: '#c94f5a'
 // Sections, their width in the 4-column grid, and the default order.
 const DEFAULT_ORDER = ['numbers', 'needs', 'money', 'rooms', 'arrivals', 'checkin', 'guests', 'nights', 'activity', 'channels', 'coming', 'weather']
 const SPAN: Record<string, 'full' | 'half' | 'quarter'> = { numbers: 'full', rooms: 'full', arrivals: 'half', checkin: 'half', needs: 'half', money: 'half', guests: 'half', nights: 'half', activity: 'quarter', channels: 'quarter', coming: 'quarter', weather: 'quarter' }
-const sum = (o?: Record<string, number>) => Object.values(o ?? {}).reduce((s, n) => s + Number(n || 0), 0)
+// Money actually taken: OTA-collected and Pro Bono lines are not cash in hand.
+const sum = (o?: Record<string, number>) => Object.entries(o ?? {}).filter(([k]) => k !== 'ota' && k !== 'pro_bono').reduce((s, [, n]) => s + Number(n || 0), 0)
 
 function Card({ title, sub, children, accent, right }: { title: string; sub?: string; children: React.ReactNode; accent?: string; right?: React.ReactNode }) {
   return (

@@ -1,3 +1,4 @@
+import { syncOtaPayment } from '@/lib/pms-ota-payment'
 import { NextResponse, after } from 'next/server'
 import { addDaysIso, pushAriSafe } from '@/lib/pms-channex'
 import { stripe, stripeFor, toCents } from '@/lib/stripe'
@@ -226,7 +227,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
       // Payments reduce the balance (negative); charges, refunds paid back and adjustments increase it.
       const signed = kind === 'payment' ? -amount : amount
-      const description = String(b.description ?? '').trim() || (kind === 'payment' ? `Payment (${b.method ?? 'cash'})` : kind)
+      const METHOD_LABEL: Record<string, string> = { cash: 'Cash', card: 'Credit Card', booking_com: 'Booking.com', airbnb: 'Airbnb', pro_bono: 'Pro Bono', transfer: 'Transfer', stripe: 'Stripe' }
+      const mLabel = METHOD_LABEL[String(b.method ?? 'cash')] ?? String(b.method ?? 'cash')
+      const description = String(b.description ?? '').trim() || (kind === 'payment' ? `Payment · ${mLabel}` : kind === 'refund' ? `Refund · ${mLabel}` : kind)
       const { error } = await c.db.from('pms_folio_lines').insert({
         tenant_id: c.tenantId, reservation_id: id, kind, description, amount: signed,
         method: kind === 'payment' || kind === 'refund' ? String(b.method ?? 'cash') : null, created_by: c.who,
@@ -322,6 +325,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
     default:
       return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   }
+  // Booking.com / Airbnb: keep the room shown as paid through the platform (and refunded when cancelled).
+  if (['cancel', 'move', 'edit'].includes(String(b.action))) await syncOtaPayment(c.db, c.tenantId, id, c.who)
   return NextResponse.json({ ok: true })
 }
 

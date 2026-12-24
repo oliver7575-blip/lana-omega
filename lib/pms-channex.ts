@@ -13,6 +13,7 @@
  */
 import { channelTax, netFromChannel, type OtaTax } from './pms-channel-tax'
 import { randomBytes } from 'crypto'
+import { syncOtaPayment } from './pms-ota-payment'
 import { createServiceClient } from './supabase/service'
 import { decryptCredentials, encryptCredentials, type EncryptedPayload } from './crypto'
 import { channex, channexBase, type ChannexConn } from './channex'
@@ -539,6 +540,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
     for (const r of mine) {
       const { error } = await db.rpc('pms_cancel_reservation', { p_tenant: tenantId, p_res: r.id, p_by: who })
       if (error) throw new Error(error.message)
+      await syncOtaPayment(db, tenantId, r.id, who)
     }
     return mine.map((r) => r.id)
   }
@@ -575,6 +577,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
       const resId = (data as { id: string }).id
       await db.from('pms_reservations').update({ channex_booking_id: cxKey }).eq('id', resId)
       await noteChannelMoney(db, tenantId, resId, rev, room, net, who)
+      await syncOtaPayment(db, tenantId, resId, who)
       ids.push(resId)
     } else {
       // Modified: same reservation (and number) — new dates / stay length / room type, the channel's price, fresh guest details.
@@ -592,6 +595,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
         updated_at: new Date().toISOString(),
       }).eq('id', current.id)
       if (gross > 0) await noteChannelMoney(db, tenantId, current.id, rev, room, net, who)
+      await syncOtaPayment(db, tenantId, current.id, who)
       ids.push(current.id)
     }
   }
@@ -599,6 +603,7 @@ async function applyRevision(db: DB, tenantId: string, rev: Revision): Promise<s
   for (const r of mine) {
     if (!ids.includes(r.id) && rev.status === 'modified') {
       await db.rpc('pms_cancel_reservation', { p_tenant: tenantId, p_res: r.id, p_by: who })
+      await syncOtaPayment(db, tenantId, r.id, who)
     }
   }
   return ids

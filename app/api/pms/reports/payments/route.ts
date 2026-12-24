@@ -4,11 +4,12 @@ import { dbError, pmsCaller } from '@/lib/pms-staff'
 /**
  * Cash-up / all payments for ?from&to (Mexico City days, inclusive)[&bar=0].
  * Rooms: payments and refunds recorded on guest bills (by the day they were recorded).
- * OTA: stays the channel collected (Booking.com / Airbnb / Expedia), by arrival day — not money in hand.
+ * OTA: "Paid via Booking.com / Airbnb" bill lines (and refunds when cancelled); other channel-collected stays
+ *      (Expedia) (Booking.com / Airbnb / Expedia), by arrival day — not money in hand.
  * Bar: paid bills by the day they were paid (an earlier payment carried by a reopened bill counts under its own method),
  *      refunds by the day they were made. Bar charges sent to a room are paid with the room, so they appear under Rooms.
  */
-const METHODS = ['cash', 'card', 'stripe', 'transfer', 'ota', 'other'] as const
+const METHODS = ['cash', 'card', 'stripe', 'transfer', 'ota', 'pro_bono', 'other'] as const
 type Method = (typeof METHODS)[number]
 const norm = (m: unknown): Method => {
   const s = String(m ?? '').toLowerCase()
@@ -16,6 +17,8 @@ const norm = (m: unknown): Method => {
   if (s === 'card' || s === 'terminal' || s === 'tarjeta') return 'card'
   if (s === 'stripe' || s === 'link' || s === 'phone' || s === 'qr') return 'stripe'
   if (s === 'transfer' || s === 'transferencia' || s === 'spei') return 'transfer'
+  if (s === 'booking_com' || s === 'airbnb' || s === 'expedia') return 'ota'
+  if (s === 'pro_bono') return 'pro_bono'
   return 'other'
 }
 const DAY = 86400000
@@ -53,13 +56,16 @@ export async function GET(req: Request) {
   for (const l of folio.data ?? []) {
     const r = l.pms_reservations as unknown as { code: string; guest_name: string }
     const amt = l.kind === 'payment' ? -Number(l.amount) : -Math.abs(Number(l.amount))
-    lines.push({ day: mxDay(l.created_at as string), at: l.created_at as string, source: 'room', method: norm(l.method), amount: r2(amt),
+    const m = norm(l.method)
+    lines.push({ day: mxDay(l.created_at as string), at: l.created_at as string, source: m === 'ota' ? 'ota' : 'room', method: m, amount: r2(amt),
       ref: `${r.code} · ${r.guest_name}`, who: (l.created_by as string | null) ?? null, note: l.kind === 'refund' ? 'Refund' : (l.description as string | null), link: `/pms/reservations/${l.reservation_id}` })
   }
   for (const r of ota.data ?? []) {
     const charges = ((r.pms_folio_lines ?? []) as { kind: string; amount: number; voided: boolean }[])
       .filter((x) => !x.voided && ['room', 'extra', 'pos', 'adjustment'].includes(x.kind)).reduce((s, x) => s + Number(x.amount), 0)
     if (charges <= 0) continue
+    // Booking.com / Airbnb carry a real "Paid via …" line on the bill now (counted above).
+    if (r.source === 'booking_com' || r.source === 'airbnb') continue
     lines.push({ day: r.check_in as string, at: `${r.check_in}T12:00:00Z`, source: 'ota', method: 'ota', amount: r2(charges),
       ref: `${r.code} · ${r.guest_name}`, who: null, note: String(r.source).replace('_', '.'), link: `/pms/reservations/${r.id}` })
   }

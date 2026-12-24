@@ -24,6 +24,9 @@ interface Detail {
 }
 
 type FolioLine = Detail['folio'][number]
+
+const PAY_METHODS = [['cash', 'Cash'], ['card', 'Credit Card'], ['booking_com', 'Booking.com'], ['airbnb', 'Airbnb'], ['pro_bono', 'Pro Bono']] as const
+const METHOD_NAME: Record<string, string> = { ...Object.fromEntries(PAY_METHODS), transfer: 'Transfer', stripe: 'Stripe' }
 /** Bill rows in order; the lines of one bar bill (same POS charge) come together under one "Bar" row. */
 function billRows(folio: FolioLine[]): ({ type: 'line'; line: FolioLine } | { type: 'bar'; key: string; lines: FolioLine[] })[] {
   const out: ({ type: 'line'; line: FolioLine } | { type: 'bar'; key: string; lines: FolioLine[] })[] = []
@@ -123,6 +126,10 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
     if (!d) return null
     const r = d.reservation
     const balance = Math.max(0, Math.round(d.totals.balance * 100) / 100)
+    if (r.source === 'booking_com' || r.source === 'airbnb') {
+      const via = r.source === 'airbnb' ? 'Airbnb' : 'Booking.com'
+      return { amount: 0, label: r.status === 'cancelled' ? `Refunded via ${via}` : balance > 0.004 ? `Room paid via ${via} · extras due ${money(balance)}` : `Paid via ${via}` }
+    }
     if (r.ota_collects || balance <= 0.004) return { amount: 0, label: 'Nothing due' }
     const daysAway = Math.round((Date.parse(r.check_in + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000)
     const plan = r.pms_rate_plans
@@ -363,7 +370,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                   const isCharge = ['room', 'extra', 'pos', 'adjustment'].includes(l.kind)
                   const iva = Number(l.iva_amount ?? 0), ish = Number(l.ish_amount ?? 0)
                   // Payments and refunds: how they were paid, in short, after the description.
-                  const tag = l.kind === 'payment' || l.kind === 'refund' ? (l.stripe_payment_intent ? 'card' : l.method ?? '') : ''
+                  const tag = l.kind === 'payment' || l.kind === 'refund' ? (l.stripe_payment_intent ? 'Stripe' : METHOD_NAME[l.method ?? ''] ?? l.method ?? '') : ''
                   return (
                   <tr key={l.id} style={{ color: l.voided ? PAPER.faint : PAPER.ink, textDecoration: l.voided ? 'line-through' : undefined }}>
                     <td className="pt-1.5" style={{ color: l.voided ? PAPER.faint : PAPER.mute }}>{day(l)}</td>
@@ -423,10 +430,12 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                   <input type="number" min={0} step="0.01" className="w-full bg-transparent tabular-nums outline-none" placeholder={line.kind === 'extra' && r.source !== 'walk_in' ? 'Before IVA' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
                   <span className="text-[11px] text-[#9a93a3]">MXN</span>
                 </label>
-                {(line.kind === 'payment' || line.kind === 'refund') && ['cash', 'card', 'transfer', 'stripe'].map((m) => (
-                  <button key={m} type="button" onClick={() => setLine({ ...line, method: m })}
-                    className={`rounded-full border px-3 py-1 text-[13px] capitalize ${line.method === m ? 'border-[#5e3d8f] bg-[#ece6f5] text-[#5e3d8f]' : 'border-[#d6c9ea] bg-white text-[#5b5466] hover:bg-[#f4f0fa]'}`}>{m}</button>
-                ))}
+                {(line.kind === 'payment' || line.kind === 'refund') && (
+                  <select aria-label="Method of payment" value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value })}
+                    className="rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px] text-[#2a2333] outline-none focus:border-[#5e3d8f]">
+                    {PAY_METHODS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  </select>
+                )}
                 {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
                 <input className="min-w-[160px] flex-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px] outline-none" placeholder="Note (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
                 <button className="rounded bg-[#5e3d8f] px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
