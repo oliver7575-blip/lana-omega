@@ -29,7 +29,7 @@ const COLOR: Record<string, string> = {
 }
 const FOLDERS: { key: Folder; label: string; icon: string }[] = [
   { key: 'inbox', label: 'Inbox', icon: '📥' },
-  { key: 'sent', label: 'Outbox', icon: '📤' },
+  { key: 'sent', label: 'Sent', icon: '📤' },
   { key: 'spam', label: 'Spam', icon: '⚠️' },
   { key: 'trash', label: 'Trash', icon: '🗑' },
 ]
@@ -49,7 +49,7 @@ const quote = (m: Mail, body: string) => {
   return `\n\n---------- Forwarded message ----------\nFrom: ${who}\nDate: ${new Date(m.at).toLocaleString()}\nSubject: ${m.subject ?? ''}\n\n${body}`
 }
 
-/** Email: Inbox (handled emails stay, marked ✓), Outbox, Spam, Trash — with the batch tools of a normal email program. */
+/** Email: Inbox (handled emails stay, marked ✓), Sent, Spam, Trash — with the batch tools of a normal email program. */
 export default function Mailbox() {
   const [folder, setFolder] = useState<Folder>('inbox')
   const [items, setItems] = useState<Mail[]>([])
