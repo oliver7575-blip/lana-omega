@@ -78,7 +78,7 @@ export default function OnlineCheckinPanel({ reservationId, guestName, guestPhon
     : ck ? 'Link created, not sent yet' : 'Not sent yet'
 
   return (
-    <section className="rounded-lg border border-line bg-surface/40 p-3">
+    <section className="esc-checkin-cell rounded-lg border border-line bg-surface/40 p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <p className="font-semibold text-white">Online check-in</p>
         <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${done ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-navy/70'}`}>{done ? '✓ ' : ''}{status}</span>
