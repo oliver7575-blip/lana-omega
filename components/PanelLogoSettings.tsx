@@ -8,7 +8,7 @@ function shrink(file: File): Promise<string> {
   return new Promise((ok, bad) => {
     const img = new Image()
     img.onload = () => {
-      const s = Math.min(1, 480 / img.width, 160 / img.height)
+      const s = Math.min(1, 660 / img.width, 330 / img.height)
       const cv = document.createElement('canvas')
       cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s)
       cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height)

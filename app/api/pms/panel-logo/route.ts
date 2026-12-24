@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   if (body.logo === null) { delete cfg.panel_logo; cfg.panel_logo_mode = 'name' }
   else if (typeof body.logo === 'string') {
     if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(body.logo)) return NextResponse.json({ error: 'Upload a PNG or JPG image.' }, { status: 400 })
-    if (body.logo.length > 300_000) return NextResponse.json({ error: 'That logo is too large — try a smaller image.' }, { status: 400 })
+    if (body.logo.length > 600_000) return NextResponse.json({ error: 'That logo is too large — try a smaller image.' }, { status: 400 })
     cfg.panel_logo = body.logo
   }
   if (body.mode && ['name', 'logo', 'both'].includes(body.mode)) {

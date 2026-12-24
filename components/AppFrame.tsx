@@ -246,13 +246,13 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     <nav className={`flex h-full flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin] ${focus ? 'pb-5 pl-[11px] pr-3 pt-[15px]' : 'px-3 py-6'}`}>
       {focus ? (
         // Same hotel wordmark (the current hotel's name), in the same spot, as the calendar header underneath (centred over its 149px room column).
-        <div className="mb-4 flex h-10 shrink-0 items-center justify-center" style={{ width: 165 }}>
+        <div className={`mb-4 flex shrink-0 items-center justify-center ${info?.logoMode && info.logoMode !== 'name' && info.logoV ? 'min-h-10' : 'h-10'}`} style={{ width: 165 }}>
           {info?.logoMode && info.logoMode !== 'name' && info.logoV ? (
             // The hotel's own logo (Settings → Panel logo): alone, or beside the name.
             <Link href="/" className="flex max-w-full items-center gap-2 no-underline">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/panel-logo-img?v=${info.logoV}`} alt={info.logoMode === 'logo' ? info.tenantName : ''}
-                className={info.logoMode === 'logo' ? 'max-h-10 max-w-[165px] object-contain' : 'h-9 max-w-[56px] shrink-0 object-contain'} />
+                className={info.logoMode === 'logo' ? 'max-h-[84px] w-auto max-w-[165px] object-contain' : 'h-12 max-w-[64px] shrink-0 object-contain'} />
               {info.logoMode === 'both' && <span className="truncate font-display text-[24px] font-semibold italic leading-none tracking-tight text-white">{info.tenantName}</span>}
             </Link>
           ) : (
