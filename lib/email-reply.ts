@@ -516,7 +516,7 @@ async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: R
 export interface EmailReplyContext { to: string; messageId: string; references: string | null; subject: string; snippet: string }
 
 /** The team has answered an emailed question: Lana writes the follow-up and emails it to the guest in the same thread. */
-export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailReplyContext, tellGuest: string): Promise<boolean> {
+export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailReplyContext, tellGuest: string, opts: { coverHeld?: boolean } = {}): Promise<boolean> {
   if (!canReplyToAddress(ctx.to)) return false
   // The team took this email conversation over: no automatic follow-up either (the guest counts as informed).
   if (await lanaOffForEmail(db, tenantId, [ctx.to]).catch(() => false)) return true
@@ -538,10 +538,22 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
     `\n\nTASK\nA guest emailed the hotel (usually through Booking.com or Airbnb) with a question that needed the team. The team has now answered. Write the follow-up email to the guest, in the language of the guest's email. Greet by first name if you know it, pass on the team's information warmly in one to three short sentences, no markdown, at most one emoji, and end with the line "${signature}". Do not mention staff names, do not promise anything the team did not say (no times unless they gave one). Output only the email text.`
   // Emails the guest sent while the escalation was open were held back (Lana stays quiet then): the team's answer
   // goes to all of them, so the guest gets one reply that covers everything they wrote.
-  const { data: held } = await db.from('inbound_emails').select('id, body_preview, received_at')
-    .eq('tenant_id', tenantId).eq('from_email', ctx.to).eq('reply_status', 'not_sent').eq('status', 'new')
-    .like('reply_detail', 'An escalation for this guest%').gte('received_at', new Date(Date.now() - 3 * 86400_000).toISOString()).order('received_at')
-  const heldText = (held ?? []).map((h) => String(h.body_preview ?? '').slice(0, 500)).filter(Boolean).join('\n---\n')
+  // Only for the team's answer to an escalation (not cleaning/maintenance/review messages), and only when the sender
+  // address belongs to one guest: Booking.com relay addresses are one per booking, but Airbnb's mail all comes from the
+  // same shared address, so there Lana can't tell whose email is whose and covers nothing extra.
+  let held: { id: unknown; body_preview: unknown }[] = []
+  if (opts.coverHeld) {
+    const { data: orig } = await db.from('inbound_emails').select('from_email').eq('tenant_id', tenantId).eq('message_id', ctx.messageId).maybeSingle()
+    const sender = String(orig?.from_email ?? '').toLowerCase()
+    const sharedSender = /@([a-z0-9-]+\.)*(airbnb|booking|expedia|lodgify|vrbo|hotels)\.com$/i.test(sender) && !/@guest\.booking\.com$/i.test(sender)
+    if (sender && !sharedSender) {
+      const { data } = await db.from('inbound_emails').select('id, body_preview, received_at')
+        .eq('tenant_id', tenantId).eq('from_email', sender).eq('reply_status', 'not_sent').eq('status', 'new')
+        .like('reply_detail', 'An escalation for this guest%').gte('received_at', new Date(Date.now() - 3 * 86400_000).toISOString()).order('received_at')
+      held = data ?? []
+    }
+  }
+  const heldText = held.map((h) => String(h.body_preview ?? '').slice(0, 500)).filter(Boolean).join('\n---\n')
   let text = ''
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -573,7 +585,7 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
     // Show on the email itself that the guest got the team's answer.
     await db.from('inbound_emails').update({ reply_text: text, reply_status: 'sent', follow_up_at: new Date().toISOString(), reply_detail: `Team's answer emailed to ${ctx.to}` }).eq('tenant_id', tenantId).eq('message_id', ctx.messageId)
     // The emails held meanwhile were answered by the same message.
-    const heldIds = (held ?? []).map((h) => h.id as string)
+    const heldIds = held.map((h) => h.id as string)
     if (heldIds.length) await db.from('inbound_emails').update({ status: 'done', reply_status: 'sent', reply_text: text, reply_detail: `Covered by the team's answer emailed to ${ctx.to}` }).in('id', heldIds)
   }
   return res.success

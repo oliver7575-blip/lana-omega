@@ -312,7 +312,7 @@ async function applyOutcome(
       const { data: cur } = await db.from('escalations').select('guest_informed').eq('id', o.escalationId).maybeSingle()
       already = Boolean(cur?.guest_informed)
     }
-    informed = already ? true : await sendEmailFollowUp(db, tenantId, o.emailReply, o.tellGuest)
+    informed = already ? true : await sendEmailFollowUp(db, tenantId, o.emailReply, o.tellGuest, { coverHeld: true })
     if (o.escalationId && informed) {
       await db.from('escalations').update({ guest_informed: true, handled_at: new Date().toISOString(), handled_by: 'auto: team replied, guest informed', status: 'read' }).eq('id', o.escalationId).is('handled_at', null)
       // The email itself is resolved too: it leaves the open list in Email Inquiries.
