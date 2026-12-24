@@ -262,9 +262,15 @@ export default function PmsCalendarPage() {
           pending.current = { b, offset: grabbed + hidden, x: e.clientX, y: e.clientY }
         }}
         title={`${b.guestName} · ${b.code} · ${SOURCES[b.source] ?? b.source} · ${fmtDate(b.checkIn)}–${fmtDate(b.checkOut)}`}
-        style={{ gridColumn: `${start + 2} / ${endIdx + 2}`, gridRow: 1 }}
+        // Hotel-style half days: the bar starts mid check-in day and ends mid check-out day, so the other half of
+        // the check-out day stays free to click for a new arrival (and a booking arriving that day sits beside it).
+        style={{
+          gridColumn: `${start + 2} / ${(endIdx < DAYS ? endIdx + 1 : endIdx) + 2}`, gridRow: 1,
+          marginLeft: b.checkIn < winFrom ? 2 : Math.round(DAY_W / 2) + 1,
+          marginRight: endIdx < DAYS ? Math.round(DAY_W / 2) + 1 : 2,
+        }}
         data-source={b.source} data-status={b.status}
-        className={`esc-bar relative z-10 mx-[2px] my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${movable ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''} ${drag ? 'pointer-events-none' : ''} ${drag?.b.reservationRoomId === b.reservationRoomId ? 'opacity-40' : ''} ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''} ${b.status === 'pending_payment' ? 'opacity-70 ring-1 ring-dashed ring-amber-300' : ''}`}>
+        className={`esc-bar relative z-10 my-[3px] truncate rounded px-1.5 text-[11px] leading-[20px] text-white ${movable ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''} ${drag ? 'pointer-events-none' : ''} ${drag?.b.reservationRoomId === b.reservationRoomId ? 'opacity-40' : ''} ${SOURCE_BAR[b.source] ?? 'bg-[#555]'} ${b.status === 'checked_out' ? 'opacity-50' : ''} ${b.status === 'checked_in' ? 'ring-1 ring-emerald-300' : ''} ${b.status === 'pending_payment' ? 'opacity-70 ring-1 ring-dashed ring-amber-300' : ''}`}>
         {b.guestName}
       </a>
     )
