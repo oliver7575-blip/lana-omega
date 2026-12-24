@@ -95,6 +95,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   if (email && !r.guest_email) patch.guest_email = email
   if (clean(form.get('nationality'), 60) && !r.guest_country) patch.guest_country = clean(form.get('nationality'), 60)
   if (Object.keys(patch).length) await db.from('pms_reservations').update({ ...patch, updated_at: now }).eq('id', ck.reservation_id)
+  // …and on the guest's profile (Guests list), when the reservation has one.
+  if (patch.guest_name) {
+    const { data: res } = await db.from('pms_reservations').select('profile_id').eq('id', ck.reservation_id).maybeSingle()
+    if (res?.profile_id) await db.from('guest_profiles').update({ name: fullName, updated_at: now }).eq('id', res.profile_id)
+  }
   await db.from('pms_reservation_events').insert({
     tenant_id: ck.tenant_id, reservation_id: ck.reservation_id, event_type: ck.submitted_at ? 'online_checkin_updated' : 'online_checkin',
     detail: `${fullName}${photoPath ? ' · ID photo' : ''}${arrival ? ` · arriving ${arrival}` : ''}`, by_whom: 'guest',
