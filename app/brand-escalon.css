@@ -33,6 +33,15 @@ html[data-brand='escalon'][data-theme] {
 html[data-brand='escalon'] body {
   background: #f1efe9;
 }
+/* Body text everywhere in the Escalón panel: Work Sans (form fields and buttons included). */
+html[data-brand='escalon'] body,
+html[data-brand='escalon'] .font-body,
+html[data-brand='escalon'] input,
+html[data-brand='escalon'] select,
+html[data-brand='escalon'] textarea,
+html[data-brand='escalon'] button {
+  font-family: var(--font-work), 'Work Sans', system-ui, sans-serif;
+}
 html[data-brand='escalon'] ::selection {
   background: #5e3d8f;
   color: #fff;
@@ -41,9 +50,9 @@ html[data-brand='escalon'] :focus-visible {
   outline-color: #5e3d8f;
 }
 
-/* Serif: Fraunces, upright (the old look used italic Playfair). */
+/* Serif: Bodoni Moda, upright (headings, wordmark, big numbers). */
 html[data-brand='escalon'] .font-display {
-  font-family: var(--font-fraunces), Georgia, serif !important;
+  font-family: var(--font-bodoni), 'Bodoni 72', Didot, Georgia, serif !important;
   font-style: normal !important;
   letter-spacing: -0.01em;
 }
@@ -132,7 +141,7 @@ html[data-brand='escalon'] .esc-seg > .esc-seg-on {
 
 /* ---------- PMS calendar ---------- */
 html[data-brand='escalon'] .esc-h1 {
-  font-family: var(--font-fraunces), Georgia, serif !important;
+  font-family: var(--font-bodoni), 'Bodoni 72', Didot, Georgia, serif !important;
   font-size: 40px !important;
   font-weight: 400 !important;
   letter-spacing: -0.015em !important;
@@ -163,7 +172,7 @@ html[data-brand='escalon'] .esc-kpi-l {
 }
 html[data-brand='escalon'] .esc-kpi-v {
   margin: 2px 0 0 !important;
-  font-family: var(--font-fraunces), Georgia, serif;
+  font-family: var(--font-bodoni), 'Bodoni 72', Didot, Georgia, serif;
   font-size: 30px;
   font-weight: 500 !important;
   line-height: 1.1;
