@@ -16,9 +16,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ token:
   const { checkin: ck, reservation: r, totals } = x
   if (r.ota_collects || totals.balance <= 0.004) return NextResponse.json({ error: 'There is nothing to pay.' }, { status: 409 })
   const be = await paymentBackendFor(await pmsForTenant(db, ck.tenant_id))
-  if (!be) return NextResponse.json({ error: 'Online payment is not available — you can pay at the hotel.' }, { status: 400 })
+  if (!be) return NextResponse.json({ error: 'Online payment is not available right now. Please try again later or contact us.' }, { status: 400 })
   const ctx = await loadPaymentContext(db, ck.tenant_id)
   const result = await createPaymentLink(db, be, ctx, { reservationId: r.code, kind: 'balance', createdBy: 'guest_checkin', channel: 'checkin', language: ck.language })
-  if (!result.ok || !result.request.link_url) return NextResponse.json({ error: result.ok ? 'Online payment is not available — you can pay at the hotel.' : result.message }, { status: 422 })
+  if (!result.ok || !result.request.link_url) return NextResponse.json({ error: result.ok ? 'Online payment is not available right now. Please try again later or contact us.' : result.message }, { status: 422 })
   return NextResponse.json({ url: result.request.link_url })
 }

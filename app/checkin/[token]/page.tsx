@@ -37,7 +37,7 @@ const T = {
     photo: 'Photo of your ID or passport', photoHelp: 'Take a photo or choose one. It is only seen by the hotel staff.', photoChosen: 'Photo added', change: 'Change',
     rules: 'House rules', accept: 'I have read and accept the house rules.', signature: 'Signature — type your full name', send: 'Complete check-in', sending: 'Sending…',
     doneTitle: 'You are checked in online', doneText: 'Thank you! We have your details. When you arrive, just collect your key at reception.',
-    edit: 'Edit my details', balance: 'Balance to pay', payNow: 'Pay now by card', payLater: 'You can also pay at the hotel.', paidAll: 'Your stay is fully paid.',
+    edit: 'Edit my details', balance: 'Balance to pay', payNow: 'Pay now by card', paidAll: 'Your stay is fully paid.',
     otaPaid: (s: string) => `Your stay is paid through ${s}.`, invalid: 'This check-in link is not valid. Please contact the hotel.', closed: 'This booking can no longer be checked in online.',
     loading: 'Loading…', required: 'Required',
   },
@@ -50,7 +50,7 @@ const T = {
     photo: 'Foto de tu identificación o pasaporte', photoHelp: 'Toma una foto o elige una. Solo la ve el personal del hotel.', photoChosen: 'Foto añadida', change: 'Cambiar',
     rules: 'Reglamento', accept: 'He leído y acepto el reglamento del hotel.', signature: 'Firma: escribe tu nombre completo', send: 'Completar check-in', sending: 'Enviando…',
     doneTitle: 'Tu check-in en línea está listo', doneText: '¡Gracias! Ya tenemos tus datos. Al llegar, solo recoge tu llave en recepción.',
-    edit: 'Editar mis datos', balance: 'Saldo por pagar', payNow: 'Pagar ahora con tarjeta', payLater: 'También puedes pagar en el hotel.', paidAll: 'Tu estancia está pagada.',
+    edit: 'Editar mis datos', balance: 'Saldo por pagar', payNow: 'Pagar ahora con tarjeta', paidAll: 'Tu estancia está pagada.',
     otaPaid: (s: string) => `Tu estancia está pagada a través de ${s}.`, invalid: 'Este enlace de check-in no es válido. Por favor contacta al hotel.', closed: 'Esta reserva ya no se puede registrar en línea.',
     loading: 'Cargando…', required: 'Obligatorio',
   },
@@ -169,7 +169,6 @@ export default function CheckinPage({ params }: { params: Promise<{ token: strin
               <span>{t.balance}</span><span style={{ fontFamily: serif, fontSize: 26 }}>{money(d.balance)} <span style={{ fontSize: 12, color: C.mute }}>MXN</span></span>
             </div>
             <button type="button" onClick={pay} disabled={busy} style={{ ...primary, marginTop: 12, opacity: busy ? 0.6 : 1 }}>{t.payNow}</button>
-            <p style={{ margin: '8px 0 0', textAlign: 'center', fontSize: 13, color: C.mute }}>{t.payLater}</p>
           </>
         ) : <p style={{ margin: 0, color: C.ok, fontWeight: 600 }}>{t.paidAll}</p>}
     </section>
