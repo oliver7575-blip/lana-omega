@@ -157,7 +157,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         </div>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="esc-plain text-[21px] font-bold text-white">
+        <h2 className="esc-plain text-[28px] leading-tight font-bold text-white">
           {d.profile ? <a href={`/pms/guests/${d.profile.id}`} className="hover:underline" title="Open guest profile">{r.guest_name}</a> : r.guest_name}
         </h2>
         {d.profile?.vip && <span className="rounded bg-amber-400/20 px-1.5 text-[11px] font-semibold text-amber-200">VIP</span>}
