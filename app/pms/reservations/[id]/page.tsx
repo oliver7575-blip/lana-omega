@@ -1,7 +1,7 @@
 'use client'
 
 import FacturaLinkPanel from '@/components/pms/FacturaLinkPanel'
-import { Fragment, use, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import InvoicesPanel from '@/components/pms/InvoicesPanel'
 import OnlineCheckinPanel from '@/components/pms/OnlineCheckinPanel'
 import { PmsTabs, SOURCES, StatusPill, api, btn, btnGhost, fmtDate, hotelToday, input, money, nightsBetween } from '@/components/pms/shared'
@@ -117,6 +117,32 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
       setBusy(false)
     }
   }
+
+  // What the guest owes now: the deposit while arrival is more than 5 days away, the full balance after that.
+  const due = useMemo(() => {
+    if (!d) return null
+    const r = d.reservation
+    const balance = Math.max(0, Math.round(d.totals.balance * 100) / 100)
+    if (r.ota_collects || balance <= 0.004) return { amount: 0, label: 'Nothing due' }
+    const daysAway = Math.round((Date.parse(r.check_in + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000)
+    const plan = r.pms_rate_plans
+    if (daysAway > 5 && plan && !plan.prepay_full) {
+      const nightsArr = d.folio.filter((l) => l.kind === 'room' && !l.voided).sort((a, b) => String(a.night).localeCompare(String(b.night)))
+      const deposit = nightsArr.slice(0, Math.max(1, Number(plan.deposit_nights ?? 1))).reduce((t, l) => t + Number(l.amount), 0)
+      const left = Math.round(Math.max(0, Math.min(balance, deposit - d.totals.paid - d.totals.refunded)) * 100) / 100
+      return left > 0.004 ? { amount: left, label: 'Deposit due' } : { amount: 0, label: 'Deposit paid · balance due 5 days before arrival' }
+    }
+    return { amount: balance, label: 'Balance due' }
+  }, [d, today])
+  // Preset the amount whenever the Payment tab is open and the field is empty (also after each payment is added).
+  // Fill it once per tab switch / new amount due, so staff can still clear the field and type their own.
+  const presetFor = useRef('')
+  useEffect(() => {
+    const key = `${line.kind}|${due?.amount ?? 0}`
+    if (presetFor.current === key) return
+    presetFor.current = key
+    if (due && line.kind === 'payment' && line.amount === '' && due.amount > 0) setLine((l) => ({ ...l, amount: due.amount.toFixed(2) }))
+  }, [due, line.kind, line.amount])
 
   if (!d) return <div className="text-[13px] text-navy/55">{error ?? 'Loading…'}</div>
   const r = d.reservation
@@ -379,23 +405,35 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             </p>
           </div>
           {r.status !== 'cancelled' && (
-            <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
-              <select className={input} value={line.kind} onChange={(e) => setLine({ ...line, kind: e.target.value })}>
-                <option value="payment">Payment received</option>
-                <option value="extra">Extra charge</option>
-                <option value="refund">Refund given</option>
-                <option value="adjustment">Adjustment</option>
-              </select>
-              <input type="number" min={0} step="0.01" className={`${input} w-36`} placeholder={line.kind === 'extra' && r.source !== 'walk_in' ? 'Amount before IVA' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
-              {(line.kind === 'payment' || line.kind === 'refund') && (
-                <select className={input} value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value })}>
-                  {['cash', 'card', 'transfer', 'stripe'].map((m) => <option key={m}>{m}</option>)}
-                </select>
-              )}
-              {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
-              <input className={`${input} min-w-[180px] flex-1`} placeholder="Description (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
-              <button className={btn} disabled={busy || !(Number(line.amount) > 0)}
-                onClick={async () => { await act({ action: 'add_line', ...line, amount: Number(line.amount) }); setLine({ ...line, amount: '', description: '' }) }}>Add</button>
+            <div className="esc-paybar mt-3 border-t border-line pt-3">
+              <div className="mb-2.5 flex flex-wrap items-center gap-3">
+                <div className="inline-flex overflow-hidden rounded-full border border-[#d6c9ea] bg-white">
+                  {([['payment', 'Payment'], ['extra', 'Extra charge'], ['refund', 'Refund'], ['adjustment', 'Adjustment']] as const).map(([k, label]) => (
+                    <button key={k} type="button" onClick={() => { presetFor.current = ''; setLine({ ...line, kind: k, amount: '' }) }}
+                      className={`px-3.5 py-1.5 text-[13px] ${line.kind === k ? 'bg-[#5e3d8f] text-white' : 'text-[#5b5466] hover:bg-[#ece6f5]'}`}>{label}</button>
+                  ))}
+                </div>
+                {line.kind === 'payment' && due && (
+                  <span className="text-[12px] text-[#5e3d8f]">{due.label}{due.amount > 0 ? ` · ${money(due.amount)}` : ''}</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex w-44 items-center gap-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px]">
+                  <span className="text-[#2a2333]">$</span>
+                  <input type="number" min={0} step="0.01" className="w-full bg-transparent tabular-nums outline-none" placeholder={line.kind === 'extra' && r.source !== 'walk_in' ? 'Before IVA' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
+                  <span className="text-[11px] text-[#9a93a3]">MXN</span>
+                </label>
+                {(line.kind === 'payment' || line.kind === 'refund') && ['cash', 'card', 'transfer', 'stripe'].map((m) => (
+                  <button key={m} type="button" onClick={() => setLine({ ...line, method: m })}
+                    className={`rounded-full border px-3 py-1 text-[13px] capitalize ${line.method === m ? 'border-[#5e3d8f] bg-[#ece6f5] text-[#5e3d8f]' : 'border-[#d6c9ea] bg-white text-[#5b5466] hover:bg-[#f4f0fa]'}`}>{m}</button>
+                ))}
+                {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
+                <input className="min-w-[160px] flex-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px] outline-none" placeholder="Note (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
+                <button className="rounded bg-[#5e3d8f] px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
+                  onClick={async () => { await act({ action: 'add_line', ...line, amount: Number(line.amount) }); presetFor.current = ''; setLine({ ...line, amount: '', description: '' }) }}>
+                  {line.kind === 'payment' ? 'Add payment' : line.kind === 'extra' ? 'Add charge' : line.kind === 'refund' ? 'Add refund' : 'Add adjustment'}
+                </button>
+              </div>
             </div>
           )}
         </section>
