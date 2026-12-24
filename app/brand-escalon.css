@@ -348,7 +348,7 @@ html[data-brand='escalon'] .esc-band-title {
   font-weight: 400 !important;
   letter-spacing: 0.01em;
 }
-html[data-brand='escalon'] .panel-content h2:not(.flex):not(.esc-band-title):not(.sr-only) {
+html[data-brand='escalon'] .panel-content h2:not(.flex):not(.esc-band-title):not(.esc-plain):not(.sr-only) {
   display: block;
   background: #ece6f5;
   border-top: 2px solid #5e3d8f;

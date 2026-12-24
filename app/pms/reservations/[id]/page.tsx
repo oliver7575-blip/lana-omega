@@ -157,7 +157,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         </div>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-[18px] font-semibold text-white">
+        <h2 className="esc-plain text-[21px] font-bold text-white">
           {d.profile ? <a href={`/pms/guests/${d.profile.id}`} className="hover:underline" title="Open guest profile">{r.guest_name}</a> : r.guest_name}
         </h2>
         {d.profile?.vip && <span className="rounded bg-amber-400/20 px-1.5 text-[11px] font-semibold text-amber-200">VIP</span>}
@@ -196,7 +196,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             <p className="font-semibold text-white">Stay</p>
           </div>
           <dl className="grid grid-cols-[110px_1fr] gap-y-1 text-navy/80">
-            <dt className="text-navy/50">Dates</dt><dd className="text-white">{fmtDate(r.check_in, { weekday: 'short', day: 'numeric', month: 'short' })} → {fmtDate(r.check_out, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · {nights} night{nights === 1 ? '' : 's'}</dd>
+            <dt className="text-navy/50">Dates</dt><dd className="font-semibold text-white">{fmtDate(r.check_in, { weekday: 'short', day: 'numeric', month: 'short' })} → {fmtDate(r.check_out, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · {nights} night{nights === 1 ? '' : 's'}</dd>
             <dt className="text-navy/50">Room type</dt><dd>{rr?.pms_room_types?.name ?? '—'}</dd>
             <dt className="text-navy/50">Room</dt>
             <dd>
@@ -209,7 +209,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               ) : (rr?.pms_rooms?.name ?? '—')}
             </dd>
             <dt className="text-navy/50">Guests</dt><dd>{r.adults} adult{r.adults === 1 ? '' : 's'}{r.children ? `, ${r.children} child${r.children === 1 ? '' : 'ren'}` : ''}</dd>
-            <dt className="text-navy/50">Rate</dt><dd>{plan?.name ?? '—'} · {money(r.total)} <span className="text-[11px] text-navy/45">{r.source === 'walk_in' ? 'walk-in, no taxes' : 'incl. IVA + ISH'}</span></dd>
+            <dt className="text-navy/50">Rate</dt><dd>{plan?.name ?? '—'} · <b className="font-semibold text-white">{money(r.total)}</b> <span className="text-[11px] text-navy/45">{r.source === 'walk_in' ? 'walk-in, no taxes' : 'incl. IVA + ISH'}</span></dd>
             <dt className="text-navy/50">Policy</dt>
             <dd className="text-[12px]">{isOta ? `Set by ${SOURCES[r.source]}` : plan?.prepay_full ? 'Non-refundable, paid in full' : `Deposit ${plan?.deposit_nights ?? 1} night · free cancellation until ${freeCancelUntil ? fmtDate(freeCancelUntil, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}`}</dd>
             <dt className="text-navy/50">Arrival</dt><dd>{r.estimated_arrival?.slice(0, 5) ?? '—'}</dd>
