@@ -226,6 +226,13 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
     </Link>
   )
 
+  // Escalón's editorial menu link: plain text, violet edge + violet text on the open page.
+  const escItem = (href: string, label: string, active: boolean, badge?: number) => (
+    <Link key={href} href={href} className={`esc-menu-item ${active ? 'esc-menu-on' : ''}`}>
+      <span>{label}</span>
+      {badge ? <span className="flex h-[18px] min-w-[1.1rem] items-center justify-center rounded-full bg-[#ef4d3f] px-1.5 text-[10.5px] font-semibold text-white">{badge}</span> : null}
+    </Link>
+  )
   const sub = (href: string, label: string, active: boolean, badge?: number) => (
     <Link
       href={href}
@@ -313,6 +320,55 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {switching && <p className="mt-1 text-[11px] text-navy/60">Switching…</p>}
       </div>
 
+      {info?.brand === 'escalon' ? (
+        // Escalón: the editorial menu — groups under lavender bands (like the dashboard's sections), plain links, violet edge on the open page.
+        <div className="esc-menu">
+          {[
+            { band: 'PMS', items: [
+              escItem('/pms/dashboard', 'Dashboard', pathname.startsWith('/pms/dashboard')),
+              escItem('/pms', 'Calendar', pathname === '/pms'),
+              escItem('/pms/reservations', 'Reservations', pathname.startsWith('/pms/reservations')),
+              escItem('/pms/guests', 'Guests', pathname.startsWith('/pms/guests')),
+              escItem('/pms/rates', 'Rates', pathname.startsWith('/pms/rates')),
+              !notOwner && escItem('/pms/rooms', 'Rooms & rate plans', pathname.startsWith('/pms/rooms')),
+              !isEmployee && escItem('/pms/reports', 'Reports', pathname.startsWith('/pms/reports')),
+              escItem('/pms/facturas', 'Facturas', pathname.startsWith('/pms/facturas')),
+            ] },
+            { band: 'Guests', items: [
+              escItem('/inbox', 'Messages', isInbox),
+              !info?.readOnly && escItem('/email', 'Email', pathname === '/email', info?.unreadEmails),
+              !info?.readOnly && escItem('/escalations', 'Escalations', pathname.startsWith('/escalations'), info?.newEscalations),
+              !info?.readOnly && escItem('/reviews', 'Reviews', pathname.startsWith('/reviews'), info?.unreadReviews),
+              <button key="waitlist" type="button" onClick={() => { setOpen(false); setWaitOpen(true) }} className={`esc-menu-item ${waitOpen || pathname.startsWith('/waitlist') ? 'esc-menu-on' : ''}`}><span>Waitlist</span></button>,
+            ] },
+            { band: 'Operations', items: [
+              !info?.readOnly && escItem('/payments', 'Payments', pathname.startsWith('/payments'), info?.paymentsAttention),
+              !info?.readOnly && info?.pos && escItem('/pos', 'Bar POS', pathname.startsWith('/pos')),
+              !isEmployee && escItem('/maintenance', 'Maintenance', pathname.startsWith('/maintenance')),
+              !isEmployee && escItem('/cleaning', 'Cleaning', pathname.startsWith('/cleaning')),
+              !info?.readOnly && !isEmployee && escItem('/shifts', 'Shifts & payroll', pathname.startsWith('/shifts')),
+            ] },
+            { band: 'Admin', items: [
+              !info?.readOnly && !notOwner && escItem('/automations', 'Templates', pathname.startsWith('/automations')),
+              !info?.readOnly && !notOwner && escItem('/integrations', 'Integrations', pathname.startsWith('/integrations')),
+              !info?.readOnly && !notOwner && escItem('/pms/channels', 'Channels', pathname.startsWith('/pms/channels')),
+              !info?.readOnly && !isEmployee && escItem('/staff', 'Staff', pathname.startsWith('/staff')),
+              !info?.readOnly && !notOwner && escItem('/costs', 'Costs', pathname.startsWith('/costs')),
+              !info?.readOnly && !notOwner && escItem('/settings', 'Settings', pathname.startsWith('/settings')),
+            ] },
+          ].map((g) => {
+            const items = g.items.filter(Boolean)
+            if (!items.length) return null
+            return (
+              <div key={g.band} className="mb-3">
+                <div className="esc-menu-band">{g.band}</div>
+                {items}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+      <>
       <div className="space-y-1">
         {info?.pms === 'omega' ? (
           <>
@@ -359,8 +415,11 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="my-4 border-t border-line" />
+      </>
+      )}
 
       <div className="space-y-1">
+        {info?.brand !== 'escalon' && <>
         {/* Waitlist opens as a popup calendar (the /waitlist page shows the same thing). */}
         <button type="button" onClick={() => { setOpen(false); setWaitOpen(true) }}
           className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${waitOpen || pathname.startsWith('/waitlist') ? 'esc-nav-on bg-white/[0.05] text-white' : 'text-navy/80 hover:bg-white/[0.03] hover:text-navy'}`}>
@@ -370,6 +429,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {!info?.readOnly && !isEmployee && item('/staff', 'Staff', UsersIcon, pathname.startsWith('/staff'))}
         {!info?.readOnly && !notOwner && item('/costs', 'Costs', DollarIcon, pathname.startsWith('/costs'))}
         {!info?.readOnly && !notOwner && item('/settings', 'Settings', SettingsIcon, pathname.startsWith('/settings'))}
+        </>}
         <EnableNotifications compact />
         {info?.brand !== 'escalon' && <div className="flex justify-center pb-2 pt-2" role="group" aria-label="Theme">
           <div className="inline-flex rounded-full border border-line p-[2px]">

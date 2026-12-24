@@ -375,3 +375,33 @@ html[data-brand='escalon'] .panel-content .rounded-lg.border {
   border-radius: 4px !important;
   box-shadow: none !important;
 }
+
+/* ---------- Side menu, editorial (lavender group bands) ---------- */
+html[data-brand='escalon'] .esc-menu-band {
+  background: #ece6f5;
+  border-top: 2px solid #5e3d8f;
+  padding: 3px 10px;
+  margin-bottom: 2px;
+  font-family: var(--font-tenor), 'Tenor Sans', system-ui, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #2a2333;
+}
+html[data-brand='escalon'] .esc-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  color: #2a2333;
+  text-align: left;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+html[data-brand='escalon'] .esc-menu-item:hover { background: rgba(236, 230, 245, 0.6); }
+html[data-brand='escalon'] .esc-menu-on {
+  color: #5e3d8f !important;
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 #5e3d8f;
+}
