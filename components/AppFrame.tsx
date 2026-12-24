@@ -453,7 +453,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* overflow-x-clip: nothing on a page can make the whole screen wider than the phone (wide tables scroll inside their own box). */}
-      <div className={`min-w-0 flex-1 overflow-x-clip ${pinned ? 'md:pl-[192px]' : ''}`}>
+      <div className={`panel-content min-w-0 flex-1 overflow-x-clip ${pinned ? 'md:pl-[192px]' : ''}`}>
         {ownerBlocked ? (
           <div className="p-2 md:p-3"><div className="min-h-[calc(100vh-1.5rem)] rounded-2xl p-5" style={{ background: HOLO_BG }}>{ownerOnlyNote}</div></div>
         ) : selfStyled ? (

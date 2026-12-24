@@ -2,7 +2,7 @@ import './globals.css'
 import './theme-light.css'
 import './brand-lalo.css'
 import './brand-escalon.css'
-import { Bodoni_Moda, Fraunces, Inter, Playfair_Display, Work_Sans } from 'next/font/google'
+import { Bodoni_Moda, Fraunces, Inter, Playfair_Display, Tenor_Sans, Work_Sans } from 'next/font/google'
 import { headers } from 'next/headers'
 import AppFrame from '@/components/AppFrame'
 import { bookingSlugForHost } from '@/lib/booking-domains'
@@ -17,6 +17,7 @@ const playfair = Playfair_Display({
 const fraunces = Fraunces({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-fraunces' })
 // Escalón's fonts: Bodoni Moda (wordmark, headings, big numbers) + Work Sans (everything else).
 const bodoni = Bodoni_Moda({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-bodoni' })
+const tenor = Tenor_Sans({ subsets: ['latin'], weight: '400', variable: '--font-tenor' })
 const workSans = Work_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-work' })
 
 export const metadata = {
@@ -41,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Apply the saved theme before the first paint so there is no flash. */}
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.dataset.theme='light';var b=localStorage.getItem('brand');if(b)document.documentElement.dataset.brand=b;if(b==='escalon')document.documentElement.dataset.theme='light'}catch(e){}" }} />
       </head>
-      <body className={`${inter.variable} ${playfair.variable} ${fraunces.variable} ${bodoni.variable} ${workSans.variable} font-body`}>
+      <body className={`${inter.variable} ${playfair.variable} ${fraunces.variable} ${bodoni.variable} ${workSans.variable} ${tenor.variable} font-body`}>
         {bookingDomain ? children : <AppFrame>{children}</AppFrame>}
       </body>
     </html>
