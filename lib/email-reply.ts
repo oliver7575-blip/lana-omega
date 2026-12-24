@@ -536,6 +536,12 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
     buildKnowledgeBaseSection(t.knowledge_base) +
     (await buildLiveNotesSection(tenantId)) +
     `\n\nTASK\nA guest emailed the hotel (usually through Booking.com or Airbnb) with a question that needed the team. The team has now answered. Write the follow-up email to the guest, in the language of the guest's email. Greet by first name if you know it, pass on the team's information warmly in one to three short sentences, no markdown, at most one emoji, and end with the line "${signature}". Do not mention staff names, do not promise anything the team did not say (no times unless they gave one). Output only the email text.`
+  // Emails the guest sent while the escalation was open were held back (Lana stays quiet then): the team's answer
+  // goes to all of them, so the guest gets one reply that covers everything they wrote.
+  const { data: held } = await db.from('inbound_emails').select('id, body_preview, received_at')
+    .eq('tenant_id', tenantId).eq('from_email', ctx.to).eq('reply_status', 'not_sent').eq('status', 'new')
+    .like('reply_detail', 'An escalation for this guest%').gte('received_at', new Date(Date.now() - 3 * 86400_000).toISOString()).order('received_at')
+  const heldText = (held ?? []).map((h) => String(h.body_preview ?? '').slice(0, 500)).filter(Boolean).join('\n---\n')
   let text = ''
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -543,7 +549,7 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: CONCIERGE_MODEL, max_tokens: 500, system,
-        messages: [{ role: 'user', content: `Guest's email (subject: ${ctx.subject}):\n<guest_email>\n${ctx.snippet}\n</guest_email>\n\nWhat the team told us:\n${tellGuest}` }],
+        messages: [{ role: 'user', content: `Guest's email (subject: ${ctx.subject}):\n<guest_email>\n${ctx.snippet}\n</guest_email>${heldText ? `\n\nThe guest also wrote (while waiting):\n<guest_later_messages>\n${heldText}\n</guest_later_messages>\nIf anything there is not covered by what the team said, do not answer it; just say the team will follow up on it.` : ''}\n\nWhat the team told us:\n${tellGuest}` }],
       }),
       signal: AbortSignal.timeout(25000),
     })
@@ -566,6 +572,9 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
     await logEmailInConversation(db, tenantId, ctx.to, ctx.subject, text)
     // Show on the email itself that the guest got the team's answer.
     await db.from('inbound_emails').update({ reply_text: text, reply_status: 'sent', follow_up_at: new Date().toISOString(), reply_detail: `Team's answer emailed to ${ctx.to}` }).eq('tenant_id', tenantId).eq('message_id', ctx.messageId)
+    // The emails held meanwhile were answered by the same message.
+    const heldIds = (held ?? []).map((h) => h.id as string)
+    if (heldIds.length) await db.from('inbound_emails').update({ status: 'done', reply_status: 'sent', reply_text: text, reply_detail: `Covered by the team's answer emailed to ${ctx.to}` }).in('id', heldIds)
   }
   return res.success
 }
