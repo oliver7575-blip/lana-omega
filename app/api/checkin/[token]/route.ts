@@ -89,6 +89,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   // Fill gaps on the reservation (never overwrite what staff entered) and note it on its history.
   const patch: Record<string, unknown> = {}
   if (arrival && !r.estimated_arrival) patch.estimated_arrival = arrival
+  // The name the guest checked in under is the name on the stay and its bill.
+  if (fullName && fullName !== (r as { guest_name?: string }).guest_name) patch.guest_name = fullName
   if (phone && !r.guest_phone) patch.guest_phone = phone
   if (email && !r.guest_email) patch.guest_email = email
   if (clean(form.get('nationality'), 60) && !r.guest_country) patch.guest_country = clean(form.get('nationality'), 60)
