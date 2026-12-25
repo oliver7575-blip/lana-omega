@@ -66,7 +66,7 @@ export default function SettingsPage() {
   const [activating, setActivating] = useState(false)
   const [activateError, setActivateError] = useState<string | null>(null)
 
-  const [contacts, setContacts] = useState<{ key: string; phone: string; description: string; hours?: { start: string; end: string } }[]>([])
+  const [contacts, setContacts] = useState<{ key: string; phone: string; description: string; also?: string; hours?: { start: string; end: string } }[]>([])
   const [postStayEnabled, setPostStayEnabled] = useState(false)
   const [savingPostStay, setSavingPostStay] = useState(false)
   const [postStayMessage, setPostStayMessage] = useState<string | null>(null)
@@ -96,10 +96,11 @@ export default function SettingsPage() {
       const raw = json.tenant.escalation_contacts
       setContacts(
         Array.isArray(raw)
-          ? raw.map((c: { key?: string; phone?: string; description?: string; hours?: { start: string; end: string } }) => ({
+          ? raw.map((c: { key?: string; phone?: string; description?: string; also?: string[]; hours?: { start: string; end: string } }) => ({
               key: c.key ?? '',
               phone: c.phone ?? '',
               description: c.description ?? '',
+              also: (c.also ?? []).join(', '),
               ...(c.hours ? { hours: c.hours } : {}),
             }))
           : Object.entries((raw ?? {}) as Record<string, string>).map(([key, phone]) => ({
@@ -162,7 +163,7 @@ export default function SettingsPage() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        escalation_contacts: contacts.filter((c) => c.key.trim() && c.phone.trim()),
+        escalation_contacts: contacts.filter((c) => c.key.trim() && c.phone.trim()).map((c) => ({ ...c, also: (c.also ?? '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean) })),
       }),
     })
     const json = await res.json()
@@ -193,7 +194,7 @@ export default function SettingsPage() {
     setPostStayMessage(next ? 'Post-stay messages are on.' : 'Post-stay messages are off.')
   }
 
-  function updateContact(index: number, field: 'key' | 'phone' | 'description', value: string) {
+  function updateContact(index: number, field: 'key' | 'phone' | 'description' | 'also', value: string) {
     setContacts((prev) => prev.map((c, i) => (i === index ? { ...c, [field]: value } : c)))
   }
 
@@ -494,6 +495,12 @@ export default function SettingsPage() {
                 onChange={(e) => updateContact(i, 'description', e.target.value)}
                 placeholder="When should the concierge use this? e.g. Only when the guest asks to speak with Oliver"
                 style={{ width: '100%', padding: 8 }}
+              />
+              <input
+                value={c.also ?? ''}
+                onChange={(e) => updateContact(i, 'also', e.target.value)}
+                placeholder="Also notify (more numbers, separated by commas), e.g. +52 958 100 4882, +46 70 450 6531"
+                style={{ width: '100%', padding: 8, marginTop: 6 }}
               />
             </div>
           ))}

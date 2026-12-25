@@ -132,6 +132,7 @@ export async function PATCH(request: Request) {
     updates.escalation_contacts = parseEscalationContacts(body.escalation_contacts).map((c) => ({
       ...c,
       phone: normalizePhone(c.phone),
+      ...(c.also?.length ? { also: c.also.map((x) => normalizePhone(x)).filter(Boolean) } : {}),
     }))
   }
   if (typeof body.post_stay_enabled === 'boolean') {

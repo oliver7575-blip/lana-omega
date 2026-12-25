@@ -159,7 +159,7 @@ export async function processEscalationReply(
     .eq('id', tenantId)
     .single()
   // One phone can be the contact for several categories (e.g. billing, cleaning and "oliver"): look at all of them.
-  const mine = parseEscalationContacts(tenant?.escalation_contacts).filter((c) => samePhone(c.phone, fromPhone))
+  const mine = parseEscalationContacts(tenant?.escalation_contacts).filter((c) => samePhone(c.phone, fromPhone) || (c.also ?? []).some((x) => samePhone(x, fromPhone)))
   if (mine.length === 0 || !tenant) return { handled: false }
   const keys = mine.map((c) => c.key)
 

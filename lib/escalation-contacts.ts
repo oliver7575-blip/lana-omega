@@ -6,6 +6,8 @@ export interface EscalationContact {
   description?: string
   /** When set, alerts for this contact are only sent inside these local hours; others wait for the next opening. */
   hours?: { start: string; end: string }
+  /** More numbers that get the same alerts as `phone` (and whose replies count as this contact's). */
+  also?: string[]
 }
 
 /** Turns a label into a safe category key: "Front desk" → "front_desk". */
@@ -32,7 +34,11 @@ export function parseEscalationContacts(raw: unknown): EscalationContact[] {
       const phone = (c?.phone ?? '').trim()
       const h = (c as { hours?: { start?: string; end?: string } }).hours
       const hours = h && /^\d{1,2}:\d{2}$/.test(h.start ?? '') && /^\d{1,2}:\d{2}$/.test(h.end ?? '') ? { start: h.start as string, end: h.end as string } : undefined
-      if (key && phone) out.push({ key, phone, description: c.description?.trim() || undefined, ...(hours ? { hours } : {}) })
+      const rawAlso = (c as { also?: unknown }).also
+      const also = (Array.isArray(rawAlso) ? rawAlso : typeof rawAlso === 'string' ? rawAlso.split(/[,;\n]/) : [])
+        .map((x) => String(x).replace(/\D/g, ''))
+        .filter((x, i, a) => x.length >= 8 && a.indexOf(x) === i)
+      if (key && phone) out.push({ key, phone, description: c.description?.trim() || undefined, ...(hours ? { hours } : {}), ...(also.length ? { also } : {}) })
     }
   } else if (raw && typeof raw === 'object') {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {

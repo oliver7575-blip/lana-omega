@@ -3,7 +3,9 @@ import { sendWhatsAppMessage } from './whatsapp-send'
 import type { EncryptedPayload } from './crypto'
 import { getMapping, sendMappedTemplate } from './message-templates'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { EscalationContact } from './escalation-contacts'
+import { parseEscalationContacts, type EscalationContact } from './escalation-contacts'
+import { samePhone } from './phone'
+import { createServiceClient } from './supabase/service'
 import { hhmmToMinutes, zonedParts } from './tz'
 import { createGuestMaintenanceTask, nextHoursStart } from './guest-maintenance'
 import { createCleaningRequest, isCleaningKey } from './cleaning-requests'
@@ -36,8 +38,33 @@ export async function notifyStaff(
   messageTemplates?: unknown,
   guestName?: string | null
 ): Promise<EscalationResult> {
+  const res = await notifyOne(phoneNumberId, whatsappCredentials, staffNumber, guestIdentifier, input, messageTemplates, guestName)
+  // Contacts can have more numbers ("also notify"): they get the same alert. Best effort; the main number's result is what counts.
+  try {
+    const db = createServiceClient()
+    const { data: integ } = await db.from('tenant_integrations').select('tenant_id').eq('integration_type', 'whatsapp').eq('config->>phone_number_id', phoneNumberId).maybeSingle()
+    if (integ?.tenant_id) {
+      const { data: t } = await db.from('tenants').select('escalation_contacts').eq('id', integ.tenant_id as string).single()
+      const extras = new Set<string>()
+      for (const c of parseEscalationContacts(t?.escalation_contacts)) if (samePhone(c.phone, staffNumber)) for (const x of c.also ?? []) if (!samePhone(x, staffNumber)) extras.add(x)
+      for (const x of extras) await notifyOne(phoneNumberId, whatsappCredentials, x, guestIdentifier, input, messageTemplates, guestName, true)
+    }
+  } catch (e) { console.error('[escalation] extra recipients failed', e) }
+  return res
+}
+
+async function notifyOne(
+  phoneNumberId: string,
+  whatsappCredentials: EncryptedPayload,
+  staffNumber: string,
+  guestIdentifier: string,
+  input: EscalationInput,
+  messageTemplates?: unknown,
+  guestName?: string | null,
+  extra = false
+): Promise<EscalationResult> {
   // Every staff alert also reaches the team's phones as a push notification (best effort, never blocks the WhatsApp alert).
-  void pushByPhoneNumberId(phoneNumberId, {
+  if (!extra) void pushByPhoneNumberId(phoneNumberId, {
     title: `${input.category.toUpperCase()}${input.urgency === 'urgent' ? ' — URGENTE' : ''}${input.roomNumber ? ` · Hab. ${input.roomNumber}` : ''}`,
     body: input.summary.slice(0, 180),
     url: '/escalations',
