@@ -92,7 +92,7 @@ export default function ExtendStay({ reservationId, isOta, onDone }: { reservati
             {isOta && <p className="mt-1 text-[11px] text-[#8a5a00]">Change the booking on the platform too, or its next update undoes this.</p>}
             <div className="mt-2 flex justify-end gap-2">
               <button className="rounded border border-[#d6c9ea] px-2.5 py-1 text-[12px]" onClick={() => setOpen(false)}>Cancel</button>
-              <button className="rounded bg-[#5e3d8f] px-3 py-1 text-[12px] font-medium text-white disabled:opacity-50" disabled={busy || !canGo} onClick={extend}>
+              <button className="rounded bg-[#5e3d8f] px-3 py-1 text-[12px] font-medium text-white keep-white disabled:opacity-50" disabled={busy || !canGo} onClick={extend}>
                 {busy ? 'Extending…' : 'Extend'}
               </button>
             </div>

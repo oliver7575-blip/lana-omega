@@ -429,7 +429,7 @@ export default function PosPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-[0.35em]" style={{ color: C.oliveHi }}>Escalón</p>
-          <h1 className="font-display text-4xl italic" style={{ color: C.cream }}>Bar</h1>
+          <h1 className="esc-on-dark font-display text-4xl italic" style={{ color: C.cream }}>Bar</h1>
         </div>
         <div className="flex items-center gap-3 text-sm">
           {testMode && <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(230,190,70,.16)', color: '#e8c872' }}>TEST MODE · not sent to the room bill</span>}

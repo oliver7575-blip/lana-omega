@@ -14,6 +14,18 @@ const ERRORS: Record<string, string> = {
 // Shown on the login page; set NEXT_PUBLIC_LOGIN_TITLE in Vercel to change it.
 const TITLE = process.env.NEXT_PUBLIC_LOGIN_TITLE || 'Soirée'
 const FOOTER = process.env.NEXT_PUBLIC_LOGIN_FOOTER || 'Access is limited to Soirée staff. Contact Oliver if you need an account.'
+// The hotel's own name when the panel is opened on its own domain (admin.escalon.mx).
+const HOST_BRAND: Record<string, { title: string; footer: string; placeholder: string }> = {
+  escalon: { title: 'Escalón', footer: 'Access is limited to Escalón staff. Contact Oliver if you need an account.', placeholder: 'you@escalon.mx' },
+}
+function useBrand() {
+  const [b, setB] = useState({ title: TITLE, footer: FOOTER, placeholder: 'you@soiree.mx' })
+  useEffect(() => {
+    const key = Object.keys(HOST_BRAND).find((k) => window.location.hostname.includes(k))
+    if (key) setB(HOST_BRAND[key])
+  }, [])
+  return b
+}
 
 function LoginForm() {
   const [email, setEmail] = useState('')
@@ -23,6 +35,7 @@ function LoginForm() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const router = useRouter()
   const params = useSearchParams()
+  const brand = useBrand()
 
   useEffect(() => {
     const e = params.get('error')
@@ -63,7 +76,7 @@ function LoginForm() {
       <div className="w-full max-w-sm">
         <div className="mb-10 text-center">
           <p className="mb-1 font-display italic text-clay">Lana · staff access</p>
-          <h1 className="font-display text-4xl uppercase italic tracking-tight text-navy">{TITLE}</h1>
+          <h1 className="font-display text-4xl uppercase italic tracking-tight text-navy">{brand.title}</h1>
         </div>
         <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-white p-8 shadow-sm">
           <button
@@ -95,7 +108,7 @@ function LoginForm() {
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@soiree.mx"
+            placeholder={brand.placeholder}
             className="mb-4 w-full rounded-lg border border-[#94a3b8] bg-white px-3 py-2 text-[#1b2340] outline-none placeholder:text-[#64748b] focus:border-[#c0574a]"
           />
           <label className="mb-1 block text-sm font-semibold text-[#1b2340]" htmlFor="password">Contraseña · Password</label>
@@ -117,7 +130,7 @@ function LoginForm() {
             <Link href="/forgot-password" className="text-[#64748b] hover:text-[#c0574a]">¿Olvidaste tu contraseña? · Forgot password?</Link>
           </p>
         </form>
-        <p className="mt-6 text-center text-xs text-navy/60">{FOOTER}</p>
+        <p className="mt-6 text-center text-xs text-navy/60">{brand.footer}</p>
       </div>
     </main>
   )

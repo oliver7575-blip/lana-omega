@@ -409,3 +409,9 @@ html[data-brand='escalon'] .esc-menu-on {
 /* Reservation → Online check-in: the same lavender as the side menu bands; its buttons keep their light look. */
 html[data-brand='escalon'] .esc-checkin-cell { background: #ece6f5 !important; border-color: #d6c9ea !important; }
 html[data-brand='escalon'] .esc-checkin-cell :is(button, a)[class*='border'] { background: #f4f2ee !important; }
+
+/* Bar POS runs on its own dark background: its title stays light. */
+html[data-brand='escalon'] .panel-content h1.esc-on-dark {
+  color: #f3eefb !important;
+  -webkit-text-fill-color: #f3eefb;
+}

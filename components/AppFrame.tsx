@@ -58,6 +58,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [info, setInfo] = useState<ShellInfo | null>(null)
+  // Last menu seen in this browser, shown at once on the next page load (no flash of another hotel's menu).
+  useEffect(() => {
+    try { const c = sessionStorage.getItem('shell-cache'); if (c) setInfo((cur) => cur ?? (JSON.parse(c) as ShellInfo)) } catch {}
+  }, [])
   const [open, setOpen] = useState(false)
   const [tick, setTick] = useState(0)
   const [switching, setSwitching] = useState(false)
@@ -75,6 +79,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         if (res.ok && !stop) {
           const j = await res.json()
           setInfo(j)
+          try { sessionStorage.setItem('shell-cache', JSON.stringify(j)) } catch {}
           // Per-hotel look (Lalo = brand green); remembered so the next page load has no flash.
           const brand = (j as { brand?: string }).brand ?? ''
           if (brand) document.documentElement.dataset.brand = brand
@@ -320,7 +325,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {switching && <p className="mt-1 text-[11px] text-navy/60">Switching…</p>}
       </div>
 
-      {info?.brand === 'escalon' ? (
+      {!info ? (
+        // Until we know which hotel this is, show no menu rather than another hotel's.
+        <div className="min-h-[200px]" aria-busy="true" />
+      ) : info.brand === 'escalon' ? (
         // Escalón: the editorial menu — groups under lavender bands (like the dashboard's sections), plain links, violet edge on the open page.
         <div className="esc-menu">
           {[

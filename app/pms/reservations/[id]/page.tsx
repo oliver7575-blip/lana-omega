@@ -419,7 +419,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                 <div className="inline-flex overflow-hidden rounded-full border border-[#d6c9ea] bg-white">
                   {([['payment', 'Payment'], ['extra', 'Extra charge'], ['refund', 'Refund'], ['adjustment', 'Adjustment']] as const).map(([k, label]) => (
                     <button key={k} type="button" onClick={() => { presetFor.current = ''; setLine({ ...line, kind: k, amount: '' }) }}
-                      className={`px-3.5 py-1.5 text-[13px] ${line.kind === k ? 'bg-[#5e3d8f] text-white' : 'text-[#5b5466] hover:bg-[#ece6f5]'}`}>{label}</button>
+                      className={`px-3.5 py-1.5 text-[13px] ${line.kind === k ? 'bg-[#5e3d8f] text-white keep-white' : 'text-[#5b5466] hover:bg-[#ece6f5]'}`}>{label}</button>
                   ))}
                 </div>
                 {line.kind === 'payment' && due && (
@@ -440,7 +440,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                 )}
                 {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
                 <input className="min-w-[160px] flex-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px] outline-none" placeholder="Note (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
-                <button className="rounded bg-[#5e3d8f] px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
+                <button className="rounded bg-[#5e3d8f] px-4 py-1.5 text-[13px] font-medium text-white keep-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
                   onClick={async () => { await act({ action: 'add_line', ...line, amount: Number(line.amount) }); presetFor.current = ''; setLine({ ...line, amount: '', description: '' }) }}>
                   {line.kind === 'payment' ? 'Add payment' : line.kind === 'extra' ? 'Add charge' : line.kind === 'refund' ? 'Add refund' : 'Add adjustment'}
                 </button>

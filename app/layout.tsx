@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <meta name="apple-mobile-web-app-title" content={icon === 'lalo' ? 'Lalo' : 'Soirée'} />
         <meta name="theme-color" content={icon === 'lalo' ? '#0f2d1e' : '#141418'} />
         {/* Apply the saved theme before the first paint so there is no flash. */}
-        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.dataset.theme='light';var b=localStorage.getItem('brand');if(b)document.documentElement.dataset.brand=b;if(b==='escalon')document.documentElement.dataset.theme='light'}catch(e){}" }} />
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.dataset.theme='light';var b=localStorage.getItem('brand');if(location.hostname.indexOf('escalon')>-1)b='escalon';if(b)document.documentElement.dataset.brand=b;if(b==='escalon')document.documentElement.dataset.theme='light'}catch(e){}" }} />
       </head>
       <body className={`${inter.variable} ${playfair.variable} ${fraunces.variable} ${bodoni.variable} ${workSans.variable} ${tenor.variable} font-body`}>
         {bookingDomain ? children : <AppFrame>{children}</AppFrame>}
