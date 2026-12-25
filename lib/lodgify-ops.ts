@@ -254,6 +254,18 @@ export async function calendarLodgify(auth: LodgifyAuth, start: string, dayCount
     rooms: [{ id: p.id, name: p.name }],
   }))
 
+  // TEMP diagnostics (2026-12-25): why does a block Lodgify shows not appear here? Logs what Lodgify returns for La Chachalaca.
+  try {
+    const chach = props.find((p) => /chachalaca/i.test(p.name))
+    if (chach) {
+      const raw = all.filter((b) => str(b.property_id) === chach.id && day(b.arrival) < end && day(b.departure) > start)
+        .map((b) => ({ id: str(b.id), a: day(b.arrival), d: day(b.departure), status: b.status, unavail: b.is_unavailable, src: b.source ?? b.source_text, type: b.type, notes: b.notes, guest: str(guestOf(b).name) }))
+      console.log('[lodgify-diag] chachalaca bookings in window', chach.id, JSON.stringify(raw))
+      const av = await lodgifyFetch(auth, `/v2/availability/${chach.id}?start=${start}&end=${end}`)
+      console.log('[lodgify-diag] chachalaca availability', JSON.stringify(av.ok ? av.data : av.error).slice(0, 3500))
+    }
+  } catch (e) { console.log('[lodgify-diag] failed', e instanceof Error ? e.message : e) }
+
   const bookings: CalendarData['bookings'] = []
   const blocks: CalendarData['blocks'] = []
   for (const b of all) {
