@@ -407,6 +407,7 @@ export async function generateReply(
   let paymentUrlResult: string | undefined
   let paymentButtonText: string | undefined
 
+  let retriedCutOff = false
   for (let i = 0; i < 6; i++) {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -532,6 +533,17 @@ export async function generateReply(
       .map((b) => b.text ?? '')
       .join('')
       .trim()
+    // A reply that stopped for any reason other than finishing (token limit, refusal…) or that ends mid-sentence
+    // must never go to a guest: ask again once.
+    const cutOff = text && !text.includes(NO_REPLY_TOKEN) && (data.stop_reason !== 'end_turn' || !/[.!?¡¿)\]*\p{Extended_Pictographic}\u{FE0F}"”']\s*$/u.test(text))
+    if (cutOff) {
+      console.error('[concierge] reply looked cut off', JSON.stringify({ stop_reason: data.stop_reason, blocks: (data.content ?? []).map((b: { type: string }) => b.type), tail: text.slice(-60) }))
+      if (!retriedCutOff) {
+        retriedCutOff = true
+        i--
+        continue
+      }
+    }
     if ((!text || text.includes(NO_REPLY_TOKEN)) && !paymentUrlResult) {
       // Nothing to say (e.g. the guest just wrote "gracias"). Photos still go out.
       return { text: '', noReply: true, contactButton: null, photoUrls }
