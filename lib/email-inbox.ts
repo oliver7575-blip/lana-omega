@@ -219,8 +219,8 @@ async function pollMailbox(tenantId: string, mb: Mailbox, ownAddresses: Set<stri
             tenantRow ??= (await db.from('tenants').select(REPLY_TENANT_COLUMNS).eq('id', tenantId).single<ReplyTenant>()).data
             if (tenantRow) {
               const number = text.match(/confirmation number:?\s*(\d{6,})/i)?.[1] ?? null
-              const note = await alertStaffOfComplaint(db, tenantId, tenantRow, mail, { guestName: from?.name, summary: sorted.summary, bookingNumber: number })
-              const { data: cur } = await db.from('inbound_emails').select('action, action_detail').eq('id', row.id).maybeSingle()
+              const { data: cur } = await db.from('inbound_emails').select('action, action_detail, reply_status').eq('id', row.id).maybeSingle()
+              const note = await alertStaffOfComplaint(db, tenantId, tenantRow, mail, { guestName: from?.name, summary: sorted.summary, bookingNumber: number, replied: cur?.reply_status === 'sent' })
               await db.from('inbound_emails').update({ action: cur?.action ?? 'complaint_alerted', action_detail: [cur?.action_detail, note].filter(Boolean).join(' · ') }).eq('id', row.id)
             }
           }

@@ -16,7 +16,7 @@ export async function alertStaffOfComplaint(
   tenantId: string,
   tenant: ReplyTenant,
   mail: ReplyMail,
-  info: { guestName?: string | null; summary: string; bookingNumber?: string | null }
+  info: { guestName?: string | null; summary: string; bookingNumber?: string | null; replied?: boolean }
 ): Promise<string> {
   const contacts = parseEscalationContacts(tenant.escalation_contacts)
   const key = COMPLAINT_CONTACTS.find((k) => findEscalationContact(contacts, k))
@@ -35,6 +35,7 @@ export async function alertStaffOfComplaint(
     `Queja de huésped por email: ${who}`,
     info.bookingNumber ? `Reserva ${info.bookingNumber}` : null,
     info.summary,
+    info.replied === undefined ? null : info.replied ? 'Lana ya respondió al huésped por email' : 'Lana NO ha respondido al huésped',
     `Responder desde el panel (Emails) — ${mail.fromEmail}`,
   ].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, 900)
 
