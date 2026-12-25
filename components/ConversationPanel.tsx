@@ -18,6 +18,7 @@ import {
 import LiveRefresh from '@/components/LiveRefresh'
 import WhatsAppText from '@/components/WhatsAppText'
 import LocalTime from '@/components/LocalTime'
+import ConversationDetails from '@/components/ConversationDetails'
 
 const SENDER: Record<string, string> = { guest: 'Guest', lana: 'Lana', staff: 'Staff' }
 const CHANNEL: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Email', instagram: 'Instagram', widget: 'Website chat' }
@@ -122,62 +123,8 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
         ? { label: 'closed', cls: 'bg-white/10 text-navy/60' }
         : { label: 'new', cls: 'bg-[#1d3a78] text-[#8dacff]' }
 
-  return (
-    <div className={`flex min-h-0 flex-col ${embedded ? 'h-full' : 'min-h-[calc(100vh-4rem)] md:h-[calc(100vh-4rem)]'}`}>
-      <LiveRefresh tables={['messages', 'conversations', 'escalations']} pollMs={60000} />
-      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 md:px-8">
-        <div className="min-w-0">
-          <Link href="/inbox" className={`text-xs text-navy/60 hover:text-navy ${embedded ? 'lg:hidden' : ''}`}>← Back to Inbox</Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="truncate font-display text-2xl italic text-white">{name}</h1>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.cls}`}>{statusPill.label}</span>
-          </div>
-          <p className="mt-0.5 text-xs text-navy/55">
-            {conversation.channel} · started <LocalTime iso={conversation.created_at as string} opts={{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }} />
-            {guest?.phone ? ` · ${displayPhone(guest.phone)}` : ''}
-          </p>
-        </div>
-        <TakeOverButton conversationId={id} status={conversation.status as string} channel={conversation.channel as string} />
-      </header>
-
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[1fr_320px]">
-        <section className="flex min-h-0 flex-col">
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-6 md:px-8">
-            {(messages ?? []).map((m) => {
-              const mine = m.sender_type !== 'guest'
-              return (
-                <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                  <div
-                    className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed text-navy sm:max-w-[70%] ${
-                      m.sender_type === 'guest' ? 'bg-surface' : m.sender_type === 'staff' ? 'bg-clay/15' : 'bg-[#1f2848]'
-                    }`}
-                  >
-                    <WhatsAppText text={(m.content as string) ?? ''} />
-                  </div>
-                  <p className="mt-1 text-[11px] text-navy/45">
-                    {SENDER[m.sender_type as string] ?? m.sender_type} · {CHANNEL[(m as { channel?: string }).channel ?? ''] ?? ''} ·{' '}
-                    <LocalTime iso={m.created_at as string} opts={{ day: 'numeric', month: 'short' }} /> at{' '}
-                    <LocalTime iso={m.created_at as string} opts={{ hour: '2-digit', minute: '2-digit', hour12: false }} />
-                    {mine ? ' · ✓' : ''}
-                  </p>
-                </div>
-              )
-            })}
-            <ScrollToBottom key={(messages ?? []).length} />
-          </div>
-          {conversation.status !== 'closed' && (() => {
-            // How the guest's latest message came in, and whether they have a WhatsApp number to write to.
-            const lastGuest = [...(messages ?? [])].reverse().find((m) => m.sender_type === 'guest')
-            const ch = (lastGuest as { channel?: string } | undefined)?.channel
-            const via = String(lastGuest?.content ?? '').match(/^\[Email from \S+? via ([^:\]]+)/)?.[1]
-            const lastLabel = !lastGuest ? null : ch === 'email' ? (via ? `Email · ${via}` : 'Email') : CHANNEL[ch ?? ''] ?? null
-            const phone = guest?.phone ?? ''
-            const canWhatsApp = Boolean(phone) && !/^(web|ig|res):/.test(phone) && phone.replace(/\D/g, '').length >= 8
-            return <Composer conversationId={id} channel={conversation.channel as string} canWhatsApp={canWhatsApp} lastLabel={lastLabel} />
-          })()}
-        </section>
-
-        <aside className="space-y-6 overflow-y-auto border-t border-line px-5 py-5 lg:border-l lg:border-t-0 lg:px-5">
+  const sideContent = (
+    <>
           <div>
             <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-navy/50">Quick actions</h2>
             <QuickActions
@@ -253,6 +200,69 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
             <h2 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-navy/50">Notes</h2>
             <NotesEditor conversationId={id} value={conversation.notes as string | null} />
           </div>
+    </>
+  )
+
+  return (
+    <div className={`flex min-h-0 flex-col ${embedded ? 'h-full' : 'min-h-[calc(100vh-4rem)] md:h-[calc(100vh-4rem)]'}`}>
+      <LiveRefresh tables={['messages', 'conversations', 'escalations']} pollMs={60000} />
+      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 md:px-8">
+        <div className="min-w-0">
+          <Link href="/inbox" className={`text-xs text-navy/60 hover:text-navy ${embedded ? 'lg:hidden' : ''}`}>← Back to Inbox</Link>
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <h1 className="truncate font-display text-2xl italic text-white">{name}</h1>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.cls}`}>{statusPill.label}</span>
+          </div>
+          <p className="mt-0.5 text-xs text-navy/55">
+            {conversation.channel} · started <LocalTime iso={conversation.created_at as string} opts={{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }} />
+            {guest?.phone ? ` · ${displayPhone(guest.phone)}` : ''}
+          </p>
+        </div>
+        <div className="flex items-start gap-3">
+          <ConversationDetails>{sideContent}</ConversationDetails>
+          <TakeOverButton conversationId={id} status={conversation.status as string} channel={conversation.channel as string} />
+        </div>
+      </header>
+
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[1fr_320px]">
+        <section className="flex min-h-0 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-6 md:px-8">
+            {(messages ?? []).map((m) => {
+              const mine = m.sender_type !== 'guest'
+              return (
+                <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                  <div
+                    className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed text-navy sm:max-w-[70%] ${
+                      m.sender_type === 'guest' ? 'bg-surface' : m.sender_type === 'staff' ? 'bg-clay/15' : 'bg-[#1f2848]'
+                    }`}
+                  >
+                    <WhatsAppText text={(m.content as string) ?? ''} />
+                  </div>
+                  <p className="mt-1 text-[11px] text-navy/45">
+                    {SENDER[m.sender_type as string] ?? m.sender_type} · {CHANNEL[(m as { channel?: string }).channel ?? ''] ?? ''} ·{' '}
+                    <LocalTime iso={m.created_at as string} opts={{ day: 'numeric', month: 'short' }} /> at{' '}
+                    <LocalTime iso={m.created_at as string} opts={{ hour: '2-digit', minute: '2-digit', hour12: false }} />
+                    {mine ? ' · ✓' : ''}
+                  </p>
+                </div>
+              )
+            })}
+            <ScrollToBottom key={(messages ?? []).length} />
+          </div>
+          {conversation.status !== 'closed' && (() => {
+            // How the guest's latest message came in, and whether they have a WhatsApp number to write to.
+            const lastGuest = [...(messages ?? [])].reverse().find((m) => m.sender_type === 'guest')
+            const ch = (lastGuest as { channel?: string } | undefined)?.channel
+            const via = String(lastGuest?.content ?? '').match(/^\[Email from \S+? via ([^:\]]+)/)?.[1]
+            const lastLabel = !lastGuest ? null : ch === 'email' ? (via ? `Email · ${via}` : 'Email') : CHANNEL[ch ?? ''] ?? null
+            const phone = guest?.phone ?? ''
+            const canWhatsApp = Boolean(phone) && !/^(web|ig|res):/.test(phone) && phone.replace(/\D/g, '').length >= 8
+            return <Composer conversationId={id} channel={conversation.channel as string} canWhatsApp={canWhatsApp} lastLabel={lastLabel} />
+          })()}
+        </section>
+
+        <aside className="hidden space-y-6 overflow-y-auto border-line px-5 py-5 lg:block lg:border-l lg:px-5">
+          {sideContent}
         </aside>
       </div>
     </div>
