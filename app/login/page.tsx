@@ -21,6 +21,10 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+  // admin.lalozipo.mx is the Lalo panel: green, and it says LALO. null until the browser tells us the address (avoids a flash of SOIRÉE).
+  const [lalo, setLalo] = useState<boolean | null>(null)
+  useEffect(() => { setLalo(window.location.hostname.toLowerCase().includes('lalozipo')) }, [])
+  const GREEN = '#2e9e68'
   const router = useRouter()
   const params = useSearchParams()
 
@@ -62,14 +66,15 @@ function LoginForm() {
     <main className="flex min-h-screen items-center justify-center bg-paper px-6">
       <div className="w-full max-w-sm">
         <div className="mb-10 text-center">
-          <p className="mb-1 font-display italic text-clay">Lana · staff access</p>
-          <h1 className="font-display text-4xl uppercase italic tracking-tight text-navy">{TITLE}</h1>
+          <p className="mb-1 font-display italic text-clay" style={lalo ? { color: GREEN } : undefined}>Lana · staff access</p>
+          <h1 className={`font-display text-4xl uppercase italic tracking-tight text-navy ${lalo === null ? 'opacity-0' : ''}`} style={lalo ? { color: GREEN } : undefined}>{lalo ? 'Lalo' : TITLE}</h1>
         </div>
         <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-white p-8 shadow-sm">
           <button
             type="button"
             onClick={handleGoogle}
             disabled={googleLoading}
+            style={lalo ? { background: '#0f2d1e', borderColor: '#0f2d1e' } : undefined}
             className="mb-5 flex w-full items-center justify-center gap-2 rounded-full border border-[#1b2340] bg-[#1b2340] py-2.5 font-semibold text-white transition hover:border-[#c0574a] hover:bg-[#c0574a] disabled:opacity-60"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -110,14 +115,14 @@ function LoginForm() {
             className="mb-6 w-full rounded-lg border border-[#94a3b8] bg-white px-3 py-2 text-[#1b2340] outline-none placeholder:text-[#64748b] focus:border-[#c0574a]"
           />
           {error && <p className="-mt-3 mb-4 text-sm text-red-600">{error}</p>}
-          <button type="submit" disabled={loading} className="w-full rounded-full bg-ink py-2.5 font-medium text-white transition hover:bg-clay disabled:opacity-60">
+          <button type="submit" disabled={loading} style={lalo ? { background: GREEN } : undefined} className="w-full rounded-full bg-ink py-2.5 font-medium text-white transition hover:bg-clay disabled:opacity-60">
             {loading ? 'Entrando… · Signing in…' : 'Entrar · Sign in'}
           </button>
           <p className="mt-4 text-center text-xs">
             <Link href="/forgot-password" className="text-[#64748b] hover:text-[#c0574a]">¿Olvidaste tu contraseña? · Forgot password?</Link>
           </p>
         </form>
-        <p className="mt-6 text-center text-xs text-navy/60">{FOOTER}</p>
+        <p className="mt-6 text-center text-xs text-navy/60">{lalo ? 'Access is limited to Lalo staff. Contact Oliver if you need an account.' : FOOTER}</p>
       </div>
     </main>
   )
