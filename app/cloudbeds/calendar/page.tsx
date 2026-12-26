@@ -27,7 +27,9 @@ interface Chunk {
 }
 
 const LEFT_W = 164
-const ROW_H = 32
+let ROW_H = 32 // set per render: a few people have a roomier calendar (see ROOMY_CALENDAR)
+/** People whose calendar has a left-aligned group label and larger, roomier room rows. Everyone else sees the standard one. */
+const ROOMY_CALENDAR = ['lucia@lalozipo.mx']
 const SPANS = [{ days: 7, label: '1w' }, { days: 14, label: '2w' }, { days: 21, label: '3w' }, { days: 30, label: '1m' }] as const
 const DEFAULT_SPAN = 21 // days that fit on screen by default
 const MIN_DAY_W = 30
@@ -159,8 +161,11 @@ export default function CalendarPage() {
   const [goTo, setGoTo] = useState('')
   const [hotelName, setHotelName] = useState('')
   const [readOnly, setReadOnly] = useState(false)
+  const [myEmail, setMyEmail] = useState('')
+  const roomy = ROOMY_CALENDAR.includes(myEmail.toLowerCase())
+  ROW_H = roomy ? 44 : 32
   useEffect(() => {
-    fetch('/api/shell', { cache: 'no-store' }).then((r) => r.json()).then((j: { tenantName?: string; readOnly?: boolean }) => { setHotelName(j.tenantName ?? ''); setReadOnly(!!j.readOnly) }).catch(() => {})
+    fetch('/api/shell', { cache: 'no-store' }).then((r) => r.json()).then((j: { tenantName?: string; readOnly?: boolean; email?: string }) => { setHotelName(j.tenantName ?? ''); setReadOnly(!!j.readOnly); setMyEmail(j.email ?? '') }).catch(() => {})
   }, [])
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<string | null>(null)
@@ -920,12 +925,12 @@ export default function CalendarPage() {
                         className={`sticky left-0 z-10 flex items-center border-r border-white/10 pr-1 ${dragType === t.id ? 'opacity-50' : ''} ${dragType && dragType !== t.id ? 'outline-dashed outline-1 -outline-offset-2 outline-[#8fb4ff]/50' : ''}`}
                         style={{ width: LEFT_W, minWidth: LEFT_W, height: TYPE_ROW_H, backgroundColor: HEAD_BG, backgroundImage: 'linear-gradient(var(--ov-c),var(--ov-c))' }}
                       >
-                        <span className="select-none px-0.5 text-[11px] leading-none opacity-0" aria-hidden="true">⋮⋮</span>
+                        {!roomy && <span className="select-none px-0.5 text-[11px] leading-none opacity-0" aria-hidden="true">⋮⋮</span>}
                         <button
                           onClick={() => { if (single) return; const n = new Set(collapsed); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); setCollapsed(n) }}
-                          className="flex min-w-0 flex-1 items-center truncate pl-3 pr-1 text-left text-[10.5px] font-bold uppercase tracking-[.12em] text-[#f1f4f9]"
+                          className={`flex min-w-0 flex-1 items-center truncate pr-1 text-left font-bold uppercase tracking-[.12em] text-[#f1f4f9] ${roomy ? 'pl-2.5 text-[9.5px]' : 'pl-3 text-[10.5px]'}`}
                         >
-                          <span className={`mr-1 inline-block shrink-0 text-[10px] opacity-70 ${single ? 'invisible' : ''}`}>{isCollapsed ? '›' : '⌄'}</span><span className="truncate">{t.name}</span>
+                          <span className={`mr-1 inline-block shrink-0 text-[10px] opacity-70 ${single ? (roomy ? 'hidden' : 'invisible') : ''}`}>{isCollapsed ? '›' : '⌄'}</span><span className="truncate">{t.name}</span>
                         </button>
                         <span className="mr-1 shrink-0 text-[10.5px] text-[#7b8494]">{t.rooms.length}</span>
                         <span className="flex shrink-0 flex-col">
@@ -981,7 +986,7 @@ export default function CalendarPage() {
                         <div key={room.id} className="group flex border-t border-white/[.06]">
                           <div className={`sticky left-0 z-10 flex items-center gap-2 border-r border-white/10 pl-2.5 pr-2 text-[10.5px] font-semibold ${isUnassigned ? 'italic text-amber-300' : ''}`}
                             style={{ width: LEFT_W, minWidth: LEFT_W, height: ROW_H, backgroundColor: ROOM_BG }}>
-                            <span className={`truncate ${isUnassigned ? '' : 'text-[#dbe5f1]'}`}>{room.name}</span>
+                            <span className={`truncate ${roomy ? 'text-[14px]' : ''} ${isUnassigned ? '' : 'text-[#dbe5f1]'}`}>{room.name}</span>
                           </div>
                           <div className="relative flex" style={{ height: ROW_H }}
                             onDragOver={(e) => {
