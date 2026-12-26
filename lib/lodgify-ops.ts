@@ -29,6 +29,14 @@ const nights = (a: string, b: string) => Math.max(0, Math.round((Date.parse(`${b
 
 interface Prop { id: string; name: string }
 
+/** Lalo's unit numbers, in the order the owner uses. Matched on the name (accents, case and spelling slips ignored). */
+const UNIT_ORDER = ['lalito', 'periquit', 'tabach', 'pez volador', 'sirenit', 'muchacha', 'chachalaca']
+function unitNumber(name: string, index: number, total: number): number {
+  const n = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const at = UNIT_ORDER.findIndex((k) => n.includes(k))
+  return at >= 0 ? at + 1 : UNIT_ORDER.length + 1 + index - 0 * total
+}
+
 async function loadProps(auth: LodgifyAuth): Promise<Prop[]> {
   const r = await listPropertiesRaw(auth)
   if (!r.ok) throw new Error(r.error)
@@ -249,7 +257,7 @@ export async function calendarLodgify(auth: LodgifyAuth, start: string, dayCount
   const roomTypes: CalendarData['roomTypes'] = props.map((p, i) => ({
     id: p.id,
     // Each Lodgify rental is one unit: the group row says "No. 1", the row under it carries the name (it used to repeat the name twice).
-    name: `No. ${i + 1}`,
+    name: `No. ${unitNumber(p.name, i, props.length)}`,
     rates: rates[i].map,
     ...(rates[i].rt ? { rateID: `${p.id}:${rates[i].rt}` } : {}),
     rooms: [{ id: p.id, name: p.name }],
