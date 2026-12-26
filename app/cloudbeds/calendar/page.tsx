@@ -162,7 +162,10 @@ export default function CalendarPage() {
   const [hotelName, setHotelName] = useState('')
   const [readOnly, setReadOnly] = useState(false)
   const [myEmail, setMyEmail] = useState('')
-  const roomy = ROOMY_CALENDAR.includes(myEmail.toLowerCase())
+  // Every Lalo calendar (admin.lalozipo.mx) is roomy; elsewhere only the people listed.
+  const [laloHost, setLaloHost] = useState(false)
+  useEffect(() => { setLaloHost(window.location.hostname.toLowerCase().includes('lalozipo')) }, [])
+  const roomy = laloHost || ROOMY_CALENDAR.includes(myEmail.toLowerCase())
   ROW_H = roomy ? 44 : 32
   useEffect(() => {
     fetch('/api/shell', { cache: 'no-store' }).then((r) => r.json()).then((j: { tenantName?: string; readOnly?: boolean; email?: string }) => { setHotelName(j.tenantName ?? ''); setReadOnly(!!j.readOnly); setMyEmail(j.email ?? '') }).catch(() => {})
