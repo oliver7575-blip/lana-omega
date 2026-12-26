@@ -28,7 +28,7 @@ const FOOTER_CUTS = [
  * links, tracking, legal footer) and the quoted earlier messages / signatures of ordinary emails are cut away,
  * so the thread stays short and readable.
  */
-export function guestMessageOnly(raw: string, maxChars = 1500): string {
+export function guestMessageOnly(raw: string, maxChars = 6000): string {
   const text = raw.replace(/\r/g, '')
   let msg = ''
   // Booking.com relay: the message sits between "<name> said:" / "<name>:" and the Reply / Responder button.
@@ -101,28 +101,6 @@ export function relaySummary(raw: string): string | null {
     else if (short) parts.push(short)
     if (listing) parts.push(listing.length > 60 ? `${listing.slice(0, 57)}…` : listing)
     return parts.join(' · ')
-  }
-  return null
-}
-
-/** Which booking / dates a relayed platform email is about, e.g. "Booking 5899795628 · Wed, Mar 17, 2027 → Mon, Mar 22, 2027". Null when the email doesn't say. */
-export function reservationContext(raw: string): string | null {
-  const t = raw.replace(/\r/g, '')
-  const parts: string[] = []
-  // Booking.com
-  const num = t.match(/(?:Booking Number|Confirmation number)[:\s]+(\d{6,})/i)?.[1]
-  const ci = t.match(/Check-in:\s*\n?\s*([^\n]+)/i)?.[1]?.trim()
-  const co = t.match(/Check-out:\s*\n?\s*([^\n]+)/i)?.[1]?.trim()
-  if (num) parts.push(`Booking ${num}`)
-  if (ci && co) parts.push(`${ci} → ${co}`)
-  if (parts.length) return parts.join(' · ')
-  // Airbnb: "RESERVATION FOR <listing>, 19–27 DEC"
-  const ab = t.match(/^\s*RESERVATION FOR\s+(.+?)\s*$/im)?.[1]
-  if (ab) {
-    const at = ab.lastIndexOf(',')
-    const listing = (at > 0 ? ab.slice(0, at) : ab).replace(/\s*\bW\/.*$/i, '').trim()
-    const dates = at > 0 ? ab.slice(at + 1).trim() : ''
-    return `Airbnb${dates ? ` · ${dates}` : ''}${listing ? ` · ${listing.slice(0, 50)}` : ''}`
   }
   return null
 }

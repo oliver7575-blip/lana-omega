@@ -394,12 +394,6 @@ export default function Mailbox() {
                         <>
                           <p className="text-xs text-navy/50">From {m.from_name ? `${m.from_name} ` : ''}&lt;{m.from_email}&gt; · {new Date(m.at).toLocaleString()}</p>
                           {m.action && <p className={`mt-2 rounded-md px-2 py-1 text-xs ${m.action === 'arrival_saved' ? 'bg-emerald-500/10 text-emerald-200' : 'bg-amber-500/10 text-amber-200'}`}>{m.action === 'arrival_saved' ? '✓ ' : '⚠ '}{m.action_detail}</p>}
-                          {m.reply_text && (
-                            <div className="mt-2 rounded-lg border border-line bg-surface/60 p-3">
-                              <p className="mb-1 text-[11px] uppercase tracking-wide text-navy/50">{m.reply_status === 'sent' ? `Reply sent · ${m.reply_detail ?? ''}` : 'Suggested reply'}</p>
-                              <p className="whitespace-pre-wrap text-sm text-navy/90">{m.reply_text}</p>
-                            </div>
-                          )}
                         </>
                       ) : (
                         <p className="text-xs text-navy/50">To {m.to_email}{m.cc ? ` · cc ${m.cc}` : ''} · {new Date(m.at).toLocaleString()} · by {m.sent_by}{m.status === 'failed' ? ` · ✗ not sent: ${m.error}` : ''}</p>
@@ -412,7 +406,7 @@ export default function Mailbox() {
                         return (
                           <>
                             {relayed && relaySummary(raw) && <p className="mt-2 text-xs font-medium text-navy/60">{relaySummary(raw)}</p>}
-                            <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 font-sans text-sm text-navy/85">{cleaned || '(empty)'}</pre>
+                            <pre className="mt-2 max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 font-sans text-sm text-navy/85">{cleaned || '(empty)'}</pre>
                             {relayed && (trimmed || showFull[key(m)]) && (
                               <button onClick={() => setShowFull((f) => ({ ...f, [key(m)]: !f[key(m)] }))} className="mt-1 text-xs text-navy/50 underline hover:text-navy/80">
                                 {showFull[key(m)] ? 'Show only the guest\'s message' : 'Show full email'}
@@ -421,6 +415,16 @@ export default function Mailbox() {
                           </>
                         )
                       })()}
+                      {m.kind === 'in' && (
+                        <>
+                          {m.reply_text && (
+                            <div className="mt-3 rounded-lg border border-line bg-surface/60 p-3">
+                              <p className="mb-1 text-[11px] uppercase tracking-wide text-navy/50">{m.reply_status === 'sent' ? `Reply sent · ${m.reply_detail ?? ''}` : 'Suggested reply'}</p>
+                              <p className="whitespace-pre-wrap text-sm text-navy/90">{m.reply_text}</p>
+                            </div>
+                          )}
+                        </>
+                      )}
                       {m.kind === 'in' && m.attachments.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {m.attachments.map((a) => (
