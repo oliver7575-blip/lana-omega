@@ -255,7 +255,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="space-y-1">
-        {item('/cloudbeds', info?.pms === 'lodgify' ? 'Lodgify' : 'Cloudbeds', BedIcon, pathname.startsWith('/cloudbeds'))}
+        {item('/cloudbeds', 'PMS', BedIcon, pathname.startsWith('/cloudbeds'))}
         <div className="ml-8 border-l border-line pl-2">
           {sub('/cloudbeds', 'Dashboard', pathname === '/cloudbeds')}
           {sub('/cloudbeds/calendar', 'Calendar', pathname.startsWith('/cloudbeds/calendar'))}
