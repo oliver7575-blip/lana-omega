@@ -55,6 +55,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   const [busy, setBusy] = useState(false)
   const [edit, setEdit] = useState<Record<string, string> | null>(null)
   const [freeRooms, setFreeRooms] = useState<{ id: string; name: string }[]>([])
+  const [customLink, setCustomLink] = useState<string | null>(null)
   const [line, setLine] = useState({ kind: 'payment', amount: '', method: 'cash', description: '' })
   const [links, setLinks] = useState<{ id: string; kind: string; amount: number; status: string; link_url: string | null; created_at: string; error: string | null }[]>([])
   const [linkMsg, setLinkMsg] = useState<string | null>(null)
@@ -65,12 +66,12 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   }, [])
   useEffect(() => { if (d?.reservation.code) loadLinks(d.reservation.code) }, [d, loadLinks])
 
-  async function makeLink(kind: 'deposit' | 'balance') {
+  async function makeLink(kind: 'deposit' | 'balance', amount?: number) {
     if (!d) return
     setBusy(true); setError(null); setLinkMsg(null)
     try {
-      const r = await api<{ request: { id: string; link_url: string; amount: number }; reused: boolean }>('/api/payments', { method: 'POST', body: JSON.stringify({ reservationId: d.reservation.code, kind }) })
-      const made = `${r.reused ? 'Existing' : 'New'} ${kind} link for ${money(r.request.amount)}`
+      const r = await api<{ request: { id: string; link_url: string; amount: number }; reused: boolean }>('/api/payments', { method: 'POST', body: JSON.stringify({ reservationId: d.reservation.code, kind, ...(amount !== undefined ? { amount } : {}) }) })
+      const made = `${r.reused ? 'Existing' : 'New'} ${amount !== undefined ? 'payment' : kind} link for ${money(r.request.amount)}`
       setLinkMsg(`${made} — sending it to the guest…`)
       // Send it straight away to the email and WhatsApp on file.
       try {
@@ -459,8 +460,24 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               {open && d.totals.balance > 0 && (<>
                 {plan && !plan.prepay_full && <button className={btnGhost} disabled={busy} onClick={() => makeLink('deposit')}>Deposit link</button>}
                 <button className={btnGhost} disabled={busy} onClick={() => makeLink('balance')}>Balance link ({money(d.totals.balance)})</button>
+                <button className={`${btnGhost} ${customLink !== null ? 'border-[#5e3d8f] text-[#5e3d8f]' : ''}`} disabled={busy}
+                  onClick={() => setCustomLink(customLink === null ? (due && due.amount > 0 ? due.amount : d.totals.balance).toFixed(2) : null)}>Other amount…</button>
               </>)}
             </div>
+            {open && d.totals.balance > 0 && customLink !== null && (
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <label className="flex w-44 items-center gap-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px]">
+                  <span>$</span>
+                  <input type="number" min={0} step="0.01" max={d.totals.balance} aria-label="Amount for the payment link" autoFocus
+                    className="w-full bg-transparent tabular-nums outline-none" value={customLink} onChange={(e) => setCustomLink(e.target.value)} />
+                  <span className="text-[11px] text-[#9a93a3]">MXN</span>
+                </label>
+                <button className="rounded bg-[#5e3d8f] px-3 py-1.5 text-[13px] font-medium text-white keep-white disabled:opacity-50"
+                  disabled={busy || !(Number(customLink) > 0) || Number(customLink) > d.totals.balance + 0.005}
+                  onClick={async () => { await makeLink('balance', Math.round(Number(customLink) * 100) / 100); setCustomLink(null) }}>Create &amp; send link</button>
+                <span className="text-[12px] text-navy/55">Up to the balance of {money(d.totals.balance)}. The link is sent to the guest by email and WhatsApp.</span>
+              </div>
+            )}
             {r.stripe_payment_method && (
               <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-emerald-400/25 bg-emerald-400/[0.06] px-3 py-2">
                 <span className="text-[12.5px] text-white">

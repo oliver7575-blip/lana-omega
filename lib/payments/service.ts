@@ -71,6 +71,8 @@ export async function lookupReservationForPayment(be: PaymentBackend, ctx: Payme
 export interface CreateInput {
   reservationId: string
   kind: PaymentKind
+  /** Staff only: a different amount than the rules suggest (never more than the balance). */
+  amount?: number
   createdBy: string // 'lana' or 'staff'
   staffUserId?: string | null
   conversationId?: string | null
@@ -94,8 +96,17 @@ export async function createPaymentLink(db: SupabaseClient, be: PaymentBackend, 
   if (!found.found) return fail('not_found', found.message)
   const el = found.eligibility
   if (!el.eligible) return fail(el.code, el.message)
-  const option = el.options.find((o) => o.kind === input.kind)
+  let option = el.options.find((o) => o.kind === input.kind)
   if (!option) return fail('option_unavailable', input.kind === 'deposit' ? 'No deposit is due on this reservation — only the full balance can be paid.' : 'That payment option is not available.')
+  // Staff chose their own amount: anything above zero, up to the balance still owed.
+  if (input.amount !== undefined && input.createdBy === 'staff') {
+    const balance = el.options.find((o) => o.kind === 'balance')?.amount ?? option.amount
+    const amt = Math.round(Number(input.amount) * 100) / 100
+    if (!(amt > 0)) return fail('bad_amount', 'Enter an amount above zero.')
+    if (amt < ctx.settings.minAmount) return fail('bad_amount', `The smallest link is ${ctx.settings.minAmount.toFixed(2)} MXN.`)
+    if (amt > balance + 0.005) return fail('bad_amount', `The link can be for at most the balance still owed (${balance.toFixed(2)}).`)
+    option = { ...option, amount: amt }
+  }
 
   const { data: live } = await db
     .from('payment_requests')
