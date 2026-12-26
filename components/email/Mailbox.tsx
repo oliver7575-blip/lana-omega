@@ -1,5 +1,6 @@
 'use client'
 
+import { guestMessageOnly, isPlatformRelay } from '@/lib/email-clean'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import LiveRefresh from '@/components/LiveRefresh'
 
@@ -71,6 +72,8 @@ export default function Mailbox() {
   const [flash, setFlash] = useState<string | null>(null)
 
   const [bodies, setBodies] = useState<Record<string, string>>({})
+  /** Relayed Booking.com / Airbnb mail shows only the guest's message; these are the ones opened in full. */
+  const [showFull, setShowFull] = useState<Record<string, boolean>>({})
   /** The full text of one email (the list only has a preview); fetched once, when opened. */
   async function fullBody(m: Mail): Promise<string> {
     const k = key(m)
@@ -401,7 +404,22 @@ export default function Mailbox() {
                       ) : (
                         <p className="text-xs text-navy/50">To {m.to_email}{m.cc ? ` · cc ${m.cc}` : ''} · {new Date(m.at).toLocaleString()} · by {m.sent_by}{m.status === 'failed' ? ` · ✗ not sent: ${m.error}` : ''}</p>
                       )}
-                      <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 font-sans text-sm text-navy/85">{(bodies[key(m)] ?? `${m.body_preview ?? ''}${(m.body_preview ?? '').length >= 300 ? '…' : ''}`) || '(empty)'}</pre>
+                      {(() => {
+                        const raw = bodies[key(m)] ?? `${m.body_preview ?? ''}${(m.body_preview ?? '').length >= 300 ? '…' : ''}`
+                        const relayed = m.kind === 'in' && isPlatformRelay(m.from_email) && bodies[key(m)] !== undefined
+                        const cleaned = relayed && !showFull[key(m)] ? guestMessageOnly(raw, 6000) : raw
+                        const trimmed = relayed && cleaned.length < raw.trim().length
+                        return (
+                          <>
+                            <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 font-sans text-sm text-navy/85">{cleaned || '(empty)'}</pre>
+                            {relayed && (trimmed || showFull[key(m)]) && (
+                              <button onClick={() => setShowFull((f) => ({ ...f, [key(m)]: !f[key(m)] }))} className="mt-1 text-xs text-navy/50 underline hover:text-navy/80">
+                                {showFull[key(m)] ? 'Show only the guest\'s message' : 'Show full email'}
+                              </button>
+                            )}
+                          </>
+                        )
+                      })()}
                       {m.kind === 'in' && m.attachments.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {m.attachments.map((a) => (
