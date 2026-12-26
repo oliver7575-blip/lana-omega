@@ -248,7 +248,8 @@ export async function calendarLodgify(auth: LodgifyAuth, start: string, dayCount
 
   const roomTypes: CalendarData['roomTypes'] = props.map((p, i) => ({
     id: p.id,
-    name: p.name,
+    // Each Lodgify rental is one unit: the group row says "No. 1", the row under it carries the name (it used to repeat the name twice).
+    name: `No. ${i + 1}`,
     rates: rates[i].map,
     ...(rates[i].rt ? { rateID: `${p.id}:${rates[i].rt}` } : {}),
     rooms: [{ id: p.id, name: p.name }],
