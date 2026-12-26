@@ -928,7 +928,7 @@ export default function CalendarPage() {
                         {!roomy && <span className="select-none px-0.5 text-[11px] leading-none opacity-0" aria-hidden="true">⋮⋮</span>}
                         <button
                           onClick={() => { if (single) return; const n = new Set(collapsed); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); setCollapsed(n) }}
-                          className={`flex min-w-0 flex-1 items-center truncate pr-1 text-left font-bold uppercase tracking-[.12em] text-[#f1f4f9] ${roomy ? 'pl-2.5 text-[9.5px]' : 'pl-3 text-[10.5px]'}`}
+                          className={`flex min-w-0 flex-1 items-center truncate pr-1 text-left font-bold uppercase tracking-[.12em] text-[#f1f4f9] ${roomy ? 'pl-2.5 text-[8.5px]' : 'pl-3 text-[10.5px]'}`}
                         >
                           <span className={`mr-1 inline-block shrink-0 text-[10px] opacity-70 ${single ? (roomy ? 'hidden' : 'invisible') : ''}`}>{isCollapsed ? '›' : '⌄'}</span><span className="truncate">{t.name}</span>
                         </button>
