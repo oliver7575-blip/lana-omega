@@ -10,11 +10,20 @@ export async function GET() {
 
   const { data, count, error } = await supabase
     .from('escalations')
-    .select('id, conversation_id, category, urgency, summary, room, delivered, held, status, created_at, handled_at, handled_by, staff_reply, replied_at, replied_by, guest_informed', { count: 'exact' })
+    .select('id, conversation_id, category, urgency, summary, room, delivered, held, status, created_at, handled_at, handled_by, staff_reply, replied_at, replied_by, guest_informed, email_reply', { count: 'exact' })
     .order('created_at', { ascending: false })
     .limit(300)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ escalations: data ?? [], total: count ?? 0 })
+  // An escalation that came from an email points at that email, so the card can open it.
+  const rows = (data ?? []) as (Record<string, unknown> & { email_reply?: { messageId?: string } | null })[]
+  const mids = rows.map((r) => r.email_reply?.messageId).filter(Boolean) as string[]
+  const byMid = new Map<string, string>()
+  if (mids.length) {
+    const { data: mails } = await supabase.from('inbound_emails').select('id, message_id').in('message_id', mids)
+    for (const m of mails ?? []) byMid.set(m.message_id as string, m.id as string)
+  }
+  const escalations = rows.map(({ email_reply, ...r }) => ({ ...r, email_id: email_reply?.messageId ? byMid.get(email_reply.messageId) ?? null : null }))
+  return NextResponse.json({ escalations, total: count ?? 0 })
 }
 
 /**

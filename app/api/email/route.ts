@@ -1,3 +1,4 @@
+import { syncEmailEscalations } from '@/lib/email-escalation-sync'
 import { NextResponse } from 'next/server'
 import { posCaller } from '@/lib/pos-auth'
 import { sendTenantEmail } from '@/lib/email'
@@ -62,5 +63,6 @@ export async function POST(req: Request) {
   })
   if (!res.success) return NextResponse.json({ error: res.error ?? 'Could not send the email' }, { status: 502 })
   if (reply) await c.db.from('inbound_emails').update({ status: 'done', reply_text: body, reply_status: 'sent', reply_detail: `Answered by ${c.email}` }).eq('id', reply.id)
+  if (reply) await syncEmailEscalations(c.db, [reply.id as string], 'done', c.email || 'staff').catch(() => {})
   return NextResponse.json({ ok: true })
 }

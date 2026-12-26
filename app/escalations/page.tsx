@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 
 interface Escalation {
   id: string
   conversation_id: string | null
+  email_id?: string | null
   category: string
   urgency: string
   summary: string
@@ -33,6 +35,7 @@ function fmt(iso: string) {
 }
 
 export default function EscalationsPage() {
+  const router = useRouter()
   const [items, setItems] = useState<Escalation[] | null>(null)
   const [total, setTotal] = useState(0)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -138,7 +141,16 @@ export default function EscalationsPage() {
         {shown.map((e) => {
           const isNew = e.status === 'new'
           return (
-            <div key={e.id} className="flex items-start gap-4 rounded-2xl border border-line bg-surface px-5 py-4">
+            <div
+              key={e.id}
+              onClick={(ev) => {
+                // Anywhere on the card opens what escalated (the chat, or the email), except the buttons and the checkbox.
+                if ((ev.target as HTMLElement).closest('button, a, input')) return
+                const to = e.conversation_id ? `/conversations/${e.conversation_id}` : e.email_id ? `/email?open=in:${e.email_id}` : null
+                if (to) router.push(to)
+              }}
+              className={`flex items-start gap-4 rounded-2xl border border-line bg-surface px-5 py-4 ${e.conversation_id || e.email_id ? 'cursor-pointer hover:bg-white/[0.03]' : ''}`}
+            >
               <input
                 type="checkbox"
                 checked={selected.has(e.id)}
@@ -176,11 +188,15 @@ export default function EscalationsPage() {
                   <span className={e.handled_at ? 'text-[#35b876]' : isNew ? 'text-[#ef4d3f]' : 'text-navy/60'}>
                     {e.handled_at ? `Handled${e.handled_by ? ` by ${e.handled_by}` : ''}` : isNew ? 'New' : 'Read'}
                   </span>
-                  {e.conversation_id && (
+                  {e.conversation_id ? (
                     <Link href={`/conversations/${e.conversation_id}`} className="text-navy/60 hover:text-clay">
                       Open conversation →
                     </Link>
-                  )}
+                  ) : e.email_id ? (
+                    <Link href={`/email?open=in:${e.email_id}`} className="text-navy/60 hover:text-clay">
+                      Open email →
+                    </Link>
+                  ) : null}
                 </div>
               </div>
               <div className="flex shrink-0 flex-col gap-2">

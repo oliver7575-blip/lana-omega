@@ -21,7 +21,8 @@ export async function GET() {
   const [{ data: pmsRows }, { data: tenant }, { count: newEscalations }, unreadReservations, unread, { count: paymentsAttention }, { data: tenants }] = await Promise.all([
     supabase.from('tenant_integrations').select('integration_type').in('integration_type', ['pms_cloudbeds', 'pms_lodgify']).eq('status', 'connected'),
     supabase.from('tenants').select('name, slug').eq('id', staff.tenant_id).single(),
-    supabase.from('escalations').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+    // Escalations that came from an email are already in the Email badge (and handled with the email), so they aren't counted twice.
+    supabase.from('escalations').select('id', { count: 'exact', head: true }).eq('status', 'new').is('email_reply', null),
     unreadConversationIds(supabase, staff.id as string, { reservationsOnly: true }).then((ids) => ids.length),
     unreadCounts(supabase, staff.id as string),
     supabase.from('payment_requests').select('id', { count: 'exact', head: true }).in('status', ['needs_review', 'paid_unverified']),

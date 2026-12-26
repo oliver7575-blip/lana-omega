@@ -122,6 +122,16 @@ export default function Mailbox() {
     setFlash(r.error ? `Check finished with a problem: ${r.error}` : r.fetched ? `${r.fetched} new email${r.fetched === 1 ? '' : 's'}` : 'No new emails')
     load()
   }
+  // /email?open=in:<id> (from an escalation) opens that email once the list has loaded.
+  const [deepLink, setDeepLink] = useState<string | null>(null)
+  useEffect(() => { try { setDeepLink(new URLSearchParams(window.location.search).get('open')) } catch {} }, [])
+  useEffect(() => {
+    if (!deepLink || loading) return
+    const m = items.find((x) => key(x) === deepLink)
+    if (m) { setOpen(deepLink); fullBody(m); if (m.kind === 'in' && !m.read) markRead([m], true) }
+    setDeepLink(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLink, loading, items])
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t) }, [flash])
 
   const visible = useMemo(() => {
