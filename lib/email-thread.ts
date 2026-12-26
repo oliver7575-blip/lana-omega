@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { findOrCreateGuest } from './guest-records'
 import { pmsForTenant } from './pms'
-import { guestMessageOnly } from './email-clean'
+import { guestMessageOnly, relaySummary } from './email-clean'
 
 type Db = SupabaseClient
 
@@ -111,7 +111,7 @@ export async function logEmailMessage(
     if (!conversationId) return
     const head = sender === 'guest' ? `[Email from ${e.address}${e.source && e.source !== 'Email' ? ` via ${e.source}` : ''}${e.subject ? `: ${e.subject}` : ''}]` : `[Email sent to ${e.address}${e.subject ? `: ${e.subject}` : ''}]`
     const at = e.at ?? new Date().toISOString()
-    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: sender, content: `${head}\n\n${sender === 'guest' ? guestMessageOnly(e.text) : e.text.slice(0, 6000)}`, created_at: at })
+    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: sender, content: `${head}\n${sender === 'guest' && relaySummary(e.text) ? `Reservation: ${relaySummary(e.text)}\n` : ''}\n${sender === 'guest' ? guestMessageOnly(e.text) : e.text.slice(0, 6000)}`, created_at: at })
     await db.from('conversations').update({ last_message_at: at }).eq('id', conversationId)
     // A guest email also brings the guest's other (WhatsApp) thread to the top of the inbox as unread.
     if (sender === 'guest') await db.from('conversations').update({ last_message_at: at }).eq('tenant_id', tenantId).eq('guest_id', guestId).neq('id', conversationId).neq('status', 'closed')

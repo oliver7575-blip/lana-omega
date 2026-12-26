@@ -1,6 +1,6 @@
 'use client'
 
-import { guestMessageOnly, isPlatformRelay } from '@/lib/email-clean'
+import { guestMessageOnly, isPlatformRelay, relaySummary } from '@/lib/email-clean'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import LiveRefresh from '@/components/LiveRefresh'
 
@@ -411,6 +411,7 @@ export default function Mailbox() {
                         const trimmed = relayed && cleaned.length < raw.trim().length
                         return (
                           <>
+                            {relayed && relaySummary(raw) && <p className="mt-2 text-xs font-medium text-navy/60">{relaySummary(raw)}</p>}
                             <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/20 p-3 font-sans text-sm text-navy/85">{cleaned || '(empty)'}</pre>
                             {relayed && (trimmed || showFull[key(m)]) && (
                               <button onClick={() => setShowFull((f) => ({ ...f, [key(m)]: !f[key(m)] }))} className="mt-1 text-xs text-navy/50 underline hover:text-navy/80">

@@ -71,3 +71,36 @@ export function guestMessageOnly(raw: string, maxChars = 1500): string {
   if (!msg) return raw.replace(/\s+/g, ' ').trim().slice(0, 300)
   return msg.length > maxChars ? `${msg.slice(0, maxChars).trimEnd()}…` : msg
 }
+
+/**
+ * Which reservation a relayed email is about, in one line (booking number, dates, listing) — read from the
+ * wrapper that guestMessageOnly cuts away. Null when the email doesn't carry it.
+ */
+export function relaySummary(raw: string): string | null {
+  const t = raw.replace(/\r/g, '')
+  const parts: string[] = []
+  // Booking.com
+  const num = t.match(/(?:Confirmation number|Booking Number):?\s*\n?\s*(\d{6,})/i)?.[1]
+  const cin = t.match(/Check-in:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
+  const cout = t.match(/Check-out:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
+  const prop = t.match(/Property Name:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
+  if (num && (cin || cout || /Reservation Details/i.test(t))) {
+    parts.push(`Booking.com ${num}`)
+    if (cin && cout) parts.push(`${cin} → ${cout}`)
+    if (prop) parts.push(prop)
+    return parts.join(' · ')
+  }
+  // Airbnb
+  const listing = t.match(/RESERVATION FOR ([^\n]+?),\s*\d{1,2}\s*(?:[–-]|[A-Z]{3})/i)?.[1]?.trim()
+  const dates = t.match(/\n[ \t]*(\d{1,2} [A-Za-z]+ \d{4})[ \t]{2,}(\d{1,2} [A-Za-z]+ \d{4})/)
+  const code = t.match(/\b(H[A-Z0-9]{9})\b/)?.[1]
+  const short = t.match(/RESERVATION FOR [^\n]*?,\s*(\d{1,2}\s*[A-Z]{0,3}\s*[–-]\s*\d{1,2}\s*[A-Z]{3})/i)?.[1]
+  if (listing || dates) {
+    parts.push('Airbnb' + (code ? ` ${code}` : ''))
+    if (dates) parts.push(`${dates[1]} → ${dates[2]}`)
+    else if (short) parts.push(short)
+    if (listing) parts.push(listing.length > 60 ? `${listing.slice(0, 57)}…` : listing)
+    return parts.join(' · ')
+  }
+  return null
+}
