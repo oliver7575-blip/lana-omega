@@ -905,7 +905,8 @@ export default function CalendarPage() {
               </div>
 
               {orderedTypes.map((t, ti) => {
-                const isCollapsed = collapsed.has(t.id)
+                const single = t.rooms.length === 1 // one room in the group: nothing to hide, so no collapse arrow
+                const isCollapsed = !single && collapsed.has(t.id)
                 const unassigned = data.unassigned.filter((u) => u.roomTypeID === t.id)
                                 return (
                   <div key={t.id} className="border-b border-white/10">
@@ -921,10 +922,10 @@ export default function CalendarPage() {
                       >
                                                 <span title="Drag to re-order" className="cursor-grab select-none px-0.5 text-[11px] leading-none text-white/30 hover:text-white/70" aria-hidden="true">⋮⋮</span>
                         <button
-                          onClick={() => { const n = new Set(collapsed); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); setCollapsed(n) }}
+                          onClick={() => { if (single) return; const n = new Set(collapsed); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); setCollapsed(n) }}
                           className="flex min-w-0 flex-1 items-center truncate pl-3 pr-1 text-left text-[10.5px] font-bold uppercase tracking-[.12em] text-[#f1f4f9]"
                         >
-                          <span className="mr-1 inline-block shrink-0 text-[10px] opacity-70">{isCollapsed ? '›' : '⌄'}</span><span className="truncate">{t.name}</span>
+                          {!single && <span className="mr-1 inline-block shrink-0 text-[10px] opacity-70">{isCollapsed ? '›' : '⌄'}</span>}<span className="truncate">{t.name}</span>
                         </button>
                         <span className="mr-1 shrink-0 text-[10.5px] text-[#7b8494]">{t.rooms.length}</span>
                         <span className="flex shrink-0 flex-col">
