@@ -920,11 +920,12 @@ export default function CalendarPage() {
                         className={`sticky left-0 z-10 flex items-center border-r border-white/10 pr-1 ${dragType === t.id ? 'opacity-50' : ''} ${dragType && dragType !== t.id ? 'outline-dashed outline-1 -outline-offset-2 outline-[#8fb4ff]/50' : ''}`}
                         style={{ width: LEFT_W, minWidth: LEFT_W, height: TYPE_ROW_H, backgroundColor: HEAD_BG, backgroundImage: 'linear-gradient(var(--ov-c),var(--ov-c))' }}
                       >
+                        <span className="select-none px-0.5 text-[11px] leading-none opacity-0" aria-hidden="true">⋮⋮</span>
                         <button
                           onClick={() => { if (single) return; const n = new Set(collapsed); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); setCollapsed(n) }}
-                          className="flex min-w-0 flex-1 items-center truncate pl-2.5 pr-1 text-left text-[10.5px] font-bold uppercase tracking-[.12em] text-[#f1f4f9]"
+                          className="flex min-w-0 flex-1 items-center truncate pl-3 pr-1 text-left text-[10.5px] font-bold uppercase tracking-[.12em] text-[#f1f4f9]"
                         >
-                          {!single && <span className="mr-1 inline-block shrink-0 text-[10px] opacity-70">{isCollapsed ? '›' : '⌄'}</span>}<span className="truncate">{t.name}</span>
+                          <span className={`mr-1 inline-block shrink-0 text-[10px] opacity-70 ${single ? 'invisible' : ''}`}>{isCollapsed ? '›' : '⌄'}</span><span className="truncate">{t.name}</span>
                         </button>
                         <span className="mr-1 shrink-0 text-[10.5px] text-[#7b8494]">{t.rooms.length}</span>
                         <span className="flex shrink-0 flex-col">
