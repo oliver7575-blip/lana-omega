@@ -80,16 +80,18 @@ export function relaySummary(raw: string): string | null {
   const t = raw.replace(/\r/g, '')
   const parts: string[] = []
   // Booking.com
-  const num = t.match(/(?:Confirmation number|Booking Number):?\s*\n?\s*(\d{6,})/i)?.[1]
-  const cin = t.match(/Check-in:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
-  const cout = t.match(/Check-out:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
-  const prop = t.match(/Property Name:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
-  if (num && (cin || cout || /Reservation Details/i.test(t))) {
+  const num = t.match(/(?:Confirmation number|Booking Number|N[úu]mero de confirmaci[óo]n|N[úu]mero de reserva):?\s*\n?\s*(\d{6,})/i)?.[1]
+  const cin = t.match(/Check-?in:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
+  const cout = t.match(/Check-?out:\s*\n\s*([^\n]+)/i)?.[1]?.trim()
+  const prop = t.match(/(?:Property Name|Nombre del establecimiento):\s*\n\s*([^\n]+)/i)?.[1]?.trim()
+  if (num && (cin || cout || /Reservation Details|Datos de la reserva/i.test(t))) {
     parts.push(`Booking.com ${num}`)
     if (cin && cout) parts.push(`${cin} → ${cout}`)
     if (prop) parts.push(prop)
     return parts.join(' · ')
   }
+  // Booking.com in a language whose labels we don't know: the check-in / check-out lines still say so.
+  if (cin && cout) return `Booking.com${num ? ` ${num}` : ''} · ${cin} → ${cout}${prop ? ` · ${prop}` : ''}`
   // Airbnb
   const listing = t.match(/RESERVATION FOR ([^\n]+?),\s*\d{1,2}\s*(?:[–-]|[A-Z]{3})/i)?.[1]?.trim()
   const dates = t.match(/\n[ \t]*(\d{1,2} [A-Za-z]+ \d{4})[ \t]{2,}(\d{1,2} [A-Za-z]+ \d{4})/)
