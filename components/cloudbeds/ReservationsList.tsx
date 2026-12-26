@@ -5,7 +5,7 @@ import Link from 'next/link'
 import ReservationModal from './ReservationModal'
 import { HOLO_BG } from './ui'
 import RoomCell from './RoomCell'
-import { cbApi, longDate, mxn, nights, statusLabel, type ReservationSummary } from './shared'
+import { cbApi, dmy, longDate, mxn, nights, statusLabel, type DashRow, type ReservationSummary } from './shared'
 
 const LINE = 'border-[#8fb4ff]/25'
 const EDGE: Record<string, string> = { confirmed: '#5b95f5', not_confirmed: '#f0b548', checked_in: '#3ccf8a', in_house: '#3ccf8a', checked_out: '#8793a6', canceled: '#ff6b75', cancelled: '#ff6b75' }
@@ -34,6 +34,8 @@ export default function ReservationsList() {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [q, setQ] = useState('')
+  const [found, setFound] = useState<DashRow[] | null>(null)
+  const [searching, setSearching] = useState(false)
   // The hotel's calendar day (Zipolite = Mexico time), not UTC, so "Today" doesn't flip at 6 pm local.
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
 
@@ -55,7 +57,23 @@ export default function ReservationsList() {
 
   const refresh = () => load(1, true)
   const term = q.trim().toLowerCase()
-  const shownRows = term ? rows.filter((r) => r.guestName.toLowerCase().includes(term)) : rows
+  const shownRows = rows
+  // The search covers every reservation (any name or reservation number), not just the ones loaded here.
+  useEffect(() => {
+    if (!term) { setFound(null); return }
+    let stop = false
+    setSearching(true)
+    const t = setTimeout(async () => {
+      try {
+        const j = await cbApi<{ rows: DashRow[] }>(`/api/cloudbeds/search?q=${encodeURIComponent(q.trim())}`)
+        if (!stop) setFound(j.rows)
+      } catch (e) {
+        if (!stop) { setFound([]); setError(e instanceof Error ? e.message : 'Search failed') }
+      }
+      if (!stop) setSearching(false)
+    }, 350)
+    return () => { stop = true; clearTimeout(t) }
+  }, [q, term])
 
   // Group neighbouring rows by the day they were booked, with a header per day and alternating bands.
   const groups: { day: string; items: ReservationSummary[] }[] = []
@@ -77,14 +95,25 @@ export default function ReservationsList() {
         <div className="flex-1" />
         <label className={`flex h-8 w-full max-w-[300px] items-center gap-2 rounded-full border ${LINE} bg-white/[0.06] px-3`}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9fb3dc" strokeWidth="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name..." className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#eaf0fb] outline-none placeholder:text-[#8ea3cf]" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or reservation number…" className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#eaf0fb] outline-none placeholder:text-[#8ea3cf]" />
         </label>
         <button onClick={refresh} title="Refresh" className={`h-8 rounded-full border ${LINE} bg-white/[0.06] px-3.5 text-[12.5px] font-semibold text-[#eaf0fb] hover:bg-white/[0.12]`}>↻ Refresh</button>
       </div>
 
       {error && <p className="mb-4 rounded-md bg-red-950/40 px-4 py-2 text-sm text-red-300">{error}</p>}
 
-      <div data-listbox className={`overflow-hidden rounded-2xl border ${LINE}`} style={{ background: 'var(--card-bg, rgba(22,40,92,.5))' }}>
+      {term && (
+        <div data-listbox className={`mb-3 overflow-hidden rounded-2xl border ${LINE}`} style={{ background: 'var(--card-bg, rgba(22,40,92,.5))' }}>
+          <p className="px-4 py-2 text-[11px] text-[#9fb3dc]">{searching || found === null ? 'Searching all reservations…' : `${found.length} result${found.length === 1 ? '' : 's'} across all reservations`}</p>
+          {(found ?? []).map((r) => (
+            <button key={r.reservationID} onClick={() => setOpen(r.reservationID)} className="flex w-full items-center justify-between gap-3 border-t border-[#8fb4ff]/10 px-4 py-2.5 text-left text-[12.5px] text-[#eaf0fb] hover:bg-white/[0.07]">
+              <span><span className="font-semibold text-white">{r.guestName || '—'}</span><span className="ml-2 text-[#9fb3dc]">#{r.reservationID}</span></span>
+              <span className="text-right text-[11.5px] text-[#9fb3dc]">{dmy(r.startDate)} → {dmy(r.endDate)} · {r.room} · {statusLabel(r.status)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div data-listbox className={`overflow-hidden rounded-2xl border ${LINE} ${term ? 'hidden' : ''}`} style={{ background: 'var(--card-bg, rgba(22,40,92,.5))' }}>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>

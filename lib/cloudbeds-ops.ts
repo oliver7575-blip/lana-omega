@@ -726,28 +726,53 @@ export async function calendar(cb: CB, start: string, dayCount: number): Promise
 // Search
 // ---------------------------------------------------------------------------
 
+const foldText = (v: unknown) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
+const wideCache = new Map<string, { at: number; rows: Json[] }>()
+
+/** Every reservation from two years back to 18 months ahead (all statuses), kept for a minute: the search bar filters this locally. */
+async function wideReservationList(cb: CB): Promise<Json[]> {
+  const key = String(cb.propertyId)
+  const hit = wideCache.get(key)
+  if (hit && Date.now() - hit.at < 60_000) return hit.rows
+  const today = hotelToday()
+  const rows = await listReservations(cb, { includeAllRooms: true, checkInFrom: addDays(today, -730), checkInTo: addDays(today, 540) }, 20).catch(() => [] as Json[])
+  wideCache.set(key, { at: Date.now(), rows })
+  return rows
+}
+
+/** Search bar: any part of a guest's name (any order, accents ignored) or of a reservation number (Cloudbeds' own or Booking.com / Airbnb / Expedia). */
 export async function searchReservations(cb: CB, q: string): Promise<DashRow[]> {
   const term = q.trim()
   if (!term) return []
-  if (/^\d{5,}$/.test(term)) {
+  const toRow = (r: Json): DashRow => ({ reservationID: String(r.reservationID ?? ''), guestName: String(r.guestName ?? ''), room: roomLabel(r), arrivalTime: null, status: String(r.status ?? ''), startDate: String(r.startDate ?? ''), endDate: String(r.endDate ?? '') })
+  const seen = new Map<string, DashRow>()
+  const wide = await wideReservationList(cb)
+  const words = foldText(term).split(' ').filter(Boolean)
+  const digits = term.replace(/[\s-]/g, '')
+  const isNumber = /^[A-Za-z]{0,2}\d{4,}$/.test(digits) || /^[A-Z0-9]{8,}$/i.test(digits) && /\d/.test(digits)
+  for (const r of wide) {
+    const name = foldText(r.guestName)
+    const ids = [r.reservationID, r.thirdPartyIdentifier, r.identifier].map((x) => String(x ?? '').toLowerCase()).filter(Boolean)
+    const hit = isNumber ? ids.some((id) => id.includes(digits.toLowerCase())) : words.every((w) => name.includes(w))
+    if (hit) seen.set(String(r.reservationID), toRow(r))
+  }
+  // Older / unlisted: ask Cloudbeds directly (number → detail; name → its own name filter).
+  if (isNumber && /^\d{5,}$/.test(digits) && !seen.size) {
     try {
-      const r = await getReservationDetail(cb, term)
-      return [{ reservationID: r.reservationID, guestName: r.guestName, room: r.rooms.map((x) => x.roomName ?? x.roomTypeName).join(', '), arrivalTime: r.estimatedArrivalTime, status: r.status, startDate: r.startDate, endDate: r.endDate }]
+      const r = await getReservationDetail(cb, digits)
+      if (r.reservationID) seen.set(r.reservationID, { reservationID: r.reservationID, guestName: r.guestName, room: r.rooms.map((x) => x.roomName ?? x.roomTypeName).join(', '), arrivalTime: r.estimatedArrivalTime, status: r.status, startDate: r.startDate, endDate: r.endDate })
     } catch {
-      return []
+      // not a Cloudbeds id
     }
   }
-  const parts = term.split(/\s+/)
-  const queries: Record<string, string>[] = parts.length > 1
-    ? [{ firstName: parts[0], lastName: parts.slice(1).join(' ') }, { lastName: term }]
-    : [{ lastName: term }, { firstName: term }]
-  const seen = new Map<string, DashRow>()
-  for (const params of queries) {
-    const list = await listReservations(cb, { ...params, includeAllRooms: true }).catch(() => [])
-    for (const r of list) {
-      const id = String(r.reservationID)
-      if (!seen.has(id)) {
-        seen.set(id, { reservationID: id, guestName: String(r.guestName ?? ''), room: roomLabel(r), arrivalTime: null, status: String(r.status ?? ''), startDate: String(r.startDate ?? ''), endDate: String(r.endDate ?? '') })
+  if (!isNumber && !seen.size) {
+    const parts = term.split(/\s+/)
+    const queries: Record<string, string>[] = parts.length > 1
+      ? [{ firstName: parts[0], lastName: parts.slice(1).join(' ') }, { lastName: term }]
+      : [{ lastName: term }, { firstName: term }]
+    for (const params of queries) {
+      for (const r of await listReservations(cb, { ...params, includeAllRooms: true }).catch(() => [] as Json[])) {
+        if (!seen.has(String(r.reservationID))) seen.set(String(r.reservationID), toRow(r))
       }
     }
   }

@@ -364,20 +364,23 @@ export async function reservationDetailLodgify(auth: LodgifyAuth, id: string, to
 }
 
 export async function searchLodgify(auth: LodgifyAuth, q: string, today: string): Promise<DashRow[]> {
-  const term = q.trim().toLowerCase()
+  const fold = (v: unknown) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
+  const term = fold(q)
   if (!term) return []
+  const words = term.split(' ')
+  const compact = term.replace(/[\s-]/g, '')
   const { channelCodes } = await import('./lodgify')
   const [props, all] = await Promise.all([loadProps(auth), allBookings(auth)])
   return all
     .filter((b) => b.is_unavailable !== true)
     .filter((b) => {
       const g = guestOf(b)
+      const name = fold(g.name)
       return (
-        str(b.id) === term ||
-        str(g.name).toLowerCase().includes(term) ||
+        words.every((w) => name.includes(w)) ||
+        (compact.length >= 4 && (str(b.id).includes(compact) || channelCodes(b).some((c) => c.toLowerCase().includes(compact)))) ||
         str(g.email).toLowerCase().includes(term) ||
-        str(g.phone).replace(/\s/g, '').includes(term.replace(/\s/g, '')) ||
-        channelCodes(b).some((c) => c.toLowerCase() === term)
+        (compact.length >= 5 && str(g.phone).replace(/\s/g, '').includes(compact))
       )
     })
     .map((b) => row(props, b, today))
