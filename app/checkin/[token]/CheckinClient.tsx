@@ -12,6 +12,7 @@ type Country = { code: string; name: string }
 const VERY_LATE = '23:59'
 const HOURS = Array.from({ length: 16 }, (_, i) => `${String(i + 8).padStart(2, '0')}:00`) // 8 am … 11 pm
 const MAPS = 'https://maps.google.com/?cid=10007465474256923401'
+/** Opens the chat with Lana: the WhatsApp app on a phone, WhatsApp Web or the desktop app on a laptop. */
 const WHATSAPP = 'https://wa.me/529581300869'
 
 /** "17:00" → "5 pm", "15:30" → "3:30 pm" */
@@ -92,7 +93,8 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
   const box = (k: Field, extra = '') => `ck-field${extra}${missing(k) ? ' ck-missing' : ''}`
   const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}</label>
   const aria = (k: Field) => ({ id: `ck-${k}`, 'aria-invalid': bad[k] || undefined, 'aria-describedby': bad[k] ? `ck-${k}-error` : undefined })
-  const lana = <a href={WHATSAPP}>{t.lana}</a>
+  const chat = { href: `${WHATSAPP}?text=${encodeURIComponent(t.hello)}`, target: '_blank', rel: 'noopener noreferrer' }
+  const lana = <a {...chat}>{t.lana}</a>
 
   return (
     <div className="ck-split" lang={lang}>
@@ -110,7 +112,7 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
           <div className="ck-col">
             <h1>{t.states[state === 'open' ? 'error' : state].title}</h1>
             <p className="ck-body">{t.states[state === 'open' ? 'error' : state].body}</p>
-            <a href={WHATSAPP} className="ck-btn">{t.lana}</a>
+            <a {...chat} className="ck-btn">{t.lana}</a>
           </div>
         ) : done ? (
           <div className="ck-col">
@@ -121,8 +123,11 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
               <h2>{t.finding}</h2>
               <p className="ck-body">{t.findingBody}</p>
             </div>
-            <a href={MAPS} className="ck-btn">{t.maps}</a>
-            <p className="ck-small"><button type="button" className="ck-link" onClick={() => { moved.current = true; setDone(false) }}>{t.change}</button> {t.or} {lana}</p>
+            <div className="ck-actions">
+              <a href={MAPS} target="_blank" rel="noopener noreferrer" className="ck-btn">{t.maps}</a>
+              <a {...chat} className="ck-btn ck-btn-line">{t.lana}</a>
+            </div>
+            <p className="ck-small"><button type="button" className="ck-link" onClick={() => { moved.current = true; setDone(false) }}>{t.change}</button></p>
           </div>
         ) : (
           <form className="ck-col" onSubmit={submit} noValidate>

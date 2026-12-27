@@ -31,6 +31,9 @@
 .ck-error { margin-top: 6px; font-size: 15px; color: #c00911; }
 .ck-btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 58px; border-radius: 9px; background: #1a1a18; color: #fff; font: italic 400 23px var(--ck-serif), serif; letter-spacing: .02em; }
 .ck-btn:hover { background: #29297d; }
+.ck-actions { display: flex; flex-direction: column; gap: 12px; }
+.ck-btn-line { box-sizing: border-box; border: 1.5px solid #1a1a18; background: #fff; color: #1a1a18; }
+.ck-btn-line:hover { border-color: #29297d; color: #fff; }
 .ck-btn:disabled { opacity: .6; }
 .ck a:not(.ck-btn), .ck-link { color: #29297d; text-decoration: underline; text-underline-offset: 3px; }
 .ck a:not(.ck-btn):hover, .ck-link:hover { color: #d10a12; }

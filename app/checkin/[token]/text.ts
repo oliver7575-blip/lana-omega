@@ -30,6 +30,7 @@ const en = {
   send: 'Complete check-in', sending: 'Sending…',
   wrong: 'Something not right?',
   lana: 'Message Lana on WhatsApp',
+  hello: 'Hi Lana, I have a question about my stay at Soirée',
   seeYou: 'See you',
   on: (day: string) => day,
   around: (time: string) => `around ${time}`,
@@ -39,7 +40,7 @@ const en = {
   finding: 'Finding us',
   findingBody: 'Search for Mezcalería Gota Gorda. It shares our address on Camino Shambala, and there is no street number.',
   maps: 'Open in Google Maps',
-  change: 'Change my details', or: 'or',
+  change: 'Change my details',
   states: {
     invalid: { title: 'We can’t find this check-in', body: 'The link may be incomplete. Open it again from our message, or write to us.' },
     closed: { title: 'This check-in is closed', body: 'The reservation has ended or was cancelled. If that sounds wrong, write to us.' },
@@ -77,6 +78,7 @@ const es: typeof en = {
   send: 'Completar check-in', sending: 'Enviando…',
   wrong: '¿Algo no está bien?',
   lana: 'Escríbele a Lana por WhatsApp',
+  hello: 'Hola Lana, tengo una pregunta sobre mi estancia en Soirée',
   seeYou: 'Nos vemos',
   on: (day: string) => `el ${day}`,
   around: (time: string) => `alrededor de ${time.startsWith('1 ') || time.startsWith('1:') ? 'la' : 'las'} ${time}`,
@@ -86,7 +88,7 @@ const es: typeof en = {
   finding: 'Cómo llegar',
   findingBody: 'Busca Mezcalería Gota Gorda. Compartimos dirección en Camino Shambala, y no hay número en la calle.',
   maps: 'Abrir en Google Maps',
-  change: 'Cambiar mis datos', or: 'o',
+  change: 'Cambiar mis datos',
   states: {
     invalid: { title: 'No encontramos este check-in', body: 'Puede que el enlace esté incompleto. Ábrelo de nuevo desde nuestro mensaje o escríbenos.' },
     closed: { title: 'Este check-in está cerrado', body: 'La reservación ya terminó o fue cancelada. Si no es así, escríbenos.' },
