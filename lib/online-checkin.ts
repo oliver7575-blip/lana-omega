@@ -238,6 +238,7 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
       completed_at: new Date().toISOString(),
       submit_count: row.submit_count + 1,
       pms_error: null,
+      alert_error: null,
       ...(row.previous ? {} : { previous: { name: d.guestName, email: d.guestEmail, phone: d.guestPhone, country: d.guestCountry, time: d.estimatedArrivalTime } }),
     })
     .eq('id', row.id)
@@ -270,10 +271,6 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   if (problems.length) {
     console.error('[checkin] Cloudbeds refused', row.reservation_id, problems)
     await db.from('guest_checkins').update({ pms_error: problems.join(' · ').slice(0, 500) }).eq('id', row.id)
-    await db.from('escalations').insert({
-      tenant_id: row.tenant_id, conversation_id: null, guest_id: null, category: 'reservations', urgency: 'normal', room: null, delivered: false,
-      summary: `Check-in en línea de ${name} (Cloudbeds #${d.reservationID}): no se pudo guardar en Cloudbeds — ${problems.join(' · ')}. Datos: ${airbnb ? '' : `${email}, ${phone}, `}${country}${inHouse ? '' : `, llegada ${time}`}.`.slice(0, 900),
-    })
   }
 
   // After 9 pm has to be arranged by a person. Alerted once per new time, not every time the form is sent.
@@ -281,14 +278,14 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   return {
     ok: true,
     alert: isLate
-      ? () => alertLateArrival(db, row.tenant_id, { name, phone: airbnb ? '' : phone, airbnb, time, id: d.reservationID, start: d.startDate, end: d.endDate, room: d.rooms.map((r) => r.roomName ?? r.roomTypeName).filter(Boolean).join(', ') })
+      ? () => alertLateArrival(db, row.tenant_id, row.id, { name, phone: airbnb ? '' : phone, airbnb, time, id: d.reservationID, start: d.startDate, end: d.endDate, room: d.rooms.map((r) => r.roomName ?? r.roomTypeName).filter(Boolean).join(', ') })
       : undefined,
   }
 }
 
 const time0 = (t: string) => (t < '06:00' ? 'de madrugada, después de medianoche' : 'después de las 21:00')
 
-async function alertLateArrival(db: SupabaseClient, tenantId: string, g: { name: string; phone: string; airbnb: boolean; time: string; id: string; start: string; end: string; room: string }) {
+async function alertLateArrival(db: SupabaseClient, tenantId: string, checkinId: string, g: { name: string; phone: string; airbnb: boolean; time: string; id: string; start: string; end: string; room: string }) {
   const [{ data: tenant }, { data: wa }] = await Promise.all([
     db.from('tenants').select('escalation_contacts, message_templates').eq('id', tenantId).single(),
     db.from('tenant_integrations').select('status, credentials, config').eq('tenant_id', tenantId).eq('integration_type', 'whatsapp').maybeSingle(),
@@ -306,5 +303,12 @@ async function alertLateArrival(db: SupabaseClient, tenantId: string, g: { name:
     delivered = r.success
     if (!r.success) console.error('[checkin] staff alert failed', r.error)
   }
-  await db.from('escalations').insert({ tenant_id: tenantId, conversation_id: null, guest_id: null, category: 'reservations', urgency: 'normal', summary, room: null, delivered })
+  if (!delivered) {
+    // Nobody was told: the reservation window says so.
+    await db.from('guest_checkins').update({ alert_error: 'late arrival alert not sent' }).eq('id', checkinId)
+    return
+  }
+  // Not an escalation: hidden from the panel and already handled. It only lets Lana know what the team's reply is about.
+  const now = new Date().toISOString()
+  await db.from('escalations').insert({ tenant_id: tenantId, conversation_id: null, guest_id: null, category: 'reservations', urgency: 'normal', summary, room: null, delivered, hidden: true, status: 'read', handled_at: now, handled_by: 'auto: online check-in' })
 }
