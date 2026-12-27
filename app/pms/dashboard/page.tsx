@@ -187,7 +187,7 @@ export default function DashboardPage() {
     ),
     numbers: (
       // Phone: one slim strip that scrolls sideways, so today's guests and the to-dos stay the main thing.
-      <div className="flex overflow-x-auto md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
+      <div className="flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
         {tiles.map((x, i) => {
           const body = (
             <div className="h-full min-w-[92px] shrink-0 px-3 py-2 md:min-w-0 md:px-4 md:py-3" style={{ borderLeft: i === 0 ? 'none' : `1px solid ${LAV_RULE}` }}>
