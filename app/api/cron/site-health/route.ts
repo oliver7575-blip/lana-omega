@@ -8,7 +8,7 @@ export const maxDuration = 60
 
 /** The public websites (not the admin panel). Each run opens the home page twice and records how fast it answered. */
 const SITES = ['https://soiree.mx', 'https://lalozipo.mx']
-/** Alerts go out through Soirée's WhatsApp number to the "oliver" contact. */
+/** Alerts go out through Soirée's WhatsApp number to both the "oliver" and the "lucia" contacts. */
 const ALERT_TENANT = 'f6598de8-83f0-4a06-add7-e1d4e80cab7a'
 
 /** Text a broken WordPress (bad plugin, database down, maintenance stuck…) shows instead of the page. */
@@ -85,9 +85,16 @@ export async function GET(request: Request) {
       db.from('tenant_integrations').select('status, credentials, config').eq('tenant_id', ALERT_TENANT).eq('integration_type', 'whatsapp').maybeSingle(),
     ])
     const phoneNumberId = (wa?.config as { phone_number_id?: string } | null)?.phone_number_id
-    const contact = parseEscalationContacts(t?.escalation_contacts).find((c) => c.key === 'oliver')
-    if (wa?.status === 'connected' && wa.credentials && phoneNumberId && contact) {
-      await notifyStaff(phoneNumberId, wa.credentials as EncryptedPayload, contact.phone, 'Sistema', { category: 'oliver', summary: `Revisión diaria de los sitios web — ${alerts.join(' · ')}`, urgency: 'high' }, t?.message_templates, 'Lana')
+    const contacts = parseEscalationContacts(t?.escalation_contacts)
+    const phones = new Set<string>()
+    for (const key of ['oliver', 'lucia']) {
+      const c = contacts.find((x) => x.key === key)
+      if (c) [c.phone, ...(c.also ?? [])].forEach((p) => phones.add(p))
+    }
+    if (wa?.status === 'connected' && wa.credentials && phoneNumberId) {
+      for (const phone of phones) {
+        await notifyStaff(phoneNumberId, wa.credentials as EncryptedPayload, phone, 'Sistema', { category: 'oliver', summary: `Revisión diaria de los sitios web — ${alerts.join(' · ')}`, urgency: 'high' }, t?.message_templates, 'Lana').catch(() => {})
+      }
     }
   }
   return NextResponse.json({ ok: alerts.length === 0, results: out })
