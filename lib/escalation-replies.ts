@@ -460,3 +460,56 @@ ${text.slice(0, 1000)}
   await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, str(r.reply, 400) ?? fallback)
   return { handled: true }
 }
+
+/**
+ * Messages from the team that someone asked Lana to pass on (table pending_relays): sent to the guest the same way a team
+ * reply to an alert is, then the team member gets a confirmation on WhatsApp. Runs from the email cron, so it is picked up within minutes.
+ */
+export async function runQueuedRelays(db: SupabaseClient = createServiceClient()): Promise<number> {
+  const { data: rows } = await db.from('pending_relays').select('*').is('done_at', null).order('created_at', { ascending: true }).limit(10)
+  let n = 0
+  for (const row of rows ?? []) {
+    // Claim it first so two overlapping runs can't send twice.
+    const { data: claimed } = await db.from('pending_relays').update({ done_at: new Date().toISOString(), result: 'running' }).eq('id', row.id).is('done_at', null).select('id')
+    if (!claimed?.length) continue
+    const tenantId = row.tenant_id as string
+    let informed = false
+    let result = ''
+    try {
+      const [{ data: tenant }, { data: wa }, { data: esc }] = await Promise.all([
+        db.from('tenants').select('ai_persona_prompt, knowledge_base').eq('id', tenantId).single(),
+        db.from('tenant_integrations').select('status, credentials, config').eq('tenant_id', tenantId).eq('integration_type', 'whatsapp').maybeSingle(),
+        db.from('escalations').select('id, conversation_id, email_reply').eq('id', row.escalation_id).single(),
+      ])
+      const phoneNumberId = (wa?.config as { phone_number_id?: string } | null)?.phone_number_id
+      if (!tenant || !esc || !wa?.credentials || !phoneNumberId) throw new Error('missing tenant, escalation or WhatsApp line')
+      const line: WhatsAppLine = { phoneNumberId, credentials: wa.credentials as EncryptedPayload }
+      let conv: ConvRow | undefined
+      let guest: GuestRow = null
+      if (esc.conversation_id) {
+        const { data: c } = await db.from('conversations').select('id, channel, status, notes, guests(name, phone)').eq('id', esc.conversation_id).single()
+        if (c) {
+          conv = c as unknown as ConvRow
+          const g = (c as unknown as { guests: GuestRow | GuestRow[] }).guests
+          guest = (Array.isArray(g) ? g[0] : g) ?? null
+        }
+      }
+      const done = await applyOutcome(db, tenantId, line, { ai_persona_prompt: tenant.ai_persona_prompt, knowledge_base: tenant.knowledge_base }, {
+        who: row.who as string, text: row.guest_text as string, escalationId: esc.id as string, conv, guest,
+        emailReply: (esc.email_reply as EmailReplyContext | null) ?? null,
+        fact: null, subject: null, permanent: false, daysValid: 3, tellGuest: row.guest_text as string,
+      })
+      informed = done.informed
+      result = informed ? 'guest informed' : 'could not inform the guest'
+      if (row.notify_phone) {
+        await sendWhatsAppMessage(line.phoneNumberId, line.credentials, row.notify_phone as string, ((informed ? row.notify_ok : row.notify_fail) as string | null) ?? 'Done.')
+      }
+    } catch (err) {
+      result = `error: ${err instanceof Error ? err.message : String(err)}`
+      console.error('[pending-relays]', err)
+    }
+    await db.from('pending_relays').update({ result }).eq('id', row.id)
+    n++
+  }
+  return n
+}

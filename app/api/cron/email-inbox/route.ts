@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { pollInbox, backfillAttachments } from '@/lib/email-inbox'
+import { runQueuedRelays } from '@/lib/escalation-replies'
 
 export const maxDuration = 60
 
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const db = createServiceClient()
+  await runQueuedRelays(db).catch((e) => console.error('[pending-relays]', e))
   const [{ data: integrations }, { data: extra }] = await Promise.all([
     db.from('tenant_integrations').select('tenant_id').eq('integration_type', 'email').eq('status', 'connected'),
     db.from('email_accounts').select('tenant_id').eq('active', true),
