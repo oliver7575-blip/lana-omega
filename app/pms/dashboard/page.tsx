@@ -186,12 +186,13 @@ export default function DashboardPage() {
       </Card>
     ),
     numbers: (
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
+      // Phone: one slim strip that scrolls sideways, so today's guests and the to-dos stay the main thing.
+      <div className="flex overflow-x-auto md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
         {tiles.map((x, i) => {
           const body = (
-            <div className="h-full px-4 py-3" style={{ borderLeft: i === 0 ? 'none' : `1px solid ${LAV_RULE}` }}>
-              <p className="esc-figure text-[30px] leading-none" style={{ color: x.color }}>{x.n}</p>
-              <p className="mt-1.5 truncate text-[12px]" style={{ color: MUTE }}>{x.label}{x.href ? ' →' : ''}</p>
+            <div className="h-full min-w-[92px] shrink-0 px-3 py-2 md:min-w-0 md:px-4 md:py-3" style={{ borderLeft: i === 0 ? 'none' : `1px solid ${LAV_RULE}` }}>
+              <p className="esc-figure text-[19px] leading-none md:text-[30px]" style={{ color: x.color }}>{x.n}</p>
+              <p className="mt-1 truncate text-[10.5px] md:mt-1.5 md:text-[12px]" style={{ color: MUTE }}>{x.label}{x.href ? ' →' : ''}</p>
             </div>
           )
           return x.href ? <Link key={x.label} href={x.href} className="no-underline hover:opacity-90">{body}</Link> : <div key={x.label}>{body}</div>
@@ -402,7 +403,8 @@ function Movable({ id, span, first, last, dragId, setDragId, onMove, onStep, chi
   const cols = span === 'full' ? 'md:col-span-2 xl:col-span-4' : span === 'half' ? 'md:col-span-2 xl:col-span-2' : ''
   return (
     <div
-      className={`group relative min-w-0 pt-2 ${cols} ${dragId === id ? 'opacity-50' : ''} [&>section]:h-full`}
+      // On a phone, today's guests and the to-do list come first, above the numbers strip.
+      className={`group relative min-w-0 pt-2 ${cols} ${id === 'guests' || id === 'needs' ? 'max-md:-order-1' : ''} ${dragId === id ? 'opacity-50' : ''} [&>section]:h-full`}
       style={over && dragId && dragId !== id ? { outline: `2px dashed ${VIOLET}`, outlineOffset: 2, borderRadius: 14 } : undefined}
       onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(true) } }}
       onDragLeave={() => setOver(false)}
