@@ -15,11 +15,11 @@ const ERRORS: Record<string, string> = {
 const TITLE = process.env.NEXT_PUBLIC_LOGIN_TITLE || 'Soirée'
 const FOOTER = process.env.NEXT_PUBLIC_LOGIN_FOOTER || 'Access is limited to Soirée staff. Contact Oliver if you need an account.'
 // The hotel's own name when the panel is opened on its own domain (admin.escalon.mx).
-const HOST_BRAND: Record<string, { title: string; footer: string; placeholder: string }> = {
-  escalon: { title: 'Escalón', footer: 'Access is limited to Escalón staff. Contact Oliver if you need an account.', placeholder: 'you@escalon.mx' },
+const HOST_BRAND: Record<string, { tag: string; title: string; footer: string; placeholder: string }> = {
+  escalon: { tag: 'Leo · staff access', title: 'Escalón', footer: 'Access is limited to Escalón staff. Contact Oliver if you need an account.', placeholder: 'you@escalon.mx' },
 }
 function useBrand() {
-  const [b, setB] = useState({ title: TITLE, footer: FOOTER, placeholder: 'you@soiree.mx' })
+  const [b, setB] = useState({ tag: 'Lana · staff access', title: TITLE, footer: FOOTER, placeholder: 'you@soiree.mx' })
   useEffect(() => {
     const key = Object.keys(HOST_BRAND).find((k) => window.location.hostname.includes(k))
     if (key) setB(HOST_BRAND[key])
@@ -75,7 +75,7 @@ function LoginForm() {
     <main className="flex min-h-screen items-center justify-center bg-paper px-6">
       <div className="w-full max-w-sm">
         <div className="mb-10 text-center">
-          <p className="mb-1 font-display italic text-clay">Lana · staff access</p>
+          <p className="mb-1 font-display italic text-clay">{brand.tag}</p>
           <h1 className="font-display text-4xl uppercase italic tracking-tight text-navy">{brand.title}</h1>
         </div>
         <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-white p-8 shadow-sm">
