@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from './supabase/service'
 import { cloudbedsForTenant } from './cloudbeds-tenant'
-import { getReservationDetail, getReservationGuestContact, setArrivalTime, updateGuest, type CB } from './cloudbeds-ops'
+import { getGuestProfile, getReservationDetail, getReservationGuestContact, setArrivalTime, updateGuest, type CB } from './cloudbeds-ops'
 import { DIAL, toInternational } from './countries'
 import { isPlaceholderPhone, samePhone } from './phone'
 import { hotelToday } from './tz'
@@ -66,10 +66,8 @@ interface Row {
   country: string | null
   arrival_time: string | null
   previous: unknown
+  pms_error: string | null
 }
-
-/** Booking channels hide the guest's address behind a relay; those are never shown back to the guest. */
-const isRelay = (email: string) => /@(guest\.booking\.com|guest\.airbnb\.com|.*\.expediapartnercentral\.com|m\.expediapartnercentral\.com)$/i.test(email)
 
 async function load(token: string) {
   if (!/^[A-Za-z0-9_-]{24}$/.test(token)) return null
@@ -86,6 +84,15 @@ async function booking(cb: CB, reservationID: string) {
     d.guestPhone ??= c?.phone ?? null
     d.guestEmail ??= c?.email ?? null
     d.guestCountry ??= c?.country ?? null
+  }
+  // Some bookings carry the contact details only on the guest's profile. A stand-in number counts as none.
+  const noPhone = !d.guestPhone || isPlaceholderPhone(d.guestPhone)
+  if (d.guestID && (noPhone || !d.guestEmail || !d.guestCountry)) {
+    const p = await getGuestProfile(cb, d.guestID).catch(() => ({}) as Record<string, unknown>)
+    const pick = (...keys: string[]) => keys.map((k) => (typeof p[k] === 'string' ? (p[k] as string).trim() : ''))
+    if (noPhone) d.guestPhone = pick('guestCellPhone', 'guestPhone', 'cellPhone', 'phone', 'guestHomePhone', 'homePhone').find((x) => x && !isPlaceholderPhone(x)) ?? d.guestPhone
+    d.guestEmail ??= pick('guestEmail', 'email').find(Boolean) ?? null
+    d.guestCountry ??= pick('guestCountry', 'country').find(Boolean) ?? null
   }
   return d
 }
@@ -108,18 +115,20 @@ export async function loadCheckin(token: string): Promise<CheckinState> {
     const { row } = l
     const done = Boolean(row.completed_at)
     const country = (d.guestCountry ?? '').toUpperCase()
+    // The reservation is the truth, so later changes by staff show too. The guest's own answers
+    // come first only when Cloudbeds refused them, and fill in whatever it doesn't have.
+    const first = (mine: string | null, theirs: string) => (done && row.pms_error ? mine || theirs : theirs || (done && mine) || '')
     return {
       state: 'open',
       stay: {
         startDate: d.startDate,
         endDate: d.endDate,
         room: [...new Set(d.rooms.map((r) => r.roomTypeName).filter(Boolean))].join(', '),
-        name: (done && row.full_name) || d.guestName,
-        email: (done && row.email) || (d.guestEmail && !isRelay(d.guestEmail) ? d.guestEmail : ''),
-        phone: (done && row.phone) || (d.guestPhone && !isPlaceholderPhone(d.guestPhone) ? d.guestPhone : ''),
-        country: (done && row.country) || (DIAL[country] ? country : ''),
-        // Cloudbeds is the truth for the time: staff or Lana may have changed it since.
-        time: d.estimatedArrivalTime?.slice(0, 5) || (done && row.arrival_time) || '',
+        name: first(row.full_name, d.guestName),
+        email: first(row.email, d.guestEmail ?? ''),
+        phone: first(row.phone, d.guestPhone && !isPlaceholderPhone(d.guestPhone) ? d.guestPhone : ''),
+        country: first(row.country, DIAL[country] ? country : ''),
+        time: first(row.arrival_time, d.estimatedArrivalTime?.slice(0, 5) ?? ''),
         completed: done,
       },
     }
@@ -206,7 +215,7 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   }
 
   // After 9 pm has to be arranged by a person. Alerted once per new time, not every time the form is sent.
-  const isLate = time > LAST_ARRIVAL && (timeChanged || !row.completed_at)
+  const isLate = (time > LAST_ARRIVAL || time < '06:00') && (timeChanged || !row.completed_at)
   return {
     ok: true,
     alert: isLate
@@ -214,6 +223,8 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
       : undefined,
   }
 }
+
+const time0 = (t: string) => (t < '06:00' ? 'de madrugada, después de medianoche' : 'después de las 21:00')
 
 async function alertLateArrival(db: SupabaseClient, tenantId: string, g: { name: string; phone: string; time: string; id: string; start: string; end: string; room: string }) {
   const [{ data: tenant }, { data: wa }] = await Promise.all([
@@ -224,7 +235,7 @@ async function alertLateArrival(db: SupabaseClient, tenantId: string, g: { name:
   const phoneNumberId = (wa?.config as { phone_number_id?: string } | null)?.phone_number_id
   // One line (WhatsApp template fields can't hold line breaks).
   const summary = [
-    `Llegada fuera de horario: ${g.name} llegará ${g.time === VERY_LATE ? 'después de las 23:00' : `a las ${g.time} (después de las 21:00)`}`,
+    `Llegada fuera de horario: ${g.name} llegará ${g.time === VERY_LATE ? 'después de las 23:00' : `a las ${g.time} (${time0(g.time)})`}`,
     `Cloudbeds #${g.id}`, `${g.start} → ${g.end}`, g.room, g.phone, 'por check-in en línea', 'Contactar al huésped para coordinar',
   ].filter(Boolean).join(' · ')
   let delivered = false

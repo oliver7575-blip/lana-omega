@@ -4,7 +4,9 @@ export type Lang = 'en' | 'es'
 const en = {
   photo: 'The patio and pool at Soirée, with a palm roof and wooden chairs',
   title: ['Online', 'check-in'],
-  intro: 'Five quick details now, so there is less to do when you get here.',
+  introReady: 'Please check that everything is right. You can change any of it.',
+  introMissing: 'Please check your details and fill in what is marked in red. You can change any of it.',
+  missing: 'Missing',
   name: 'Full name', nameHint: 'As on your ID',
   email: 'Email', emailHint: 'you@example.com',
   phone: 'Mobile, with WhatsApp',
@@ -49,7 +51,9 @@ const en = {
 const es: typeof en = {
   photo: 'El patio y la alberca de Soirée, con techo de palma y sillas de madera',
   title: ['Check-in', 'en línea'],
-  intro: 'Cinco datos rápidos ahora, y menos trámite cuando llegues.',
+  introReady: 'Revisa que todo esté bien. Puedes cambiar cualquier dato.',
+  introMissing: 'Revisa tus datos y completa lo que está en rojo. Puedes cambiar cualquier dato.',
+  missing: 'Falta',
   name: 'Nombre completo', nameHint: 'Como en tu identificación',
   email: 'Correo electrónico', emailHint: 'tu@ejemplo.com',
   phone: 'Celular con WhatsApp',

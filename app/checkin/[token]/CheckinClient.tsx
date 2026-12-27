@@ -81,10 +81,16 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
     setBusy(false)
   }
 
-  const late = v.time > '21:00'
-  const note = !v.time ? t.hours : v.time > '23:00' ? t.veryLate : late ? t.late : v.time < '15:00' ? t.early : t.hours
+  const night = Boolean(v.time) && v.time < '06:00'
+  const late = v.time > '21:00' || night
+  const note = !v.time ? t.hours : v.time > '23:00' || night ? t.veryLate : late ? t.late : v.time < '15:00' ? t.early : t.hours
   const times = v.time && v.time !== VERY_LATE && !HOURS.includes(v.time) ? [...HOURS, v.time].sort() : HOURS
   const err = (k: Field) => bad[k] && <p className="ck-error" id={`ck-${k}-error`}>{t.errors[k]}</p>
+  // Whatever the reservation doesn't have yet is marked in red (and in words) until it is filled in.
+  const missing = (k: Field) => !v[k].trim()
+  const anyMissing = (Object.keys(v) as Field[]).some(missing)
+  const box = (k: Field, extra = '') => `ck-field${extra}${missing(k) ? ' ck-missing' : ''}`
+  const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}</label>
   const aria = (k: Field) => ({ id: `ck-${k}`, 'aria-invalid': bad[k] || undefined, 'aria-describedby': bad[k] ? `ck-${k}-error` : undefined })
   const lana = <a href={WHATSAPP}>{t.lana}</a>
 
@@ -123,35 +129,35 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
             <div className="ck-head">
               <p className="ck-small">{text[lang].dates}{stay.room && `, ${stay.room}`}</p>
               <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}><span className="ck-nb">{t.title[0]}</span> <em className="ck-nb">{t.title[1]}</em></h1>
-              <p className="ck-body">{t.intro}</p>
+              <p className="ck-body">{anyMissing ? t.introMissing : t.introReady}</p>
             </div>
             <div className="ck-grid">
-              <div className="ck-field ck-wide">
-                <label htmlFor="ck-name">{t.name}</label>
+              <div className={box('name', ' ck-wide')}>
+                {label('name', t.name)}
                 <input {...aria('name')} autoComplete="name" maxLength={120} value={v.name} onChange={set('name')} placeholder={t.nameHint} />
                 {err('name')}
               </div>
-              <div className="ck-field">
-                <label htmlFor="ck-email">{t.email}</label>
+              <div className={box('email')}>
+                {label('email', t.email)}
                 <input {...aria('email')} type="email" inputMode="email" autoComplete="email" maxLength={200} value={v.email} onChange={set('email')} placeholder={t.emailHint} />
                 {err('email')}
               </div>
-              <div className="ck-field">
-                <label htmlFor="ck-phone">{t.phone}</label>
+              <div className={box('phone')}>
+                {label('phone', t.phone)}
                 <input {...aria('phone')} type="tel" autoComplete="tel" maxLength={30} value={v.phone} onChange={set('phone')} placeholder={`+${DIAL[v.country] ?? '52'}`}
                   onBlur={() => { if (v.country && v.phone) setV((o) => ({ ...o, phone: toInternational(o.phone, o.country) || o.phone })) }} />
                 {err('phone')}
               </div>
-              <div className="ck-field">
-                <label htmlFor="ck-country">{t.country}</label>
+              <div className={box('country')}>
+                {label('country', t.country)}
                 <select {...aria('country')} autoComplete="country" value={v.country} onChange={set('country')}>
                   <option value="">{t.choose}</option>
                   {countries[lang].map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                 </select>
                 {err('country')}
               </div>
-              <div className="ck-field">
-                <label htmlFor="ck-time">{t.time(text[lang].weekday)}</label>
+              <div className={box('time')}>
+                {label('time', t.time(text[lang].weekday))}
                 <select {...aria('time')} value={v.time} onChange={set('time')}>
                   <option value="">{t.choose}</option>
                   {times.map((x) => <option key={x} value={x}>{clock(x)}</option>)}
