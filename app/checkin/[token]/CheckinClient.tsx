@@ -38,6 +38,7 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
   const top = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
   const t = TEXT[lang]
+  const inHouse = Boolean(stay?.inHouse)
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   // Moving between the form and the confirmation starts at its heading, for eyes and screen readers.
@@ -64,7 +65,7 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
       email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim()),
       phone: v.country ? !phone : v.phone.replace(/\D/g, '').length < 8,
       country: !v.country,
-      time: !v.time,
+      time: !inHouse && !v.time,
     }
     setBad(wrong)
     const first = (['name', 'email', 'phone', 'country', 'time'] as Field[]).find((k) => wrong[k])
@@ -88,7 +89,7 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
   const times = v.time && v.time !== VERY_LATE && !HOURS.includes(v.time) ? [...HOURS, v.time].sort() : HOURS
   const err = (k: Field) => bad[k] && <p className="ck-error" id={`ck-${k}-error`}>{t.errors[k]}</p>
   // Whatever the reservation doesn't have yet is marked in red (and in words) until it is filled in.
-  const missing = (k: Field) => !v[k].trim()
+  const missing = (k: Field) => !v[k].trim() && !(k === 'time' && inHouse)
   const anyMissing = (Object.keys(v) as Field[]).some(missing)
   const box = (k: Field, extra = '') => `ck-field${extra}${missing(k) ? ' ck-missing' : ''}`
   const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}</label>
@@ -116,13 +117,22 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
           </div>
         ) : done ? (
           <div className="ck-col">
-            <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}>{t.seeYou} <em>{t.on(text[lang].arrival)}, {v.name.trim().split(/\s+/)[0]}.</em></h1>
-            <p className="ck-body">{t.saved(v.time === VERY_LATE ? t.after11 : v.time ? t.around(clock(v.time)) : '')}</p>
-            <p className="ck-body">{late || (v.time && v.time < '15:00') ? note : t.key}</p>
-            <div className="ck-find">
-              <h2>{t.finding}</h2>
-              <p className="ck-body">{t.findingBody}</p>
-            </div>
+            {inHouse ? (
+              <>
+                <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}>{t.enjoy} <em>{t.stay}, {v.name.trim().split(/\s+/)[0]}.</em></h1>
+                <p className="ck-body">{t.inHouse}</p>
+              </>
+            ) : (
+              <>
+                <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}>{t.seeYou} <em>{t.on(text[lang].arrival)}, {v.name.trim().split(/\s+/)[0]}.</em></h1>
+                <p className="ck-body">{t.saved(v.time === VERY_LATE ? t.after11 : v.time ? t.around(clock(v.time)) : '')}</p>
+                <p className="ck-body">{late || (v.time && v.time < '15:00') ? note : t.key}</p>
+                <div className="ck-find">
+                  <h2>{t.finding}</h2>
+                  <p className="ck-body">{t.findingBody}</p>
+                </div>
+              </>
+            )}
             <div className="ck-actions">
               <a href={MAPS} target="_blank" rel="noopener noreferrer" className="ck-btn">{t.maps}</a>
               <a {...chat} className="ck-btn ck-btn-line">{t.lana}</a>
@@ -161,7 +171,7 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
                 </select>
                 {err('country')}
               </div>
-              <div className={box('time')}>
+              {!inHouse && <div className={box('time')}>
                 {label('time', t.time(text[lang].weekday))}
                 <select {...aria('time')} value={v.time} onChange={set('time')}>
                   <option value="">{t.choose}</option>
@@ -169,9 +179,9 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
                   <option value={VERY_LATE}>{t.later}</option>
                 </select>
                 {err('time')}
-              </div>
+              </div>}
             </div>
-            <p className="ck-small" aria-live="polite">{note}</p>
+            {!inHouse && <p className="ck-small" aria-live="polite">{note}</p>}
             {failure && <p className="ck-error" role="alert">{t[failure]}</p>}
             <button type="submit" className="ck-btn" disabled={busy}>{busy ? t.sending : t.send}</button>
             <p className="ck-small">{t.wrong} {lana}</p>

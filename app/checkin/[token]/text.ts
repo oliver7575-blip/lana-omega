@@ -31,6 +31,8 @@ const en = {
   wrong: 'Something not right?',
   lana: 'Message Lana on WhatsApp',
   hello: 'Hi Lana, I have a question about my stay at Soirée',
+  enjoy: 'Enjoy', stay: 'your stay',
+  inHouse: 'We have your details. If you need anything while you are here, message Lana.',
   seeYou: 'See you',
   on: (day: string) => day,
   around: (time: string) => `around ${time}`,
@@ -44,7 +46,6 @@ const en = {
   states: {
     invalid: { title: 'We can’t find this check-in', body: 'The link may be incomplete. Open it again from our message, or write to us.' },
     closed: { title: 'This check-in is closed', body: 'The reservation has ended or was cancelled. If that sounds wrong, write to us.' },
-    in_house: { title: 'You’re already checked in', body: 'There is nothing left to fill in. Enjoy your stay.' },
     error: { title: 'We can’t open your check-in right now', body: 'Please try again in a few minutes. If it keeps happening, write to us.' },
   },
 }
@@ -79,6 +80,8 @@ const es: typeof en = {
   wrong: '¿Algo no está bien?',
   lana: 'Escríbele a Lana por WhatsApp',
   hello: 'Hola Lana, tengo una pregunta sobre mi estancia en Soirée',
+  enjoy: 'Disfruta', stay: 'tu estancia',
+  inHouse: 'Ya tenemos tus datos. Si necesitas algo durante tu estancia, escríbele a Lana.',
   seeYou: 'Nos vemos',
   on: (day: string) => `el ${day}`,
   around: (time: string) => `alrededor de ${time.startsWith('1 ') || time.startsWith('1:') ? 'la' : 'las'} ${time}`,
@@ -92,7 +95,6 @@ const es: typeof en = {
   states: {
     invalid: { title: 'No encontramos este check-in', body: 'Puede que el enlace esté incompleto. Ábrelo de nuevo desde nuestro mensaje o escríbenos.' },
     closed: { title: 'Este check-in está cerrado', body: 'La reservación ya terminó o fue cancelada. Si no es así, escríbenos.' },
-    in_house: { title: 'Ya hiciste tu check-in', body: 'No falta ningún dato. Disfruta tu estancia.' },
     error: { title: 'No podemos abrir tu check-in en este momento', body: 'Inténtalo de nuevo en unos minutos. Si sigue pasando, escríbenos.' },
   },
 }

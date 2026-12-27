@@ -51,8 +51,10 @@ export interface CheckinStay {
   country: string
   time: string
   completed: boolean
+  /** Already checked in: the arrival time no longer matters, the contact details still can change. */
+  inHouse: boolean
 }
-export type CheckinState = { state: 'open'; stay: CheckinStay } | { state: 'invalid' | 'closed' | 'in_house' | 'error' }
+export type CheckinState = { state: 'open'; stay: CheckinStay } | { state: 'invalid' | 'closed' | 'error' }
 
 interface Row {
   id: string
@@ -97,11 +99,13 @@ async function booking(cb: CB, reservationID: string) {
   return d
 }
 
-function stateOf(d: { status: string; endDate: string }): 'open' | 'closed' | 'in_house' {
+/** The link works until the guest has checked out (or the booking was cancelled, or its dates passed without a check-in). */
+function stateOf(d: { status: string; endDate: string }): 'open' | 'closed' {
   const s = d.status.toLowerCase()
-  if (['canceled', 'cancelled', 'no_show', 'checked_out'].includes(s) || (d.endDate && d.endDate < hotelToday())) return 'closed'
-  return s === 'checked_in' ? 'in_house' : 'open'
+  if (s === 'checked_in') return 'open'
+  return ['canceled', 'cancelled', 'no_show', 'checked_out'].includes(s) || (d.endDate && d.endDate < hotelToday()) ? 'closed' : 'open'
 }
+const isInHouse = (d: { status: string }) => d.status.toLowerCase() === 'checked_in'
 
 export async function loadCheckin(token: string): Promise<CheckinState> {
   try {
@@ -130,6 +134,7 @@ export async function loadCheckin(token: string): Promise<CheckinState> {
         country: first(row.country, DIAL[country] ? country : ''),
         time: first(row.arrival_time, d.estimatedArrivalTime?.slice(0, 5) ?? ''),
         completed: done,
+        inHouse: isInHouse(d),
       },
     }
   } catch (err) {
@@ -147,7 +152,7 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   const country = str(input.country, 2).toUpperCase()
   const phone = toInternational(str(input.phone, 40), country)
   const time = str(input.time, 5)
-  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !DIAL[country] || !phone || isPlaceholderPhone(phone) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !DIAL[country] || !phone || isPlaceholderPhone(phone)) {
     return { ok: false, status: 400, error: 'invalid' }
   }
 
@@ -166,12 +171,14 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
     return { ok: false, status: 503, error: 'unavailable' }
   }
   if (stateOf(d) !== 'open') return { ok: false, status: 409, error: 'closed' }
+  const inHouse = isInHouse(d)
+  if (!inHouse && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, status: 400, error: 'invalid' }
 
   // Kept here first, so the answers survive even if Cloudbeds refuses them.
   const { error: saveError } = await db
     .from('guest_checkins')
     .update({
-      full_name: name, email, phone, country, arrival_time: time,
+      full_name: name, email, phone, country, ...(inHouse ? {} : { arrival_time: time }),
       language: input.lang === 'es' ? 'es' : 'en',
       completed_at: new Date().toISOString(),
       submit_count: row.submit_count + 1,
@@ -196,7 +203,7 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   if (country !== (d.guestCountry ?? '').toUpperCase()) fields.guestCountry = country
 
   const problems: string[] = []
-  const timeChanged = d.estimatedArrivalTime?.slice(0, 5) !== time
+  const timeChanged = !inHouse && d.estimatedArrivalTime?.slice(0, 5) !== time
   await Promise.all([
     Object.keys(fields).length === 0
       ? null
@@ -210,12 +217,12 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
     await db.from('guest_checkins').update({ pms_error: problems.join(' · ').slice(0, 500) }).eq('id', row.id)
     await db.from('escalations').insert({
       tenant_id: row.tenant_id, conversation_id: null, guest_id: null, category: 'reservations', urgency: 'normal', room: null, delivered: false,
-      summary: `Check-in en línea de ${name} (Cloudbeds #${d.reservationID}): no se pudo guardar en Cloudbeds — ${problems.join(' · ')}. Datos: ${email}, ${phone}, ${country}, llegada ${time}.`.slice(0, 900),
+      summary: `Check-in en línea de ${name} (Cloudbeds #${d.reservationID}): no se pudo guardar en Cloudbeds — ${problems.join(' · ')}. Datos: ${email}, ${phone}, ${country}${inHouse ? '' : `, llegada ${time}`}.`.slice(0, 900),
     })
   }
 
   // After 9 pm has to be arranged by a person. Alerted once per new time, not every time the form is sent.
-  const isLate = (time > LAST_ARRIVAL || time < '06:00') && (timeChanged || !row.completed_at)
+  const isLate = !inHouse && (time > LAST_ARRIVAL || time < '06:00') && (timeChanged || !row.completed_at)
   return {
     ok: true,
     alert: isLate
