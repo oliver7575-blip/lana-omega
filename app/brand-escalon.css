@@ -445,4 +445,3 @@ html[data-brand='escalon'] aside.esc-aside img[src*='panel-logo-img'] { filter: 
 html[data-brand='escalon'] aside.esc-aside button[class*='border'] { border-color: #3d3256 !important; background: transparent !important; }
 html[data-brand='escalon'] aside.esc-aside :is(.border-t, .border-line) { border-color: #33294a !important; }
 html[data-brand='escalon'] aside.esc-aside ::-webkit-scrollbar-thumb { background: #3d3256; }
-html[data-brand='escalon'] aside.esc-aside, html[data-brand='escalon'] aside.esc-aside nav { scrollbar-color: #3d3256 #1f1830; }
