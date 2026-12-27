@@ -507,7 +507,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       )}
       <aside
         style={focus ? { background: HOLO_BG } : undefined}
-        className={`fixed inset-y-0 left-0 z-40 w-72 border-r border-line bg-surface transition-transform duration-200 ${
+        className={`esc-aside fixed inset-y-0 left-0 z-40 w-72 border-r border-line bg-surface transition-transform duration-200 ${
           focus
             ? // On the calendar the menu is a floating panel with the same rounded shape as the calendar card:
               // inset 12px from the window edge, 161px wide (just the room-column strip), sliding in over it.

@@ -6,17 +6,17 @@
 
 html[data-brand='escalon'],
 html[data-brand='escalon'][data-theme] {
-  --paper: 241 239 233; /* #f1efe9 concrete */
-  --surface: 251 250 247; /* #fbfaf7 */
+  --paper: 243 241 246; /* #f3f1f6 Dusk page */
+  --surface: 255 255 255;
   --line: 216 205 232; /* #d8cde8 lavender hairline (editorial look) */
   --navy: 35 36 31; /* #23241f text */
   --clay: 94 61 143; /* #5e3d8f violet */
   --ink: 94 61 143;
-  --body-bg: #f1efe9;
-  --holo-bg: #f1efe9;
-  --card-bg: rgba(255, 255, 255, 0.7);
-  --cal-head: #f1efe9;
-  --cal-room: #f5f3ee;
+  --body-bg: #f3f1f6;
+  --holo-bg: #f3f1f6;
+  --card-bg: #ffffff;
+  --cal-head: #f3f1f6;
+  --cal-room: #f7f5fa;
   --ov-a: rgba(35, 36, 31, 0.06);
   --ov-b: rgba(35, 36, 31, 0.015);
   --ov-c: rgba(35, 36, 31, 0.045);
@@ -31,7 +31,7 @@ html[data-brand='escalon'][data-theme] {
   color-scheme: light;
 }
 html[data-brand='escalon'] body {
-  background: #f1efe9;
+  background: #f3f1f6;
 }
 /* Body text everywhere in the Escalón panel: Work Sans (form fields and buttons included). */
 html[data-brand='escalon'] body,
@@ -415,3 +415,33 @@ html[data-brand='escalon'] .panel-content h1.esc-on-dark {
   color: #f3eefb !important;
   -webkit-text-fill-color: #f3eefb;
 }
+
+
+/* ---------- Dusk skin: dark violet side menu (every page except the Bar POS, which keeps its own look) ---------- */
+html[data-brand='escalon'] aside.esc-aside {
+  background: #1f1830 !important;
+  border-color: #1f1830 !important;
+  color: #ece6f5;
+}
+html[data-brand='escalon'] aside.esc-aside .esc-menu-band {
+  background: #2b2242;
+  border-top: 1px solid #6d4fae;
+  color: #b9a6e0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html[data-brand='escalon'] aside.esc-aside .esc-menu-item { color: #c3b9d6 !important; }
+html[data-brand='escalon'] aside.esc-aside .esc-menu-item:hover { background: rgba(255, 255, 255, 0.06); color: #fff !important; }
+html[data-brand='escalon'] aside.esc-aside .esc-menu-on {
+  color: #fff !important;
+  background: #3d2f5d;
+  box-shadow: inset 2px 0 0 #b49bf0;
+}
+/* Hotel name, logo and the bottom links read light on the dark menu. */
+html[data-brand='escalon'] aside.esc-aside :is(a, p, span, button):not(.esc-menu-item):not(.esc-menu-band) { color: #c3b9d6; -webkit-text-fill-color: currentColor; }
+html[data-brand='escalon'] aside.esc-aside .font-display { color: #ece6f5 !important; -webkit-text-fill-color: #ece6f5; }
+html[data-brand='escalon'] aside.esc-aside img[src*='panel-logo-img'] { filter: invert(1) brightness(1.6) contrast(0.9); }
+html[data-brand='escalon'] aside.esc-aside button[class*='border'] { border-color: #3d3256 !important; background: transparent !important; }
+html[data-brand='escalon'] aside.esc-aside :is(.border-t, .border-line) { border-color: #33294a !important; }
+html[data-brand='escalon'] aside.esc-aside ::-webkit-scrollbar-thumb { background: #3d3256; }
