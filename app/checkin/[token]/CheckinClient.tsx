@@ -125,7 +125,7 @@ export default function CheckinClient({ token, initialLang, state, stay, text, c
             ) : (
               <>
                 <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}>{t.seeYou} <em>{t.on(text[lang].arrival)}, {v.name.trim().split(/\s+/)[0]}.</em></h1>
-                <p className="ck-body">{t.saved(v.time === VERY_LATE ? t.after11 : v.time ? t.around(clock(v.time)) : '')}</p>
+                <p className="ck-body">{t.saved}{v.time && <> <strong>{t.arriving(v.time === VERY_LATE ? t.after11 : t.around(clock(v.time)))}</strong></>}</p>
                 <p className="ck-body">{late || (v.time && v.time < '15:00') ? note : t.key}</p>
                 <div className="ck-find">
                   <h2>{t.finding}</h2>

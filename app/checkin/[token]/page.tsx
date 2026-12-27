@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 const serif = Instrument_Serif({ subsets: ['latin', 'latin-ext'], weight: '400', style: ['normal', 'italic'], variable: '--ck-serif' })
-const sans = Instrument_Sans({ subsets: ['latin', 'latin-ext'], weight: ['400', '500'], variable: '--ck-sans' })
+const sans = Instrument_Sans({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '700'], variable: '--ck-sans' })
 
 export const metadata: Metadata = {
   title: 'Online check-in · Soirée',

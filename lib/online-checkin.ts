@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from './supabase/service'
 import { cloudbedsForTenant } from './cloudbeds-tenant'
 import { getGuestProfile, getReservationDetail, getReservationGuestContact, setArrivalTime, updateGuest, type CB } from './cloudbeds-ops'
+import { lookupReservation } from './cloudbeds'
 import { DIAL, toInternational } from './countries'
 import { isPlaceholderPhone, samePhone } from './phone'
 import { hotelToday } from './tz'
@@ -81,6 +82,8 @@ async function load(token: string) {
 
 async function booking(cb: CB, reservationID: string) {
   const d = await getReservationDetail(cb, reservationID)
+  // getReservation leaves out the guest's id on this account; the reservations list has it. Without it nothing can be saved on the guest.
+  if (!d.guestID) d.guestID = (await lookupReservation(cb.apiKey, cb.propertyId, reservationID)).guestID ?? null
   if (!d.guestPhone || !d.guestEmail || !d.guestCountry) {
     const c = await getReservationGuestContact(cb, reservationID).catch(() => null)
     d.guestPhone ??= c?.phone ?? null
