@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import type { EncryptedPayload } from '@/lib/crypto'
+import { checkinEnabled } from '@/lib/online-checkin'
 import {
+  CHECKIN_LINK_FIELD,
+  CHECKIN_LINK_PURPOSES,
   MESSAGE_PURPOSES,
   fieldsFor,
   getMapping,
@@ -90,10 +93,11 @@ export async function GET(request: Request) {
       .maybeSingle(),
   ])
 
+  const hasCheckin = await checkinEnabled(ctx.supabase, ctx.tenantId)
   const purposes = (Object.keys(MESSAGE_PURPOSES) as MessagePurpose[]).map((key) => ({
     key,
     ...MESSAGE_PURPOSES[key],
-    fields: fieldsFor(key),
+    fields: hasCheckin && CHECKIN_LINK_PURPOSES.includes(key) ? [...fieldsFor(key), CHECKIN_LINK_FIELD] : fieldsFor(key),
     mapping: getMapping(tenant?.message_templates, key),
   }))
 
@@ -123,7 +127,7 @@ export async function GET(request: Request) {
     maintenanceStatus,
     purposes,
     emailTemplates,
-    emailVariables: EMAIL_VARIABLES,
+    emailVariables: hasCheckin ? [...EMAIL_VARIABLES, CHECKIN_LINK_FIELD.key] : EMAIL_VARIABLES,
     postStayEnabled: tenant?.post_stay_enabled ?? false,
     whatsappReady: Boolean(ctx.wa),
     smtpConnected: smtp?.status === 'connected',
@@ -238,6 +242,7 @@ export async function POST(request: Request) {
       'es_MX',
       (tenant?.name as string) ?? ''
     )
+    values.checkin_link = 'https://admin.soiree.mx/checkin/example'
     const res = await sendTenantEmail(
       ctx.tenantId,
       to,

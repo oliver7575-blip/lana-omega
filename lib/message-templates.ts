@@ -45,6 +45,10 @@ export const RESERVATION_FIELDS = [
   { key: 'property_name', label: 'Hotel name' },
 ] as const
 
+/** Only offered to hotels with online check-in, for the messages sent before arrival. */
+export const CHECKIN_LINK_FIELD = { key: 'checkin_link', label: 'Online check-in link' }
+export const CHECKIN_LINK_PURPOSES: readonly string[] = ['new_reservation', 'arrival_reminder', 'arrival_time_reminder']
+
 export const ESCALATION_FIELDS = [
   { key: 'category', label: 'Category' },
   { key: 'room', label: 'Room number' },

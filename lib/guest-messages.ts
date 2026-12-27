@@ -3,8 +3,9 @@ import { isPlaceholderPhone, normalizePhone } from './phone'
 import { linkedPhoneForReservation } from './reservation-link'
 import { createServiceClient } from './supabase/service'
 import type { EncryptedPayload } from './crypto'
-import { getMapping, renderMappedTemplateText, reservationValues, sendMappedTemplate } from './message-templates'
+import { CHECKIN_LINK_PURPOSES, getMapping, renderMappedTemplateText, reservationValues, sendMappedTemplate } from './message-templates'
 import { ensureConversation, findOrCreateGuest, logLanaMessage } from './guest-records'
+import { checkinLink } from './online-checkin'
 import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
 
 export type GuestPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay'
@@ -105,6 +106,10 @@ export async function sendGuestMessage(
   const mapping = getMapping(ctx.messageTemplates, purpose)
   const language = mapping?.language ?? 'es_MX'
   const values = reservationValues(r, language, ctx.tenantName)
+  if (CHECKIN_LINK_PURPOSES.includes(purpose)) {
+    const link = await checkinLink(ctx.tenantId, r.reservationID).catch(() => null)
+    if (link) values.checkin_link = link
+  }
 
   // ---- WhatsApp -------------------------------------------------------------
   let whatsapp: ChannelResult

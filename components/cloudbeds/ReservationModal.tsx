@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { cbApi, statusLabel } from './shared'
+import CheckinLink from './CheckinLink'
 import { HELLO_TEXT } from '@/lib/hello-text'
 import { openHistoryPopup } from './MessageHistoryPopup'
 import { InlinePanel, area, btn, btnLg, chip, field, lbl, priBlue, priGreen, priRed, priTeal } from './ui'
@@ -904,6 +905,7 @@ export default function ReservationModal({ id, today, onClose, onChanged, onChec
                     </div>
                   )}
                   {r.guestCountry && <div className={rowL}><span className={lblL}>Country</span><span>{countryName(r.guestCountry)}</span></div>}
+                  <CheckinLink id={id} rowClass={rowL} labelClass={lblL} buttonClass={chipSm} />
                   {!r.guestPhone && !r.guestEmail && !contactEdit && <p className="py-1 text-sm text-gray-500">No contact details — use Edit to add a phone or email</p>}
                 </div>
 

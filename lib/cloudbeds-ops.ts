@@ -849,6 +849,11 @@ export async function setEstimatedArrival(cb: CB, reservationID: string, time: s
   await cbPut(cb, 'putReservation', { reservationID, estimatedArrivalTime: time })
 }
 
+/** Changes fields on the guest's profile (guestFirstName, guestEmail, guestPhone, guestCountry…). */
+export async function updateGuest(cb: CB, guestID: string, fields: Record<string, string>): Promise<void> {
+  await cbPut(cb, 'putGuest', { guestID, ...fields })
+}
+
 export function cloudbedsLinks(propertyId: string) {
   return {
     newReservation: `https://hotels.cloudbeds.com/connect/${propertyId}#/newReservation`,

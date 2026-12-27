@@ -1,0 +1,172 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import type { CheckinState, CheckinStay } from '@/lib/online-checkin'
+import { toInternational, DIAL } from '@/lib/countries'
+import { TEXT, type Lang } from './text'
+
+export interface StayText { dates: string; weekday: string; arrival: string }
+type Field = 'name' | 'email' | 'phone' | 'country' | 'time'
+type Country = { code: string; name: string }
+
+const VERY_LATE = '23:59'
+const HOURS = Array.from({ length: 16 }, (_, i) => `${String(i + 8).padStart(2, '0')}:00`) // 8 am … 11 pm
+const MAPS = 'https://maps.google.com/?cid=10007465474256923401'
+const WHATSAPP = 'https://wa.me/529581300869'
+
+/** "17:00" → "5 pm", "15:30" → "3:30 pm" */
+function clock(t: string): string {
+  const [h, m] = t.split(':').map(Number)
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`
+}
+
+export default function CheckinClient({ token, initialLang, state, stay, text, countries }: {
+  token: string
+  initialLang: Lang
+  state: CheckinState['state']
+  stay: CheckinStay | null
+  text: Record<Lang, StayText> | null
+  countries: Record<Lang, Country[]>
+}) {
+  const [lang, setLang] = useState<Lang>(initialLang)
+  const [v, setV] = useState({ name: stay?.name ?? '', email: stay?.email ?? '', phone: stay?.phone ?? '', country: stay?.country ?? '', time: stay?.time ?? '' })
+  const [bad, setBad] = useState<Partial<Record<Field, boolean>>>({})
+  const [failure, setFailure] = useState<'failed' | 'tooMany' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(Boolean(stay?.completed))
+  const top = useRef<HTMLHeadingElement>(null)
+  const moved = useRef(false)
+  const t = TEXT[lang]
+
+  useEffect(() => { document.documentElement.lang = lang }, [lang])
+  // Moving between the form and the confirmation starts at its heading, for eyes and screen readers.
+  useEffect(() => { if (moved.current) { window.scrollTo(0, 0); top.current?.focus() } }, [done])
+
+  const set = (k: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const value = e.target.value
+    setV((o) => {
+      const n = { ...o, [k]: value }
+      // Show the number with its country code, so the guest sees exactly what we will use.
+      if (k === 'country' && o.phone) n.phone = toInternational(o.phone, value) || o.phone
+      return n
+    })
+    setBad((b) => ({ ...b, [k]: false }))
+    setFailure(null)
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    const phone = toInternational(v.phone, v.country)
+    const wrong: Partial<Record<Field, boolean>> = {
+      name: v.name.trim().length < 2,
+      email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim()),
+      phone: v.country ? !phone : v.phone.replace(/\D/g, '').length < 8,
+      country: !v.country,
+      time: !v.time,
+    }
+    setBad(wrong)
+    const first = (['name', 'email', 'phone', 'country', 'time'] as Field[]).find((k) => wrong[k])
+    if (first) { document.getElementById(`ck-${first}`)?.focus(); return }
+    setBusy(true)
+    setFailure(null)
+    try {
+      const r = await fetch(`/api/checkin/${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...v, phone, lang }) })
+      if (r.ok) { setV((o) => ({ ...o, phone })); moved.current = true; setDone(true) }
+      else if (r.status === 400) setBad({ phone: true })
+      else setFailure(r.status === 429 ? 'tooMany' : 'failed')
+    } catch {
+      setFailure('failed')
+    }
+    setBusy(false)
+  }
+
+  const late = v.time > '21:00'
+  const note = !v.time ? t.hours : v.time > '23:00' ? t.veryLate : late ? t.late : v.time < '15:00' ? t.early : t.hours
+  const times = v.time && v.time !== VERY_LATE && !HOURS.includes(v.time) ? [...HOURS, v.time].sort() : HOURS
+  const err = (k: Field) => bad[k] && <p className="ck-error" id={`ck-${k}-error`}>{t.errors[k]}</p>
+  const aria = (k: Field) => ({ id: `ck-${k}`, 'aria-invalid': bad[k] || undefined, 'aria-describedby': bad[k] ? `ck-${k}-error` : undefined })
+  const lana = <a href={WHATSAPP}>{t.lana}</a>
+
+  return (
+    <div className="ck-split" lang={lang}>
+      <div className="ck-photo">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/checkin/patio.jpg" alt={t.photo} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/checkin/logo-white.png" alt="Soirée" className="ck-logo" />
+        <div className="ck-lang" role="group" aria-label="Language / Idioma">
+          {(['es', 'en'] as Lang[]).map((l) => <button key={l} type="button" lang={l} aria-label={l === 'es' ? 'Español' : 'English'} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>)}
+        </div>
+      </div>
+      <main className="ck-main">
+        {!stay || !text ? (
+          <div className="ck-col">
+            <h1>{t.states[state === 'open' ? 'error' : state].title}</h1>
+            <p className="ck-body">{t.states[state === 'open' ? 'error' : state].body}</p>
+            <a href={WHATSAPP} className="ck-btn">{t.lana}</a>
+          </div>
+        ) : done ? (
+          <div className="ck-col">
+            <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}>{t.seeYou} <em>{t.on(text[lang].arrival)}, {v.name.trim().split(/\s+/)[0]}.</em></h1>
+            <p className="ck-body">{t.saved(v.time === VERY_LATE ? t.after11 : v.time ? t.around(clock(v.time)) : '')}</p>
+            <p className="ck-body">{late || (v.time && v.time < '15:00') ? note : t.key}</p>
+            <div className="ck-find">
+              <h2>{t.finding}</h2>
+              <p className="ck-body">{t.findingBody}</p>
+            </div>
+            <a href={MAPS} className="ck-btn">{t.maps}</a>
+            <p className="ck-small"><button type="button" className="ck-link" onClick={() => { moved.current = true; setDone(false) }}>{t.change}</button> {t.or} {lana}</p>
+          </div>
+        ) : (
+          <form className="ck-col" onSubmit={submit} noValidate>
+            <div className="ck-head">
+              <p className="ck-small">{text[lang].dates}{stay.room && `, ${stay.room}`}</p>
+              <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}><span className="ck-nb">{t.title[0]}</span> <em className="ck-nb">{t.title[1]}</em></h1>
+              <p className="ck-body">{t.intro}</p>
+            </div>
+            <div className="ck-grid">
+              <div className="ck-field ck-wide">
+                <label htmlFor="ck-name">{t.name}</label>
+                <input {...aria('name')} autoComplete="name" maxLength={120} value={v.name} onChange={set('name')} placeholder={t.nameHint} />
+                {err('name')}
+              </div>
+              <div className="ck-field">
+                <label htmlFor="ck-email">{t.email}</label>
+                <input {...aria('email')} type="email" inputMode="email" autoComplete="email" maxLength={200} value={v.email} onChange={set('email')} placeholder={t.emailHint} />
+                {err('email')}
+              </div>
+              <div className="ck-field">
+                <label htmlFor="ck-phone">{t.phone}</label>
+                <input {...aria('phone')} type="tel" autoComplete="tel" maxLength={30} value={v.phone} onChange={set('phone')} placeholder={`+${DIAL[v.country] ?? '52'}`}
+                  onBlur={() => { if (v.country && v.phone) setV((o) => ({ ...o, phone: toInternational(o.phone, o.country) || o.phone })) }} />
+                {err('phone')}
+              </div>
+              <div className="ck-field">
+                <label htmlFor="ck-country">{t.country}</label>
+                <select {...aria('country')} autoComplete="country" value={v.country} onChange={set('country')}>
+                  <option value="">{t.choose}</option>
+                  {countries[lang].map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                </select>
+                {err('country')}
+              </div>
+              <div className="ck-field">
+                <label htmlFor="ck-time">{t.time(text[lang].weekday)}</label>
+                <select {...aria('time')} value={v.time} onChange={set('time')}>
+                  <option value="">{t.choose}</option>
+                  {times.map((x) => <option key={x} value={x}>{clock(x)}</option>)}
+                  <option value={VERY_LATE}>{t.later}</option>
+                </select>
+                {err('time')}
+              </div>
+            </div>
+            <p className="ck-small" aria-live="polite">{note}</p>
+            {failure && <p className="ck-error" role="alert">{t[failure]}</p>}
+            <button type="submit" className="ck-btn" disabled={busy}>{busy ? t.sending : t.send}</button>
+            <p className="ck-small">{t.wrong} {lana}</p>
+          </form>
+        )}
+      </main>
+    </div>
+  )
+}
