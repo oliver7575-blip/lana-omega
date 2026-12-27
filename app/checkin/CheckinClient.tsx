@@ -100,7 +100,7 @@ export default function CheckinClient({ token, initialLang, state, stay, airbnb,
   const box = (k: Field, extra = '') => `ck-field${extra}${missing(k) ? ' ck-missing' : ''}`
   const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}</label>
   const aria = (k: Field) => ({ id: `ck-${k}`, 'aria-invalid': bad[k] || undefined, 'aria-describedby': bad[k] ? `ck-${k}-error` : undefined })
-  const chat = { href: `${WHATSAPP}?text=${encodeURIComponent(t.hello)}`, target: '_blank', rel: 'noopener noreferrer' }
+  const chat = { href: `${WHATSAPP}?text=${encodeURIComponent(stay?.code ? t.helloAirbnb(stay.code) : t.hello)}`, target: '_blank', rel: 'noopener noreferrer' }
 
   return (
     <Frame lang={lang} setLang={setLang}>
@@ -115,7 +115,7 @@ export default function CheckinClient({ token, initialLang, state, stay, airbnb,
             {inHouse ? (
               <>
                 <h1 ref={top} tabIndex={-1} style={{ outline: 'none' }}>{t.enjoy} <em>{t.stay}, {v.name.trim().split(/\s+/)[0]}.</em></h1>
-                <p className="ck-body">{airbnb ? `${t.saved} ${t.airbnbAsk}` : t.inHouse}</p>
+                <p className="ck-body">{airbnb ? t.saved : t.inHouse}</p>
               </>
             ) : (
               <>
@@ -130,8 +130,9 @@ export default function CheckinClient({ token, initialLang, state, stay, airbnb,
             )}
             <div className="ck-actions">
               <a href={MAPS} target="_blank" rel="noopener noreferrer" className="ck-btn">{t.maps}</a>
-              {!airbnb && <a {...chat} className="ck-btn ck-btn-line">{t.lana}</a>}
+              <a {...chat} className="ck-btn ck-btn-line">{t.lana}</a>
             </div>
+            {airbnb && <p className="ck-small">{t.airbnbOptional}</p>}
             <p className="ck-small"><button type="button" className="ck-link" onClick={() => { moved.current = true; setDone(false) }}>{t.change}</button></p>
           </div>
         ) : (

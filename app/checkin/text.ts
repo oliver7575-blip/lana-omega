@@ -41,6 +41,8 @@ const en = {
   /** The part of the confirmation shown in bold. */
   arriving: (when: string) => `You are arriving ${when}.`,
   key: 'Any of our team on site can hand you your key.',
+  helloAirbnb: (code: string) => `Hi Lana, my Airbnb booking is ${code}.`,
+  airbnbOptional: 'WhatsApp is optional. You can also write to us in your Airbnb chat.',
   airbnbAsk: 'Questions? Write to us in your Airbnb chat.',
   code: {
     title: ['Which booking', 'is yours?'],
@@ -102,6 +104,8 @@ const es: typeof en = {
   saved: 'Ya tenemos tus datos.',
   arriving: (when: string) => `Llegas ${when}.`,
   key: 'Cualquier persona de nuestro equipo en el hotel puede darte tu llave.',
+  helloAirbnb: (code: string) => `Hola Lana, mi reservación de Airbnb es ${code}.`,
+  airbnbOptional: 'WhatsApp es opcional. También puedes escribirnos por el chat de Airbnb.',
   airbnbAsk: '¿Dudas? Escríbenos por el chat de Airbnb.',
   code: {
     title: ['¿Cuál es', 'tu reservación?'],

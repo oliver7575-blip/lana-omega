@@ -56,6 +56,8 @@ export interface CheckinStay {
   inHouse: boolean
   /** Booked on Airbnb, which doesn't let hosts ask for email or phone: those are neither shown nor asked for. */
   airbnb: boolean
+  /** The Airbnb confirmation code, for the ready-made WhatsApp message Lana recognises the booking by. */
+  code: string
 }
 export type CheckinState = { state: 'open'; stay: CheckinStay } | { state: 'invalid' | 'closed' | 'error' }
 
@@ -142,6 +144,7 @@ export async function loadCheckin(token: string): Promise<CheckinState> {
         completed: done,
         inHouse: isInHouse(d),
         airbnb: isAirbnb(d),
+        code: isAirbnb(d) ? airbnbCode(d.confirmationCode ?? '') : '',
       },
     }
   } catch (err) {
