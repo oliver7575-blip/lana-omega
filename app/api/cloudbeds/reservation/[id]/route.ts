@@ -126,6 +126,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         const { newId } = await changePriceLodgify(l.auth, id, Number(nightly))
         await createServiceClient().from('pms_reservation_notes').update({ reservation_id: newId }).eq('tenant_id', l.tenantId).eq('reservation_id', id)
         await createServiceClient().from('pms_manual_payments').update({ reservation_id: newId }).eq('tenant_id', l.tenantId).eq('reservation_id', id)
+        // The guest's check-in link and answers follow the booking to its new number.
+        await createServiceClient().from('guest_checkins').update({ reservation_id: newId }).eq('tenant_id', l.tenantId).eq('reservation_id', id)
         const { data: at } = await createServiceClient().from('pms_arrival_times').select('arrival_time').eq('tenant_id', l.tenantId).eq('reservation_id', id).maybeSingle()
         if (at?.arrival_time) await createServiceClient().from('pms_arrival_times').upsert({ tenant_id: l.tenantId, reservation_id: newId, arrival_time: at.arrival_time, source: 'panel', updated_at: new Date().toISOString() }, { onConflict: 'tenant_id,reservation_id' })
         return NextResponse.json({ ok: true, newId, reservation: await lodgifyDetail(l, newId) })

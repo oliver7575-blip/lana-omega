@@ -1,4 +1,6 @@
 /** Everything the guest reads on the online check-in page. */
+import type { CheckinHotel } from '@/lib/checkin-hotels'
+
 export type Lang = 'en' | 'es'
 
 const en = {
@@ -128,4 +130,24 @@ const es: typeof en = {
   },
 }
 
-export const TEXT: Record<Lang, typeof en> = { en, es }
+/** Lalo: apartments on a hill, with check-in at Mezcalería Gota Gorda and the pool at Soirée, its sister hotel. */
+const laloEn: typeof en = {
+  ...en,
+  photo: 'Rocks and surf at Playa Zipolite, printed in green',
+  early: 'Apartments are ready from 3 pm. If you are early, leave your bags with us and enjoy the pool at Soirée, our sister hotel.',
+  veryLate: 'There is no regular check-in this late. Our team will contact you about it.',
+  hello: 'Hi Lana, I have a question about my stay at Lalo',
+  key: 'Our team will walk you up to Lalo and help with your bags.',
+  findingBody: 'Search for Mezcalería Gota Gorda, on Camino Shambala. Check in there or at El Cafecito. Lalo is a short walk up the hill.',
+}
+const laloEs: typeof en = {
+  ...es,
+  photo: 'Rocas y olas en Playa Zipolite, impresas en verde',
+  early: 'Los departamentos están listos desde las 3 pm. Si llegas antes, deja tu equipaje con nosotros y disfruta la alberca de Soirée, nuestro hotel hermano.',
+  veryLate: 'A esa hora no hay check-in regular. Nuestro equipo te contactará.',
+  hello: 'Hola Lana, tengo una pregunta sobre mi estancia en Lalo',
+  key: 'Nuestro equipo te acompañará hasta Lalo y te ayudará con tu equipaje.',
+  findingBody: 'Busca Mezcalería Gota Gorda, en Camino Shambala. Haz tu check-in ahí o en El Cafecito. Lalo está a una corta caminata cuesta arriba.',
+}
+
+export const TEXT: Record<CheckinHotel, Record<Lang, typeof en>> = { soiree: { en, es }, lalo: { en: laloEn, es: laloEs } }

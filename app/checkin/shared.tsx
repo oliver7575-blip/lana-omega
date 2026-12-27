@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { headers } from 'next/headers'
-import { Instrument_Sans, Instrument_Serif } from 'next/font/google'
+import { Instrument_Sans, Instrument_Serif, JetBrains_Mono } from 'next/font/google'
+import { CHECKIN_HOTELS, checkinHotel, type CheckinHotel } from '@/lib/checkin-hotels'
 import { loadCheckin } from '@/lib/online-checkin'
 import { countryOptions } from '@/lib/countries'
 import { hotelToday } from '@/lib/tz'
@@ -9,13 +10,26 @@ import './checkin.css'
 
 const serif = Instrument_Serif({ subsets: ['latin', 'latin-ext'], weight: '400', style: ['normal', 'italic'], variable: '--ck-serif' })
 const sans = Instrument_Sans({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '700'], variable: '--ck-sans' })
+// Lalo's labels; loaded only where they are used.
+const mono = JetBrains_Mono({ subsets: ['latin', 'latin-ext'], weight: ['500'], variable: '--ck-mono', preload: false })
 
-export const metadata: Metadata = {
-  title: 'Online check-in · Soirée',
-  description: 'Check in online for your stay at Soirée, Playa Zipolite.',
-  robots: { index: false, follow: false },
-  // The address is private: never pass it on to the sites linked from the page.
-  referrer: 'no-referrer',
+type Search = { lang?: string; hotel?: string }
+
+/** The hotel by the address used: admin.lalozipo.mx is Lalo. "?hotel=" says it where the address can't (previews). */
+export async function addressHotel(asked?: string): Promise<CheckinHotel> {
+  if (((await headers()).get('host') ?? '').toLowerCase().includes('lalozipo')) return 'lalo'
+  return checkinHotel(asked) ?? 'soiree'
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Search> }): Promise<Metadata> {
+  const { name } = CHECKIN_HOTELS[await addressHotel((await searchParams).hotel)]
+  return {
+    title: `Online check-in · ${name}`,
+    description: `Check in online for your stay at ${name}, Playa Zipolite.`,
+    robots: { index: false, follow: false },
+    // The address is private: never pass it on to the sites linked from the page.
+    referrer: 'no-referrer',
+  }
 }
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 }
 
@@ -42,17 +56,19 @@ export async function guestLang(asked?: string): Promise<'en' | 'es'> {
   return /^es\b/i.test(((await headers()).get('accept-language') ?? '').trim()) ? 'es' : 'en'
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
-  return <div className={`ck ${serif.variable} ${sans.variable}`}>{children}</div>
+export function Shell({ hotel, children }: { hotel: CheckinHotel; children: React.ReactNode }) {
+  return <div className={`ck ck-${hotel} ${serif.variable} ${sans.variable} ${mono.variable}`}>{children}</div>
 }
 
-/** The check-in window for one booking. */
-export async function CheckinWindow({ token, lang, airbnbLink = false }: { token: string; lang: 'en' | 'es'; airbnbLink?: boolean }) {
+/** The check-in window for one booking. The booking decides the hotel; the address only when there is no booking. */
+export async function CheckinWindow({ address, token, lang, airbnbLink = false }: { address: CheckinHotel; token: string; lang: 'en' | 'es'; airbnbLink?: boolean }) {
   const result = await loadCheckin(token)
+  const hotel = result.hotel ?? address
   const stay = result.state === 'open' ? result.stay : null
   return (
-    <Shell>
+    <Shell hotel={hotel}>
       <CheckinClient
+        hotel={hotel}
         token={token}
         initialLang={lang}
         state={result.state}

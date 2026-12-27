@@ -1,45 +1,42 @@
 import crypto from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from './supabase/service'
-import { cloudbedsForTenant } from './cloudbeds-tenant'
-import { findAirbnbReservation, getGuestProfile, getReservationDetail, getReservationGuestContact, setArrivalTime, updateGuest, type CB } from './cloudbeds-ops'
-import { lookupReservation } from './cloudbeds'
+import { CHECKIN_HOTELS, checkinHotel, type CheckinHotel } from './checkin-hotels'
+import { checkinPms, type CheckinBooking } from './checkin-pms'
 import { DIAL, toInternational } from './countries'
-import { isPlaceholderPhone, samePhone } from './phone'
-import { hotelToday } from './tz'
+import { isPlaceholderPhone } from './phone'
 import { notifyStaff } from './escalation'
 import { findEscalationContact, parseEscalationContacts } from './escalation-contacts'
 import type { EncryptedPayload } from './crypto'
 
 /**
  * Online check-in: the page a guest opens from a private link (/checkin/<token>) to confirm
- * name, email, mobile, country and arrival time. Answers are kept in guest_checkins and written to Cloudbeds.
+ * name, email, mobile, country and arrival time. Answers are kept in guest_checkins and written to the hotel's reservation system.
  */
 
-/** Hotels that use it. The page carries Soirée's own look and texts, so a new hotel needs its own first. */
-const HOTELS = ['soiree']
-const BASE_URL = 'https://admin.soiree.mx'
 const MAX_SUBMITS = 10
 
 /** Stored for "later than 11 pm". */
 export const VERY_LATE = '23:59'
 const LAST_ARRIVAL = '21:00'
 
-export async function checkinEnabled(db: SupabaseClient, tenantId: string): Promise<boolean> {
+/** Which hotel's page this tenant uses, or null if it doesn't use online check-in. */
+export async function checkinHotelOf(db: SupabaseClient, tenantId: string): Promise<CheckinHotel | null> {
   const { data } = await db.from('tenants').select('slug').eq('id', tenantId).maybeSingle()
-  return HOTELS.includes(String(data?.slug ?? ''))
+  return checkinHotel(data?.slug)
 }
 
 /** The guest's link for a reservation, created the first time it is asked for. Null if the hotel doesn't use it. */
 export async function checkinLink(tenantId: string, reservationID: string): Promise<string | null> {
   const db = createServiceClient()
-  if (!reservationID || !(await checkinEnabled(db, tenantId))) return null
+  const hotel = reservationID ? await checkinHotelOf(db, tenantId) : null
+  if (!hotel) return null
   await db.from('guest_checkins').upsert(
     { tenant_id: tenantId, reservation_id: reservationID, token: crypto.randomBytes(18).toString('base64url') },
     { onConflict: 'tenant_id,reservation_id', ignoreDuplicates: true }
   )
   const { data } = await db.from('guest_checkins').select('token').eq('tenant_id', tenantId).eq('reservation_id', reservationID).maybeSingle()
-  return data?.token ? `${BASE_URL}/checkin/${data.token}` : null
+  return data?.token ? `${CHECKIN_HOTELS[hotel].base}/checkin/${data.token}` : null
 }
 
 export interface CheckinStay {
@@ -59,7 +56,8 @@ export interface CheckinStay {
   /** The Airbnb confirmation code, for the ready-made WhatsApp message Lana recognises the booking by. */
   code: string
 }
-export type CheckinState = { state: 'open'; stay: CheckinStay } | { state: 'invalid' | 'closed' | 'error' }
+/** The hotel is known as soon as the link is. */
+export type CheckinState = ({ state: 'open'; stay: CheckinStay } | { state: 'invalid' | 'closed' | 'error' }) & { hotel?: CheckinHotel }
 
 interface Row {
   id: string
@@ -80,76 +78,49 @@ async function load(token: string) {
   if (!/^[A-Za-z0-9_-]{24}$/.test(token)) return null
   const db = createServiceClient()
   const { data } = await db.from('guest_checkins').select('*').eq('token', token).maybeSingle<Row>()
-  if (!data || !(await checkinEnabled(db, data.tenant_id))) return null
-  return { db, row: data }
+  const hotel = data ? await checkinHotelOf(db, data.tenant_id) : null
+  return data && hotel ? { db, row: data, hotel } : null
 }
 
-async function booking(cb: CB, reservationID: string) {
-  const d = await getReservationDetail(cb, reservationID)
-  // getReservation leaves out the guest's id on this account; the reservations list has it. Without it nothing can be saved on the guest.
-  if (!d.guestID) d.guestID = (await lookupReservation(cb.apiKey, cb.propertyId, reservationID)).guestID ?? null
-  if (!d.guestPhone || !d.guestEmail || !d.guestCountry) {
-    const c = await getReservationGuestContact(cb, reservationID).catch(() => null)
-    d.guestPhone ??= c?.phone ?? null
-    d.guestEmail ??= c?.email ?? null
-    d.guestCountry ??= c?.country ?? null
-  }
-  // Some bookings carry the contact details only on the guest's profile. A stand-in number counts as none.
-  const noPhone = !d.guestPhone || isPlaceholderPhone(d.guestPhone)
-  if (d.guestID && (noPhone || !d.guestEmail || !d.guestCountry)) {
-    const p = await getGuestProfile(cb, d.guestID).catch(() => ({}) as Record<string, unknown>)
-    const pick = (...keys: string[]) => keys.map((k) => (typeof p[k] === 'string' ? (p[k] as string).trim() : ''))
-    if (noPhone) d.guestPhone = pick('guestCellPhone', 'guestPhone', 'cellPhone', 'phone', 'guestHomePhone', 'homePhone').find((x) => x && !isPlaceholderPhone(x)) ?? d.guestPhone
-    d.guestEmail ??= pick('guestEmail', 'email').find(Boolean) ?? null
-    d.guestCountry ??= pick('guestCountry', 'country').find(Boolean) ?? null
-  }
-  return d
-}
-
-/** The link works until the guest has checked out (or the booking was cancelled, or its dates passed without a check-in). */
-function stateOf(d: { status: string; endDate: string }): 'open' | 'closed' {
-  const s = d.status.toLowerCase()
-  if (s === 'checked_in') return 'open'
-  return ['canceled', 'cancelled', 'no_show', 'checked_out'].includes(s) || (d.endDate && d.endDate < hotelToday()) ? 'closed' : 'open'
-}
 const isAirbnb = (d: { source: string | null }) => /airbnb/i.test(d.source ?? '')
-const isInHouse = (d: { status: string }) => d.status.toLowerCase() === 'checked_in'
 
 export async function loadCheckin(token: string): Promise<CheckinState> {
+  let hotel: CheckinHotel | undefined
   try {
     const l = await load(token)
     if (!l) return { state: 'invalid' }
-    const cb = await cloudbedsForTenant(l.db, l.row.tenant_id)
-    if (!cb) return { state: 'error' }
-    const d = await booking(cb, l.row.reservation_id)
-    const state = stateOf(d)
-    if (state !== 'open') return { state }
+    hotel = l.hotel
+    const pms = await checkinPms(l.db, l.row.tenant_id)
+    if (!pms) return { state: 'error', hotel }
+    const d = await pms.read(l.row.reservation_id)
+    if (!d.open) return { state: 'closed', hotel }
     const { row } = l
     const done = Boolean(row.completed_at)
     const country = (d.guestCountry ?? '').toUpperCase()
     // The reservation is the truth, so later changes by staff show too. The guest's own answers
-    // come first only when Cloudbeds refused them, and fill in whatever it doesn't have.
+    // come first only when the reservation system refused them, and fill in whatever it doesn't have.
     const first = (mine: string | null, theirs: string) => (done && row.pms_error ? mine || theirs : theirs || (done && mine) || '')
     return {
       state: 'open',
+      hotel,
       stay: {
         startDate: d.startDate,
         endDate: d.endDate,
-        room: [...new Set(d.rooms.map((r) => r.roomTypeName).filter(Boolean))].join(', '),
+        room: [...new Set(d.roomTypes)].join(', '),
         name: first(row.full_name, d.guestName),
         email: isAirbnb(d) ? '' : first(row.email, d.guestEmail ?? ''),
         phone: isAirbnb(d) ? '' : first(row.phone, d.guestPhone && !isPlaceholderPhone(d.guestPhone) ? d.guestPhone : ''),
         country: first(row.country, DIAL[country] ? country : ''),
-        time: first(row.arrival_time, d.estimatedArrivalTime?.slice(0, 5) ?? ''),
+        time: first(row.arrival_time, d.time ?? ''),
         completed: done,
-        inHouse: isInHouse(d),
+        inHouse: d.inHouse,
         airbnb: isAirbnb(d),
-        code: isAirbnb(d) ? airbnbCode(d.confirmationCode ?? '') : '',
+        code: isAirbnb(d) ? airbnbCode(d.code ?? '') : '',
       },
     }
   } catch (err) {
     console.error('[checkin] load failed', err)
-    return { state: 'error' }
+    return { state: 'error', hotel }
   }
 }
 
@@ -163,10 +134,10 @@ export const airbnbCode = (raw: string) => /HM[A-Z0-9]{8}(?![A-Z0-9])/.exec(raw.
  * The check-in token for an Airbnb confirmation code. The code is what opens the booking, so wrong ones are
  * counted per visitor and overall (last hour), and further tries are refused.
  */
-export async function airbnbToken(code: string, ip: string): Promise<{ token: string } | { problem: 'not_found' | 'blocked' | 'error' }> {
+export async function airbnbToken(hotel: CheckinHotel, code: string, ip: string): Promise<{ token: string } | { problem: 'not_found' | 'blocked' | 'error' }> {
   try {
     const db = createServiceClient()
-    const { data: tenant } = await db.from('tenants').select('id').eq('slug', HOTELS[0]).maybeSingle()
+    const { data: tenant } = await db.from('tenants').select('id').eq('slug', hotel).maybeSingle()
     if (!tenant) return { problem: 'error' }
     const tenantId = tenant.id as string
     const ipHash = crypto.createHash('sha256').update(`checkin:${ip}`).digest('hex').slice(0, 32)
@@ -181,16 +152,16 @@ export async function airbnbToken(code: string, ip: string): Promise<{ token: st
     if (known?.token) return { token: known.token as string }
     if ((all.count ?? 0) >= MISSES_IN_TOTAL) return { problem: 'blocked' }
 
-    const cb = await cloudbedsForTenant(db, tenantId)
-    if (!cb) return { problem: 'error' }
-    const hit = await findAirbnbReservation(cb, code)
-    if (!hit) {
+    const pms = await checkinPms(db, tenantId)
+    if (!pms) return { problem: 'error' }
+    const reservationID = await pms.findAirbnb(code)
+    if (!reservationID) {
       await db.from('checkin_misses').insert({ ip_hash: ipHash })
       return { problem: 'not_found' }
     }
     // Taken from here, not read again by code: identical reads within one page load return the first (empty) answer.
-    const token = (await checkinLink(tenantId, hit.reservationID))?.split('/').pop()
-    await db.from('guest_checkins').update({ channel_code: code }).eq('tenant_id', tenantId).eq('reservation_id', hit.reservationID)
+    const token = (await checkinLink(tenantId, reservationID))?.split('/').pop()
+    await db.from('guest_checkins').update({ channel_code: code }).eq('tenant_id', tenantId).eq('reservation_id', reservationID)
     return token ? { token } : { problem: 'error' }
   } catch (err) {
     console.error('[checkin] Airbnb code lookup failed', err)
@@ -214,22 +185,22 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   const { db, row } = l
   if (row.submit_count >= MAX_SUBMITS) return { ok: false, status: 429, error: 'too_many' }
 
-  const cb = await cloudbedsForTenant(db, row.tenant_id)
-  if (!cb) return { ok: false, status: 503, error: 'unavailable' }
-  let d: Awaited<ReturnType<typeof booking>>
+  const pms = await checkinPms(db, row.tenant_id)
+  if (!pms) return { ok: false, status: 503, error: 'unavailable' }
+  let d: CheckinBooking
   try {
-    d = await booking(cb, row.reservation_id)
+    d = await pms.read(row.reservation_id)
   } catch (err) {
     console.error('[checkin] booking read failed', err)
     return { ok: false, status: 503, error: 'unavailable' }
   }
-  if (stateOf(d) !== 'open') return { ok: false, status: 409, error: 'closed' }
-  const inHouse = isInHouse(d)
+  if (!d.open) return { ok: false, status: 409, error: 'closed' }
+  const inHouse = d.inHouse
   const airbnb = isAirbnb(d)
   if (!airbnb && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !phone || isPlaceholderPhone(phone))) return { ok: false, status: 400, error: 'invalid' }
   if (!inHouse && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, status: 400, error: 'invalid' }
 
-  // Kept here first, so the answers survive even if Cloudbeds refuses them.
+  // Kept here first, so the answers survive even if the reservation system refuses them.
   const { error: saveError } = await db
     .from('guest_checkins')
     .update({
@@ -239,7 +210,7 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
       submit_count: row.submit_count + 1,
       pms_error: null,
       alert_error: null,
-      ...(row.previous ? {} : { previous: { name: d.guestName, email: d.guestEmail, phone: d.guestPhone, country: d.guestCountry, time: d.estimatedArrivalTime } }),
+      ...(row.previous ? {} : { previous: { name: d.guestName, email: d.guestEmail, phone: d.guestPhone, country: d.guestCountry, time: d.time } }),
     })
     .eq('id', row.id)
   if (saveError) {
@@ -247,29 +218,14 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
     return { ok: false, status: 500, error: 'unavailable' }
   }
 
-  // Only what the guest changed goes to Cloudbeds.
-  const fields: Record<string, string> = {}
-  if (name.toLowerCase() !== d.guestName.replace(/\s+/g, ' ').trim().toLowerCase()) {
-    const [first, ...rest] = name.split(' ')
-    fields.guestFirstName = first
-    if (rest.length) fields.guestLastName = rest.join(' ')
-  }
-  if (!airbnb && email.toLowerCase() !== (d.guestEmail ?? '').toLowerCase()) fields.guestEmail = email
-  if (!airbnb && !samePhone(phone, d.guestPhone)) { fields.guestPhone = phone; fields.guestCellPhone = phone }
-  if (country !== (d.guestCountry ?? '').toUpperCase()) fields.guestCountry = country
-
   const problems: string[] = []
-  const timeChanged = !inHouse && d.estimatedArrivalTime?.slice(0, 5) !== time
+  const timeChanged = !inHouse && d.time !== time
   await Promise.all([
-    Object.keys(fields).length === 0
-      ? null
-      : d.guestID
-        ? updateGuest(cb, d.guestID, fields).catch((e) => { problems.push(`datos del huésped: ${e instanceof Error ? e.message : e}`) })
-        : problems.push('datos del huésped: la reserva no tiene perfil de huésped'),
-    timeChanged ? setArrivalTime(cb, d.reservationID, time).catch((e) => { problems.push(`hora de llegada: ${e instanceof Error ? e.message : e}`) }) : null,
+    pms.saveGuest(d, { name, country, ...(airbnb ? {} : { email, phone }) }).catch((e) => { problems.push(`datos del huésped: ${e instanceof Error ? e.message : e}`) }),
+    timeChanged ? pms.saveTime(d.reservationID, time).catch((e) => { problems.push(`hora de llegada: ${e instanceof Error ? e.message : e}`) }) : null,
   ])
   if (problems.length) {
-    console.error('[checkin] Cloudbeds refused', row.reservation_id, problems)
+    console.error(`[checkin] ${pms.label} refused`, row.reservation_id, problems)
     await db.from('guest_checkins').update({ pms_error: problems.join(' · ').slice(0, 500) }).eq('id', row.id)
   }
 
@@ -278,14 +234,14 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   return {
     ok: true,
     alert: isLate
-      ? () => alertLateArrival(db, row.tenant_id, row.id, { name, phone: airbnb ? '' : phone, airbnb, time, id: d.reservationID, start: d.startDate, end: d.endDate, room: d.rooms.map((r) => r.roomName ?? r.roomTypeName).filter(Boolean).join(', ') })
+      ? () => alertLateArrival(db, row.tenant_id, row.id, { system: pms.label, name, phone: airbnb ? '' : phone, airbnb, time, id: d.reservationID, start: d.startDate, end: d.endDate, room: d.rooms.join(', ') })
       : undefined,
   }
 }
 
 const time0 = (t: string) => (t < '06:00' ? 'de madrugada, después de medianoche' : 'después de las 21:00')
 
-async function alertLateArrival(db: SupabaseClient, tenantId: string, checkinId: string, g: { name: string; phone: string; airbnb: boolean; time: string; id: string; start: string; end: string; room: string }) {
+async function alertLateArrival(db: SupabaseClient, tenantId: string, checkinId: string, g: { system: string; name: string; phone: string; airbnb: boolean; time: string; id: string; start: string; end: string; room: string }) {
   const [{ data: tenant }, { data: wa }] = await Promise.all([
     db.from('tenants').select('escalation_contacts, message_templates').eq('id', tenantId).single(),
     db.from('tenant_integrations').select('status, credentials, config').eq('tenant_id', tenantId).eq('integration_type', 'whatsapp').maybeSingle(),
@@ -295,7 +251,7 @@ async function alertLateArrival(db: SupabaseClient, tenantId: string, checkinId:
   // One line (WhatsApp template fields can't hold line breaks).
   const summary = [
     `Llegada fuera de horario: ${g.name} llegará ${g.time === VERY_LATE ? 'después de las 23:00' : `a las ${g.time} (${time0(g.time)})`}`,
-    `Cloudbeds #${g.id}`, `${g.start} → ${g.end}`, g.room, g.phone, 'por check-in en línea', g.airbnb ? 'Contactar al huésped por el chat de Airbnb para coordinar' : 'Contactar al huésped para coordinar',
+    `${g.system} #${g.id}`, `${g.start} → ${g.end}`, g.room, g.phone, 'por check-in en línea', g.airbnb ? 'Contactar al huésped por el chat de Airbnb para coordinar' : 'Contactar al huésped para coordinar',
   ].filter(Boolean).join(' · ')
   let delivered = false
   if (contact && wa?.status === 'connected' && wa.credentials && phoneNumberId) {

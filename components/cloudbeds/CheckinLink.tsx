@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { cbApi } from './shared'
 
-interface Info { enabled: boolean; completedAt?: string | null; unsaved?: string | null; alertFailed?: boolean }
+interface Info { enabled: boolean; system?: string; completedAt?: string | null; unsaved?: string | null; alertFailed?: boolean }
 
 /** "Online check-in" line in the reservation window: whether the guest has done it, and their private link to copy. */
 export default function CheckinLink({ id, rowClass, labelClass, buttonClass }: { id: string; rowClass: string; labelClass: string; buttonClass: string }) {
@@ -46,7 +46,7 @@ export default function CheckinLink({ id, rowClass, labelClass, buttonClass }: {
         </span>
       </div>
       {url && <input readOnly value={url} aria-label="Online check-in link" onFocus={(e) => e.currentTarget.select()} className="mt-1 h-[28px] w-full rounded-lg border border-gray-300 px-2 text-[11px]" style={{ backgroundColor: '#f6f8fb', color: '#2456b8', colorScheme: 'light' }} />}
-      {info.unsaved && <p className="mt-1 text-[11.5px] leading-snug text-[#b42318]">Not everything was saved in Cloudbeds. The guest wrote: {info.unsaved}</p>}
+      {info.unsaved && <p className="mt-1 text-[11.5px] leading-snug text-[#b42318]">Not everything was saved in {info.system}. The guest wrote: {info.unsaved}</p>}
       {info.alertFailed && <p className="mt-1 text-[11.5px] leading-snug text-[#b42318]">Late arrival: the WhatsApp alert to the team was not sent.</p>}
       {error && <p className="mt-1 text-[11.5px] text-[#b42318]">{error}</p>}
     </>

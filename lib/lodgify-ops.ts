@@ -6,6 +6,7 @@
  */
 import {
   amount,
+  channelCodes,
   guestOf,
   listBookings,
   listPropertiesRaw,
@@ -338,7 +339,7 @@ export async function reservationDetailLodgify(auth: LodgifyAuth, id: string, to
   // Booking.com and Airbnb bookings are prepaid through the channel: show them as paid in full.
   const prepaid = /airbnb|booking/i.test(sourceLabel(b) ?? '')
   const paid = prepaid && total !== null ? total : amount(b.amount_paid) ?? null
-  const code = (await import('./lodgify')).channelCodes(b)[0] ?? null
+  const code = channelCodes(b)[0] ?? null
   const state = stayState(b, today)
   return {
     reservationID: str(b.id),
@@ -378,7 +379,6 @@ export async function searchLodgify(auth: LodgifyAuth, q: string, today: string)
   if (!term) return []
   const words = term.split(' ')
   const compact = term.replace(/[\s-]/g, '')
-  const { channelCodes } = await import('./lodgify')
   const [props, all] = await Promise.all([loadProps(auth), allBookings(auth)])
   return all
     .filter((b) => b.is_unavailable !== true)
@@ -668,7 +668,7 @@ export async function syncRevenueLodgify(
         reservation_id: str(full.id),
         guest_name: str(guestOf(full).name) || null,
         source: sourceLabel(full) ?? null,
-        channel_code: (await import('./lodgify')).channelCodes(full)[0] ?? null,
+        channel_code: channelCodes(full)[0] ?? null,
         property_id: pid || null,
         room_type: props.find((p) => p.id === pid)?.name ?? null,
         arrival: arrival || null,
@@ -797,4 +797,72 @@ export async function guestContactLodgify(auth: LodgifyAuth, id: string): Promis
   if (!r.ok) throw new Error(r.error)
   const g = guestOf(r.data as Raw)
   return { phone: str(g.phone) || null, email: str(g.email) || null, country: str(g.country_code) || null }
+}
+
+// ---- Online check-in --------------------------------------------------------------
+
+/** The parts of a booking the guest's online check-in page needs. */
+export async function checkinBookingLodgify(auth: LodgifyAuth, id: string) {
+  const [props, r] = await Promise.all([loadProps(auth), lodgifyFetch(auth, `/v2/reservations/bookings/${encodeURIComponent(id)}`)])
+  if (!r.ok) throw new Error(r.error)
+  const b = r.data as Raw
+  const g = guestOf(b)
+  return {
+    id: str(b.id),
+    name: str(g.name), email: str(g.email) || null, phone: str(g.phone) || null, country: str(g.country_code).toUpperCase() || null,
+    source: sourceLabel(b) ?? null, code: channelCodes(b)[0] ?? null,
+    start: day(b.arrival), end: day(b.departure),
+    rental: props.find((p) => p.id === str(b.property_id))?.name ?? '',
+    /** A real stay: not cancelled, not an enquiry, not a block. */
+    live: isStay(b),
+  }
+}
+
+/** The booking with this Airbnb confirmation code, among current and coming stays. */
+export async function findAirbnbBookingLodgify(auth: LodgifyAuth, code: string): Promise<string | null> {
+  const lists = await Promise.all(['Current', 'Upcoming'].map((f) => listBookings(auth, `stayFilter=${f}&includeCount=false`, { big: true })))
+  const rows: Raw[] = []
+  for (const l of lists) {
+    if (!l.ok) throw new Error(l.error)
+    rows.push(...l.rows)
+  }
+  const hits = rows.filter((b) => sourceLabel(b) === 'Airbnb' && channelCodes(b).some((c) => c.toUpperCase() === code))
+  const best = hits.find(isStay) ?? hits[0]
+  return best ? str(best.id) : null
+}
+
+/**
+ * Saves what a guest changed in online check-in on the booking's guest. The whole guest block is sent (what
+ * didn't change, too), then the booking is read back: anything Lodgify didn't keep is reported, never assumed.
+ */
+export async function saveCheckinGuestLodgify(auth: LodgifyAuth, id: string, c: { name?: string; email?: string; phone?: string; country?: string }): Promise<void> {
+  const path = `/v2/reservations/bookings/${encodeURIComponent(id)}`
+  const before = await lodgifyFetch(auth, path)
+  if (!before.ok) throw new Error(before.error)
+  const g = guestOf(before.data as Raw)
+  const [first, ...rest] = (c.name ?? str(g.name)).split(/\s+/)
+  if (!first) throw new Error('la reserva no tiene nombre de huésped')
+  const email = c.email ?? str(g.email)
+  const phone = c.phone ?? str(g.phone)
+  const country = c.country ?? str(g.country_code)
+  const put = await lodgifyFetch(auth, `/v1/reservation/booking/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      id: Number(id),
+      guest: { guest_name: { first_name: first, ...(rest.length ? { last_name: rest.join(' ') } : {}) }, ...(email ? { email } : {}), ...(phone ? { phone } : {}), ...(country ? { country_code: country } : {}) },
+    }),
+  })
+  if (!put.ok) throw new Error(put.error)
+  cache.clear()
+  const after = await lodgifyFetch(auth, path)
+  if (!after.ok) throw new Error(`no se pudo comprobar que se guardó (${after.error})`)
+  const a = guestOf(after.data as Raw)
+  const digits = (v: unknown) => str(v).replace(/\D/g, '')
+  const lost = [
+    c.name && str(a.name).replace(/\s+/g, ' ').toLowerCase() !== c.name.toLowerCase() && 'nombre',
+    c.email && str(a.email).toLowerCase() !== c.email.toLowerCase() && 'correo',
+    c.phone && digits(a.phone) !== digits(c.phone) && 'teléfono',
+    c.country && str(a.country_code).toUpperCase() !== c.country && 'país',
+  ].filter(Boolean)
+  if (lost.length) throw new Error(`Lodgify no guardó: ${lost.join(', ')}`)
 }

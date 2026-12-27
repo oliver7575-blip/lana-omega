@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import type { EncryptedPayload } from '@/lib/crypto'
-import { checkinEnabled } from '@/lib/online-checkin'
+import { checkinHotelOf } from '@/lib/online-checkin'
+import { CHECKIN_HOTELS } from '@/lib/checkin-hotels'
 import {
   CHECKIN_LINK_FIELD,
   CHECKIN_LINK_PURPOSES,
@@ -93,7 +94,7 @@ export async function GET(request: Request) {
       .maybeSingle(),
   ])
 
-  const hasCheckin = await checkinEnabled(ctx.supabase, ctx.tenantId)
+  const hasCheckin = Boolean(await checkinHotelOf(ctx.supabase, ctx.tenantId))
   const purposes = (Object.keys(MESSAGE_PURPOSES) as MessagePurpose[]).map((key) => ({
     key,
     ...MESSAGE_PURPOSES[key],
@@ -242,7 +243,8 @@ export async function POST(request: Request) {
       'es_MX',
       (tenant?.name as string) ?? ''
     )
-    values.checkin_link = 'https://admin.soiree.mx/checkin/example'
+    const hotel = await checkinHotelOf(ctx.supabase, ctx.tenantId)
+    if (hotel) values.checkin_link = `${CHECKIN_HOTELS[hotel].base}/checkin/example`
     const res = await sendTenantEmail(
       ctx.tenantId,
       to,

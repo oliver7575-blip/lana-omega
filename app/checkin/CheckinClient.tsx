@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { CheckinState, CheckinStay } from '@/lib/online-checkin'
+import { CHECKIN_HOTELS, type CheckinHotel } from '@/lib/checkin-hotels'
 import { toInternational, DIAL } from '@/lib/countries'
 import Frame from './Frame'
 import { TEXT, type Lang } from './text'
@@ -12,9 +13,8 @@ type Country = { code: string; name: string }
 
 const VERY_LATE = '23:59'
 const HOURS = Array.from({ length: 16 }, (_, i) => `${String(i + 8).padStart(2, '0')}:00`) // 8 am … 11 pm
+/** Mezcalería Gota Gorda: the check-in point of both hotels. */
 const MAPS = 'https://maps.google.com/?cid=10007465474256923401'
-/** Opens the chat with Lana: the WhatsApp app on a phone, WhatsApp Web or the desktop app on a laptop. */
-const WHATSAPP = 'https://wa.me/529581300869'
 
 /** "17:00" → "5 pm", "15:30" → "3:30 pm" */
 function clock(t: string): string {
@@ -22,7 +22,8 @@ function clock(t: string): string {
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`
 }
 
-export default function CheckinClient({ token, initialLang, state, stay, airbnb, text, countries }: {
+export default function CheckinClient({ hotel, token, initialLang, state, stay, airbnb, text, countries }: {
+  hotel: CheckinHotel
   token: string
   initialLang: Lang
   state: CheckinState['state']
@@ -40,7 +41,7 @@ export default function CheckinClient({ token, initialLang, state, stay, airbnb,
   const [done, setDone] = useState(Boolean(stay?.completed))
   const top = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
-  const t = TEXT[lang]
+  const t = TEXT[hotel][lang]
   const inHouse = Boolean(stay?.inHouse)
   /** The fields this guest gets. */
   const asked = (k: Field) => !(k === 'time' && inHouse) && !(airbnb && (k === 'email' || k === 'phone'))
@@ -100,10 +101,11 @@ export default function CheckinClient({ token, initialLang, state, stay, airbnb,
   const box = (k: Field, extra = '') => `ck-field${extra}${missing(k) ? ' ck-missing' : ''}`
   const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}</label>
   const aria = (k: Field) => ({ id: `ck-${k}`, 'aria-invalid': bad[k] || undefined, 'aria-describedby': bad[k] ? `ck-${k}-error` : undefined })
-  const chat = { href: `${WHATSAPP}?text=${encodeURIComponent(stay?.code ? t.helloAirbnb(stay.code) : t.hello)}`, target: '_blank', rel: 'noopener noreferrer' }
+  // Opens the chat with Lana: the WhatsApp app on a phone, WhatsApp Web or the desktop app on a laptop.
+  const chat = { href: `https://wa.me/${CHECKIN_HOTELS[hotel].whatsapp}?text=${encodeURIComponent(stay?.code ? t.helloAirbnb(stay.code) : t.hello)}`, target: '_blank', rel: 'noopener noreferrer' }
 
   return (
-    <Frame lang={lang} setLang={setLang}>
+    <Frame hotel={hotel} lang={lang} setLang={setLang}>
         {!stay || !text ? (
           <div className="ck-col">
             <h1>{t.states[state === 'open' ? 'error' : state].title}</h1>
