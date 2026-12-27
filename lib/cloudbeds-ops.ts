@@ -811,6 +811,17 @@ export async function findReservationByConfirmation(
   return null
 }
 
+/** The Airbnb booking with this confirmation code (HM…), or null. Throws if Cloudbeds can't be reached, so "not found" always means it. */
+export async function findAirbnbReservation(cb: CB, code: string): Promise<{ reservationID: string } | null> {
+  const match = (list: Json[]) =>
+    list.find((r) => String(r.thirdPartyIdentifier ?? '').trim().toUpperCase() === code && /airbnb/i.test(String(r.sourceName ?? r.source ?? '')))
+  // Cloudbeds' own filter is one quick call; the arrivals list covers it if the filter doesn't know the code.
+  const hit =
+    match(await listReservations(cb, { sourceReservationId: code }, 1).catch(() => [] as Json[])) ??
+    match(await listReservations(cb, { checkOutFrom: hotelToday() }, 15))
+  return hit ? { reservationID: String(hit.reservationID) } : null
+}
+
 /**
  * Finds a reservation when the email carries no booking number (typical for Airbnb relays): matches on the
  * check-in date, then narrows by the guest's first name, check-out date, channel and room type.
