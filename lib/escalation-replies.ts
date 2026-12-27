@@ -161,13 +161,15 @@ export async function processEscalationReply(
   // One phone can be the contact for several categories (e.g. billing, cleaning and "oliver"): look at all of them.
   const mine = parseEscalationContacts(tenant?.escalation_contacts).filter((c) => samePhone(c.phone, fromPhone) || (c.also ?? []).some((x) => samePhone(x, fromPhone)))
   if (mine.length === 0 || !tenant) return { handled: false }
+  // Oliver and Lucia run the hotel: they can answer an escalation of any category (e.g. a complaint filed under "oliver"), not only their own.
+  const manager = mine.some((c) => c.key === 'oliver' || c.key === 'lucia')
   const keys = mine.map((c) => c.key)
 
   const { data: escs } = await db
     .from('escalations')
     .select('id, conversation_id, guest_id, room, summary, created_at, staff_reply, category, email_reply')
     .eq('tenant_id', tenantId)
-    .in('category', keys)
+    .in('category', manager ? ['oliver', 'lucia', 'billing', 'reservations', 'maintenance', 'cleaning', 'complaints', ...keys] : keys)
     .gte('created_at', new Date(Date.now() - 48 * 3600_000).toISOString())
     .order('created_at', { ascending: false })
     .limit(6)
@@ -378,6 +380,8 @@ export async function processPendingAnswer(
   const draft = (pending.draft ?? {}) as Record<string, unknown>
 
   let r: Record<string, unknown> | null = null
+  let failed = false
+  for (let attempt = 0; attempt < 2 && !r; attempt++) {
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -404,9 +408,16 @@ ${text.slice(0, 1000)}
     if (res.ok) {
       const raw = (data.content ?? []).map((b) => b.text ?? '').join('')
       r = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-    }
+    } else failed = true
   } catch (err) {
+    failed = true
     console.error('[escalation-replies] resolve failed', err)
+  }
+  }
+  // Lana couldn't read the answer (twice): say so instead of silently dropping it. The question stays open so they can answer again.
+  if (!r && failed) {
+    await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, 'Perdón, no pude procesar tu respuesta. ¿Me la puedes mandar otra vez?')
+    return { handled: true }
   }
   if (!r || r.outcome === 'unrelated') return { handled: false }
 
