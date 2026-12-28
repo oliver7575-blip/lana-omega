@@ -45,6 +45,7 @@ const en = {
   arriving: (when: string) => `You are arriving ${when}.`,
   key: 'Any of our team on site can hand you your key.',
   helloAirbnb: (code: string) => `Hi Lana, my Airbnb booking is ${code}.`,
+  airbnbForm: 'Questions? Check-in to find out more.',
   airbnbAsk: 'Questions? Write to us in your Airbnb chat.',
   code: {
     title: ['Which booking', 'is yours?'],
@@ -108,6 +109,7 @@ const es: typeof en = {
   arriving: (when: string) => `Llegas ${when}.`,
   key: 'Cualquier persona de nuestro equipo en el hotel puede darte tu llave.',
   helloAirbnb: (code: string) => `Hola Lana, mi reservación de Airbnb es ${code}.`,
+  airbnbForm: '¿Dudas? Haz tu check-in para saber más.',
   airbnbAsk: '¿Dudas? Escríbenos por el chat de Airbnb.',
   code: {
     title: ['¿Cuál es', 'tu reservación?'],
