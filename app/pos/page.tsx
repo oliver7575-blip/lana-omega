@@ -431,7 +431,7 @@ export default function PosPage() {
           <p className="text-[11px] uppercase tracking-[0.35em]" style={{ color: C.oliveHi }}>Escalón</p>
           <h1 className="esc-on-dark font-display text-4xl italic" style={{ color: C.cream }}>Bar</h1>
         </div>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
           {testMode && <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ background: 'rgba(230,190,70,.16)', color: '#e8c872' }}>TEST MODE · not sent to the room bill</span>}
           <Link href="/pos/closed" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Closed bills</Link>
           {!isEmployee && <Link href="/pos/reports" className="rounded-full px-3 py-1 text-xs font-semibold no-underline" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.cream }}>Reports</Link>}
@@ -445,20 +445,6 @@ export default function PosPage() {
             )
           })()}
           <Link href="/pos/manage" className="no-underline" style={{ color: C.mute }}>Menu · Tables · Mode</Link>
-        </div>
-      </header>
-      {toast && <p className="mt-3 rounded-xl px-4 py-3 text-base" style={{ background: 'rgba(var(--pos-accent-rgb),.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
-      {guestError && <p className="mt-3 text-sm text-red-300">Could not load checked-in guests: {guestError} <button className="underline" onClick={loadGuests}>Retry</button></p>}
-
-      <section className="mt-6">
-        <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.25em]" style={{ color: C.oliveHi }}>Escalón</h2>
-          <span className="text-xs" style={{ color: C.mute }}>
-            {shape ? 'Drag an area to move it · tap it and pull the dots to make it smaller or larger'
-              : arrange ? 'Drag tables and rooms to where they are, then tap Done'
-              : 'Tap a table or room to open its tab · drag a table with a tab onto a room or another table to move it over'}
-          </span>
-          <span className="ml-auto flex flex-wrap gap-2">
             {!shape && (
               <button onClick={() => setArrange((v) => !v)} className="rounded-full px-4 py-2 text-sm font-semibold"
                 style={arrange ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}` }}>{arrange ? 'Done' : 'Arrange'}</button>
@@ -468,7 +454,19 @@ export default function PosPage() {
                 style={shape ? { background: C.olive, color: C.ink } : { background: C.card, border: `1px solid ${C.line}` }}>{shape ? 'Done' : 'Shape areas'}</button>
             )}
             {!shape && <button onClick={() => { setAdding(true); setError(null) }} className="rounded-full px-4 py-2 text-sm font-semibold" style={{ background: C.card, border: `1px solid ${C.line}` }}>+ Add table</button>}
-          </span>
+        </div>
+      </header>
+      {toast && <p className="mt-3 rounded-xl px-4 py-3 text-base" style={{ background: 'rgba(var(--pos-accent-rgb),.2)', border: `1px solid ${C.olive}` }}>✓ {toast}</p>}
+      {guestError && <p className="mt-3 text-sm text-red-300">Could not load checked-in guests: {guestError} <button className="underline" onClick={loadGuests}>Retry</button></p>}
+
+      <section className="mt-3">
+        <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
+          <Link href="/" className="no-underline" style={{ color: C.mute }}>← Admin</Link>
+          {(shape || arrange) && (
+            <span style={{ color: C.mute }}>
+              {shape ? 'Drag an area to move it · tap it and pull the dots to make it smaller or larger' : 'Drag tables and rooms to where they are, then tap Done'}
+            </span>
+          )}
         </div>
         {/* On a phone the map keeps its shape and scrolls sideways; on an iPad or computer it fits the width. */}
         <div className="-mx-1 overflow-x-auto px-1 pb-1">

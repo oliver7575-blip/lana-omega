@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import PosBackLink from '@/components/pos/PosBackLink'
 
 /** Full-screen olive shell for the bar panel: sits over the admin sidebar so it feels like its own app on an iPad or phone. */
 export default function PosLayout({ children }: { children: React.ReactNode }) {
@@ -12,9 +12,7 @@ export default function PosLayout({ children }: { children: React.ReactNode }) {
       }}
     >
       <div className="mx-auto max-w-[1400px] px-4 pb-10 pt-4 md:px-6">
-        <div className="mb-4 flex items-center justify-between text-xs">
-          <Link href="/" className="text-[color:var(--pos-mute)] no-underline hover:text-[color:var(--pos-text)]">← Admin</Link>
-        </div>
+        <PosBackLink />
         {children}
       </div>
     </div>
