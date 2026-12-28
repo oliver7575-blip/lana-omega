@@ -182,7 +182,7 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
             {!inHouse && <p className="ck-small" aria-live="polite">{note}</p>}
             {failure && <p className="ck-error" role="alert">{t[failure]}</p>}
             <button type="submit" className="ck-btn" disabled={busy}>{busy ? t.sending : t.send}</button>
-            <p className="ck-small">{airbnb ? t.airbnbAsk : <>{t.wrong} <a {...chat}>{t.lana}</a></>}</p>
+            <p className="ck-small">{airbnb ? t.airbnbForm : <>{t.wrong} <a {...chat}>{t.lana}</a></>}</p>
           </form>
         )}
     </Frame>
