@@ -24,3 +24,14 @@ test('does not duplicate a URL or include unsafe link schemes', () => {
 test('ignores HTML comments, scripts and style, decodes entities once', () => {
   assert.equal(htmlToText('<!-- comment --><style>body{color:red}</style><p>Jos&#233; &amp; Lucía &amp;lt;</p>'), 'José & Lucía &lt;')
 })
+
+test('keeps paragraph-based list bullets attached to their first text', () => {
+  const html = '<p>Esto es lo que debes tener en cuenta para tu llegada:</p><ul><li><p><strong>Check-in: 3:00 p.m. – 9:00 p.m.</strong></p><p>Una vez en Zipolite, busca Mezcalería Gota Gorda.</p><p>Si llegas antes, puedes dejar tu equipaje ahí.</p></li><li>\n<p><strong>Para llegadas después de las 9:00 p.m.</strong> avísanos con anticipación.</p></li></ul><p>Gracias.</p>'
+  assert.equal(htmlToText(html), 'Esto es lo que debes tener en cuenta para tu llegada:\n\n• Check-in: 3:00 p.m. – 9:00 p.m.\n\nUna vez en Zipolite, busca Mezcalería Gota Gorda.\n\nSi llegas antes, puedes dejar tu equipaje ahí.\n\n• Para llegadas después de las 9:00 p.m. avísanos con anticipación.\n\nGracias.')
+})
+test('keeps ordinary lists compact and fixes leading line breaks', () => {
+  assert.equal(htmlToText('<ul><li>First</li><li>Second</li><li><br><div>Third</div></li></ul>'), '• First\n\n• Second\n\n• Third')
+})
+test('removes empty bullet markers', () => {
+  assert.equal(htmlToText('<ul><li><p></p></li><li><p>Real item</p></li></ul>'), '• Real item')
+})

@@ -24,6 +24,9 @@ export function htmlToText(html: string): string {
       if (!/^(?:https?:\/\/|mailto:|tel:)/i.test(decodeEntities(href))) return label
       return !title || decodeEntities(title) === decodeEntities(href) ? href : title + ': ' + href
     })
+    // A list item often begins with a paragraph (e.g. <li><p><strong>Check-in...</strong></p>).
+    // Remove only the leading block separators so the bullet stays on the same line as its first text.
+    .replace(/(<li\b[^>]*>)(?:\s|<(?:p|div|h[1-6])\b[^>]*>|<br\s*\/?>)+/gi, '$1')
     .replace(/<br\s*\/?>/gi, '\n')
     // Opening tags also separate paragraphs in older templates with missing closing </p>.
     .replace(/<\/?(?:p|div|h[1-6]|ul|ol|blockquote|tr)\b[^>]*>/gi, '\n\n')
@@ -33,6 +36,7 @@ export function htmlToText(html: string): string {
     .replace(/\r\n?/g, '\n')
     .replace(/[\t\u00a0 ]+/g, ' ')
     .replace(/ *\n */g, '\n')
+    .replace(/(^|\n)•(?=\n|$)/g, '$1') // Don't emit a marker for an empty list item.
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
