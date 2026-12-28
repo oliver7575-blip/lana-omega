@@ -5,10 +5,23 @@ export type Theme = 'dark' | 'light'
 
 const EVENT = 'soiree-theme'
 
+/** Escalón: pages that keep the light base (their own look); everything else is the dark D1 panel. */
+export const ESCALON_LIGHT_PATHS = /^\/(pos|checkin|book|pay|cleaner|factura|login|forgot-password|reset-password|signup|auth|resend-confirmation|widget-test)(\/|$)/
+export function escalonTheme(pathname: string): Theme {
+  return ESCALON_LIGHT_PATHS.test(pathname) ? 'light' : 'dark'
+}
+/** Puts the Escalón panel on the right base for this page. */
+export function applyEscalonTheme(pathname: string) {
+  const want = escalonTheme(pathname)
+  const html = document.documentElement
+  if (want === 'light' && html.dataset.theme !== 'light') { html.dataset.theme = 'light'; window.dispatchEvent(new Event(EVENT)) }
+  else if (want === 'dark' && html.dataset.theme) { delete html.dataset.theme; window.dispatchEvent(new Event(EVENT)) }
+}
+
 export function getTheme(): Theme {
   if (typeof document === 'undefined') return 'dark'
-  // Escalón's Violeta look is light only.
-  if (document.documentElement.dataset.brand === 'escalon') return 'light'
+  // Escalón: dark staff panel (D1); the Bar POS, guest pages and login keep the light base.
+  if (document.documentElement.dataset.brand === 'escalon') return escalonTheme(location.pathname)
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 }
 

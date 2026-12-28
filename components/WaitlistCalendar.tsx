@@ -15,7 +15,7 @@ interface Entry {
   created_at: string
 }
 
-const VIOLET = '#5e3d8f'
+const VIOLET = 'var(--e-5e3d8f)'
 const RED = '#d6343b'
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -81,32 +81,32 @@ export default function WaitlistCalendar({ onClose }: { onClose?: () => void }) 
   }
 
   const list = day ? byDay.get(day) ?? [] : []
-  const inp = 'w-full rounded-md border border-[#d9d1c4] bg-white px-2 py-1.5 text-[13px] text-[#2a2333] outline-none focus:border-[#5e3d8f]'
+  const inp = 'w-full rounded-md border border-[var(--e-d9d1c4)] bg-[var(--e-card)] px-2 py-1.5 text-[13px] text-[var(--e-2a2333)] outline-none focus:border-[var(--e-5e3d8f)]'
 
   const Card = ({ e }: { e: Entry }) => (
-    <li className="rounded-lg border border-[#e6e0d6] bg-white p-3">
+    <li className="rounded-lg border border-[var(--e-e6e0d6)] bg-[var(--e-card)] p-3">
       <div className="flex items-start justify-between gap-2">
-        <p className="font-semibold text-[#2a2333]">{e.full_name}</p>
-        <button onClick={() => remove(e)} className="text-[12px] text-[#a03338] hover:underline">Remove</button>
+        <p className="font-semibold text-[var(--e-2a2333)]">{e.full_name}</p>
+        <button onClick={() => remove(e)} className="text-[12px] text-[var(--e-a03338)] hover:underline">Remove</button>
       </div>
-      <p className="mt-0.5 text-[12.5px] text-[#4b4357]">
+      <p className="mt-0.5 text-[12.5px] text-[var(--e-4b4357)]">
         {e.check_in
           ? e.check_out ? `${long(e.check_in)} → ${long(e.check_out)} · ${nights(e.check_in, e.check_out)} night${nights(e.check_in, e.check_out) === 1 ? '' : 's'}` : `Arrives ${long(e.check_in)} · departure not given`
           : `Asked for: ${e.date_requested}`}
       </p>
       <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px]">
-        {e.email && <a href={`mailto:${e.email}`} className="text-[#5e3d8f] hover:underline">{e.email}</a>}
-        {e.phone && <a href={`tel:${e.phone.replace(/[^\d+]/g, '')}`} className="text-[#5e3d8f] hover:underline">{e.phone}</a>}
+        {e.email && <a href={`mailto:${e.email}`} className="text-[var(--e-5e3d8f)] hover:underline">{e.email}</a>}
+        {e.phone && <a href={`tel:${e.phone.replace(/[^\d+]/g, '')}`} className="text-[var(--e-5e3d8f)] hover:underline">{e.phone}</a>}
       </p>
-      {e.notes && <p className="mt-1 text-[12px] text-[#6b6478]">{e.notes}</p>}
+      {e.notes && <p className="mt-1 text-[12px] text-[var(--e-6b6478)]">{e.notes}</p>}
     </li>
   )
 
   return (
-    <div className="flex max-h-[85vh] w-[min(440px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl bg-[#faf7f0] text-[#2a2333] shadow-2xl">
-      <div className="flex items-center justify-between border-b border-[#e6e0d6] px-4 py-3">
+    <div className="flex max-h-[85vh] w-[min(440px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl bg-[var(--e-faf7f0)] text-[var(--e-2a2333)] shadow-2xl">
+      <div className="flex items-center justify-between border-b border-[var(--e-e6e0d6)] px-4 py-3">
         <h2 className="text-[16px] font-semibold">Waitlist</h2>
-        {onClose && <button aria-label="Close" onClick={onClose} className="rounded-full px-2 text-[20px] leading-none text-[#6b6478] hover:bg-black/5">×</button>}
+        {onClose && <button aria-label="Close" onClick={onClose} className="rounded-full px-2 text-[20px] leading-none text-[var(--e-6b6478)] hover:bg-black/5">×</button>}
       </div>
       <div className="overflow-y-auto px-4 pb-4 pt-3">
         <div className="mb-2 flex items-center justify-between">
@@ -115,7 +115,7 @@ export default function WaitlistCalendar({ onClose }: { onClose?: () => void }) 
           <button onClick={() => shift(1)} aria-label="Next month" className="rounded-full px-3 py-1 text-[18px] hover:bg-black/5">›</button>
         </div>
         <div className="grid grid-cols-7 gap-1 text-center">
-          {WEEK.map((w) => <span key={w} className="pb-1 text-[11px] font-semibold uppercase text-[#8a8295]">{w}</span>)}
+          {WEEK.map((w) => <span key={w} className="pb-1 text-[11px] font-semibold uppercase text-[var(--e-8a8295)]">{w}</span>)}
           {cells.map((d, i) => {
             if (!d) return <span key={`b${i}`} />
             const n = byDay.get(d)?.length ?? 0
@@ -124,7 +124,7 @@ export default function WaitlistCalendar({ onClose }: { onClose?: () => void }) 
               <button key={d} onClick={() => { setDay(on ? null : d); setAdding(false); setErr(null) }}
                 aria-label={`${long(d)}${n ? `, ${n} on the list` : ''}`}
                 className="relative flex h-10 items-center justify-center rounded-lg text-[13px] transition"
-                style={{ background: on ? VIOLET : d === today ? '#ece6f5' : 'transparent', color: on ? '#fff' : d < today ? '#b3acbd' : '#2a2333', fontWeight: d === today || n ? 600 : 400 }}>
+                style={{ background: on ? VIOLET : d === today ? 'var(--e-ece6f5)' : 'transparent', color: on ? '#fff' : d < today ? 'var(--e-b3acbd)' : 'var(--e-2a2333)', fontWeight: d === today || n ? 600 : 400 }}>
                 {Number(d.slice(8))}
                 {n > 0 && (
                   <span aria-hidden className="absolute right-1 top-0.5 flex items-center">
@@ -137,7 +137,7 @@ export default function WaitlistCalendar({ onClose }: { onClose?: () => void }) 
           })}
         </div>
 
-        {loading && <p className="mt-3 text-[12.5px] text-[#8a8295]">Loading…</p>}
+        {loading && <p className="mt-3 text-[12.5px] text-[var(--e-8a8295)]">Loading…</p>}
         {err && <p className="mt-3 rounded-md bg-red-50 px-2 py-1.5 text-[12.5px] text-red-700">{err}</p>}
 
         {day ? (
@@ -147,9 +147,9 @@ export default function WaitlistCalendar({ onClose }: { onClose?: () => void }) 
               {!adding && <button onClick={() => setAdding(true)} className="rounded-full px-3 py-1 text-[12.5px] font-medium text-white" style={{ background: VIOLET }}>+ Add</button>}
             </div>
             {adding && (
-              <div className="mb-3 space-y-2 rounded-lg border border-[#e6e0d6] bg-white p-3">
+              <div className="mb-3 space-y-2 rounded-lg border border-[var(--e-e6e0d6)] bg-[var(--e-card)] p-3">
                 <input className={inp} placeholder="Full name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} autoFocus />
-                <label className="block text-[11.5px] text-[#6b6478]">Departure
+                <label className="block text-[11.5px] text-[var(--e-6b6478)]">Departure
                   <input type="date" className={inp} min={day} value={form.check_out} onChange={(e) => setForm({ ...form, check_out: e.target.value })} />
                 </label>
                 <input className={inp} type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -161,15 +161,15 @@ export default function WaitlistCalendar({ onClose }: { onClose?: () => void }) 
                 </div>
               </div>
             )}
-            {list.length ? <ul className="space-y-2">{list.map((e) => <Card key={e.id} e={e} />)}</ul> : !adding && <p className="text-[12.5px] text-[#8a8295]">Nobody on the list for this day.</p>}
+            {list.length ? <ul className="space-y-2">{list.map((e) => <Card key={e.id} e={e} />)}</ul> : !adding && <p className="text-[12.5px] text-[var(--e-8a8295)]">Nobody on the list for this day.</p>}
           </div>
         ) : (
-          <p className="mt-3 text-[12px] text-[#8a8295]">Click a day to see its list or add someone. <span style={{ color: RED }}>●</span> = someone wants to arrive that day.</p>
+          <p className="mt-3 text-[12px] text-[var(--e-8a8295)]">Click a day to see its list or add someone. <span style={{ color: RED }}>●</span> = someone wants to arrive that day.</p>
         )}
 
         {undated.length > 0 && (
           <div className="mt-4">
-            <h3 className="mb-2 text-[13px] font-semibold text-[#6b6478]">No exact date yet ({undated.length})</h3>
+            <h3 className="mb-2 text-[13px] font-semibold text-[var(--e-6b6478)]">No exact date yet ({undated.length})</h3>
             <ul className="space-y-2">{undated.map((e) => <Card key={e.id} e={e} />)}</ul>
           </div>
         )}

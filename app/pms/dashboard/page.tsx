@@ -23,8 +23,8 @@ interface Dash {
 interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
 
-const VIOLET = '#5e3d8f', MAROON = '#7b2333', INK = '#2a2333', MUTE = '#6b6478', LINE = '#e6dff0', LAV = '#ece6f5', LAV_M = '#f5e6e9', LAV_RULE = '#d6c9ea'
-const CHAN: Record<string, string> = { booking_com: '#2f5fb5', airbnb: '#c94f5a', expedia: '#b8860b', direct: '#5e3d8f', walk_in: '#7d8a3c', phone: '#7d8a3c', other: '#8a8295' }
+const VIOLET = 'var(--e-5e3d8f)', MAROON = 'var(--e-7b2333)', INK = 'var(--e-2a2333)', MUTE = 'var(--e-6b6478)', LINE = 'var(--e-e6dff0)', LAV = 'var(--e-ece6f5)', LAV_M = 'var(--e-f5e6e9)', LAV_RULE = 'var(--e-d6c9ea)'
+const CHAN: Record<string, string> = { booking_com: 'var(--e-2f5fb5)', airbnb: 'var(--e-c94f5a)', expedia: 'var(--e-b8860b)', direct: 'var(--e-5e3d8f)', walk_in: 'var(--e-7d8a3c)', phone: 'var(--e-7d8a3c)', other: 'var(--e-8a8295)' }
 // Sections, their width in the 4-column grid, and the default order.
 const DEFAULT_ORDER = ['numbers', 'needs', 'money', 'rooms', 'arrivals', 'checkin', 'guests', 'nights', 'activity', 'channels', 'coming', 'weather']
 const SPAN: Record<string, 'full' | 'half' | 'quarter'> = { numbers: 'full', rooms: 'full', arrivals: 'half', checkin: 'half', needs: 'half', money: 'half', guests: 'half', nights: 'half', activity: 'quarter', channels: 'quarter', coming: 'quarter', weather: 'quarter' }
@@ -103,13 +103,13 @@ export default function DashboardPage() {
   const roomsToday = sum(cash?.totals.room)
   const barToday = sum(cash?.totals.bar)
   const tiles: { n: string | number; label: string; color: string; href?: string }[] = [
-    { n: d.totals.arrivals, label: 'Arrivals', color: '#2f7d4f' },
-    { n: d.totals.departures, label: 'Departures', color: '#a8721a' },
+    { n: d.totals.arrivals, label: 'Arrivals', color: 'var(--e-2f7d4f)' },
+    { n: d.totals.departures, label: 'Departures', color: 'var(--e-a8721a)' },
     { n: d.totals.stayovers, label: 'Stayovers', color: VIOLET },
     // Employees see the bar here instead of occupancy.
     ...(emp
-      ? [{ n: money(d.bar.paidToday), label: 'Bar · paid today', color: INK }, { n: d.bar.openTabs, label: 'Open bar tabs', color: '#2f7fb5', href: '/pos' }]
-      : [{ n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK }, { n: d.totals.free, label: 'Free tonight', color: '#2f7fb5' }]),
+      ? [{ n: money(d.bar.paidToday), label: 'Bar · paid today', color: INK }, { n: d.bar.openTabs, label: 'Open bar tabs', color: 'var(--e-2f7fb5)', href: '/pos' }]
+      : [{ n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK }, { n: d.totals.free, label: 'Free tonight', color: 'var(--e-2f7fb5)' }]),
   ]
   const list = d.guests[tab]
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
@@ -117,13 +117,13 @@ export default function DashboardPage() {
 
   const arrivalsByEta = [...d.guests.arrivals].sort((a, b) => (a.eta ?? '99:99').localeCompare(b.eta ?? '99:99'))
   const BOARD: Record<string, { bg: string; fg: string; label: string }> = {
-    occupied: { bg: '#ece6f5', fg: VIOLET, label: 'In house' }, arriving: { bg: '#e6f3ea', fg: '#27603d', label: 'Arriving' },
-    departing: { bg: '#faf0dc', fg: '#7a5410', label: 'Departing' }, turnover: { bg: '#fdeedd', fg: '#8a4b12', label: 'Out + in' },
-    blocked: { bg: '#efefef', fg: '#555', label: 'Blocked' }, free: { bg: '#f6f8f3', fg: '#4a5a22', label: 'Free' },
+    occupied: { bg: 'var(--e-ece6f5)', fg: VIOLET, label: 'In house' }, arriving: { bg: 'var(--e-e6f3ea)', fg: 'var(--e-27603d)', label: 'Arriving' },
+    departing: { bg: 'var(--e-faf0dc)', fg: 'var(--e-7a5410)', label: 'Departing' }, turnover: { bg: 'var(--e-fdeedd)', fg: 'var(--e-8a4b12)', label: 'Out + in' },
+    blocked: { bg: 'var(--e-efefef)', fg: '#555', label: 'Blocked' }, free: { bg: 'var(--e-f6f8f3)', fg: 'var(--e-4a5a22)', label: 'Free' },
   }
   const CK: Record<string, { bg: string; fg: string; label: string }> = {
-    done: { bg: '#e6f3ea', fg: '#27603d', label: '✓ Done online' }, opened: { bg: '#faf0dc', fg: '#7a5410', label: 'Opened, not finished' },
-    sent: { bg: '#e8f0fb', fg: '#1f4f86', label: 'Link sent' }, not_sent: { bg: '#fbe9e9', fg: '#8f2a2f', label: 'Not sent' },
+    done: { bg: 'var(--e-e6f3ea)', fg: 'var(--e-27603d)', label: '✓ Done online' }, opened: { bg: 'var(--e-faf0dc)', fg: 'var(--e-7a5410)', label: 'Opened, not finished' },
+    sent: { bg: 'var(--e-e8f0fb)', fg: 'var(--e-1f4f86)', label: 'Link sent' }, not_sent: { bg: 'var(--e-fbe9e9)', fg: 'var(--e-8f2a2f)', label: 'Not sent' },
   }
   const blocks: Record<string, React.ReactNode> = {
     rooms: (
@@ -135,7 +135,7 @@ export default function DashboardPage() {
               <div className="h-full px-2 py-2" style={{ borderLeft: i % 8 === 0 ? 'none' : `1px solid ${LINE}`, borderBottom: `1px solid ${LINE}` }}>
                 <div className="flex items-center justify-between gap-1">
                   <b className="truncate text-[13px]" style={{ color: INK }}>{b.name}</b>
-                  {b.clean && <span title={`Cleaning: ${b.clean}`} className="text-[10.5px] font-medium" style={{ color: b.clean === 'clean' ? '#27603d' : b.clean === 'cleaning' ? '#1f4f86' : '#8f2a2f' }}>{b.clean === 'clean' ? '✓ clean' : b.clean === 'cleaning' ? '◐ cleaning' : '● dirty'}</span>}
+                  {b.clean && <span title={`Cleaning: ${b.clean}`} className="text-[10.5px] font-medium" style={{ color: b.clean === 'clean' ? 'var(--e-27603d)' : b.clean === 'cleaning' ? 'var(--e-1f4f86)' : 'var(--e-8f2a2f)' }}>{b.clean === 'clean' ? '✓ clean' : b.clean === 'cleaning' ? '◐ cleaning' : '● dirty'}</span>}
                 </div>
                 <p className="mt-0.5 text-[11.5px] font-semibold" style={{ color: st.fg }}>{st.label}</p>
                 <p className="truncate text-[11.5px]" style={{ color: MUTE }}>{b.guest ?? '—'}</p>
@@ -152,9 +152,9 @@ export default function DashboardPage() {
           <ul>
             {arrivalsByEta.map((g) => (
               <li key={g.id} className="flex items-center justify-between gap-2 py-1.5 text-[13px]" style={{ borderTop: `1px solid ${LINE}` }}>
-                <span className="w-14 shrink-0 font-semibold" style={{ color: g.eta ? INK : '#a8721a' }}>{g.eta ?? '— : —'}</span>
+                <span className="w-14 shrink-0 font-semibold" style={{ color: g.eta ? INK : 'var(--e-a8721a)' }}>{g.eta ?? '— : —'}</span>
                 <Link href={`/pms/reservations/${g.id}`} className="min-w-0 flex-1 truncate no-underline hover:opacity-80" style={{ color: INK }}>{g.name} <span style={{ color: MUTE }}>· {g.room}</span></Link>
-                {g.status === 'checked_in' ? <Pill bg="#e6f3ea" fg="#27603d">checked in</Pill>
+                {g.status === 'checked_in' ? <Pill bg="var(--e-e6f3ea)" fg="var(--e-27603d)">checked in</Pill>
                   : g.eta ? null
                   : note[g.id] ? <span className="text-[11.5px]" style={{ color: MUTE }}>{note[g.id]}</span>
                   : <button onClick={() => askEta(g.id)} className="shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium text-white" style={{ background: VIOLET }}>Ask time</button>}
@@ -200,13 +200,13 @@ export default function DashboardPage() {
       </div>
     ),
     needs: (
-        <Card title="Needs you now" accent={MAROON} right={<span className="rounded-full px-2 text-[12px] font-semibold" style={{ background: needTotal ? '#f5e6e9' : '#e9f4ec', color: needTotal ? MAROON : '#27603d' }}>{needTotal || 'All clear ✓'}</span>}>
+        <Card title="Needs you now" accent={MAROON} right={<span className="rounded-full px-2 text-[12px] font-semibold" style={{ background: needTotal ? 'var(--e-f5e6e9)' : 'var(--e-e9f4ec)', color: needTotal ? MAROON : 'var(--e-27603d)' }}>{needTotal || 'All clear ✓'}</span>}>
           <ul>
             {needs.map((x) => {
               const inner = (
                 <>
-                  <span className="flex items-center gap-2"><span aria-hidden className="w-4 text-center" style={{ color: x.n ? MAROON : '#b3acbd' }}>{x.icon}</span>{x.label}</span>
-                  <b style={{ color: x.n ? MAROON : '#b3acbd' }}>{x.n}</b>
+                  <span className="flex items-center gap-2"><span aria-hidden className="w-4 text-center" style={{ color: x.n ? MAROON : 'var(--e-b3acbd)' }}>{x.icon}</span>{x.label}</span>
+                  <b style={{ color: x.n ? MAROON : 'var(--e-b3acbd)' }}>{x.n}</b>
                 </>
               )
               const cls = 'flex items-center justify-between py-1.5 text-[13px]'
@@ -246,10 +246,10 @@ export default function DashboardPage() {
                   <Link href={`/pms/reservations/${g.id}`} className="flex items-center justify-between gap-2 py-1.5 text-[13px] no-underline hover:opacity-80" style={{ color: INK }}>
                     <span className="min-w-0 truncate"><b className="font-medium">{g.name}</b> <span style={{ color: MUTE }}>· {g.room} · {g.nights} n · {SOURCES[g.source] ?? g.source}</span></span>
                     <span className="flex shrink-0 gap-1">
-                      {g.kind === 'arrival' && g.eta && <Pill bg="#e6f3ea" fg="#27603d">{g.status === 'checked_in' ? 'checked in' : `ETA ${g.eta}`}</Pill>}
-                      {g.kind === 'arrival' && g.roomReady === false && <Pill bg="#fbe9e9" fg="#8f2a2f">room not ready</Pill>}
-                      {g.kind === 'departure' && <Pill bg="#faf0dc" fg="#7a5410">{g.status === 'checked_out' ? 'checked out' : 'departs'}</Pill>}
-                      {g.balance > 0 && <Pill bg="#fbe9e9" fg="#8f2a2f">due {money(g.balance)}</Pill>}
+                      {g.kind === 'arrival' && g.eta && <Pill bg="var(--e-e6f3ea)" fg="var(--e-27603d)">{g.status === 'checked_in' ? 'checked in' : `ETA ${g.eta}`}</Pill>}
+                      {g.kind === 'arrival' && g.roomReady === false && <Pill bg="var(--e-fbe9e9)" fg="var(--e-8f2a2f)">room not ready</Pill>}
+                      {g.kind === 'departure' && <Pill bg="var(--e-faf0dc)" fg="var(--e-7a5410)">{g.status === 'checked_out' ? 'checked out' : 'departs'}</Pill>}
+                      {g.balance > 0 && <Pill bg="var(--e-fbe9e9)" fg="var(--e-8f2a2f)">due {money(g.balance)}</Pill>}
                     </span>
                   </Link>
                 </li>
@@ -327,7 +327,7 @@ export default function DashboardPage() {
                     <span className="w-20" style={{ color: MUTE }}>{fmtDate(w.date, { weekday: 'short', day: 'numeric' })}</span>
                     <span aria-hidden>{sky(w.code).icon}</span>
                     <span>{Math.round(w.max)}° <span style={{ color: MUTE }}>/ {Math.round(w.min)}°</span></span>
-                    <span className="w-12 text-right" style={{ color: w.rain >= 40 ? '#2f7fb5' : MUTE }}>{w.rain}% 💧</span>
+                    <span className="w-12 text-right" style={{ color: w.rain >= 40 ? 'var(--e-2f7fb5)' : MUTE }}>{w.rain}% 💧</span>
                   </li>
                 ))}
               </ul>
@@ -411,7 +411,7 @@ function Movable({ id, span, first, last, dragId, setDragId, onMove, onStep, chi
       onDrop={(e) => { e.preventDefault(); setOver(false); if (dragId) onMove(dragId, id); setDragId(null) }}
     >
       <div className="absolute left-1/2 top-0 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full px-1.5 py-0.5 opacity-70 transition group-hover:opacity-100"
-        style={{ background: '#ece6f5', color: VIOLET, border: '1px solid #d8cdea' }}>
+        style={{ background: 'var(--e-ece6f5)', color: VIOLET, border: '1px solid var(--e-d8cdea)' }}>
         <button disabled={first} onClick={() => onStep(id, -1)} className={btn} aria-label="Move up">▲</button>
         <span draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); setDragId(id) }} onDragEnd={() => setDragId(null)}
           title="Drag to move" className="cursor-grab select-none px-1 text-[12px] leading-none active:cursor-grabbing" aria-hidden="true">⋮⋮</span>

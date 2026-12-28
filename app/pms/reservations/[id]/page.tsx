@@ -45,7 +45,7 @@ function billRows(folio: FolioLine[]): ({ type: 'line'; line: FolioLine } | { ty
 }
 
 // Same receipt paper as the bar POS bill.
-const PAPER = { bg: '#f4f1e4', ink: '#1d2014', mute: '#6b6a58', faint: '#a9a690', rule: '#9c9a84', paid: '#2f6b3a', refund: '#8a5a00', font: 'ui-monospace, SFMono-Regular, Menlo, monospace' }
+const PAPER = { bg: 'var(--e-f4f1e4)', ink: 'var(--e-1d2014)', mute: 'var(--e-6b6a58)', faint: 'var(--e-a9a690)', rule: 'var(--e-9c9a84)', paid: 'var(--e-2f6b3a)', refund: 'var(--e-8a5a00)', font: 'ui-monospace, SFMono-Regular, Menlo, monospace' }
 
 export default function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -182,11 +182,11 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
       <PmsTabs active="reservations" />
 
       {d.profile && (d.profile.preferences || d.profile.notes || d.profile.do_not_rebook || d.profile.language || d.profile.tags.length > 0) && (
-        <div className="mb-3 rounded-lg border border-[#8fb4ff]/25 bg-white/[0.04] px-3 py-2 text-[12.5px] text-navy/85">
+        <div className="mb-3 rounded-lg border border-[var(--e-8fb4ff)]/25 bg-[var(--e-card)]/[0.04] px-3 py-2 text-[12.5px] text-navy/85">
           <span className="mr-2 text-[11px] uppercase tracking-wide text-navy/50">Guest profile</span>
           {d.profile.do_not_rebook && <span className="mr-2 font-semibold text-red-300">Do not rebook.</span>}
           {d.profile.language && <span className="mr-2">Speaks {d.profile.language.toUpperCase()}.</span>}
-          {d.profile.tags.map((t) => <span key={t} className="mr-1 rounded bg-white/10 px-1 text-[11px]">{t}</span>)}
+          {d.profile.tags.map((t) => <span key={t} className="mr-1 rounded bg-[var(--e-card)]/10 px-1 text-[11px]">{t}</span>)}
           {d.profile.preferences && <p className="mt-0.5"><span className="text-navy/50">Preferences:</span> {d.profile.preferences}</p>}
           {d.profile.notes && <p className="mt-0.5"><span className="text-navy/50">Staff notes:</span> {d.profile.notes}</p>}
         </div>
@@ -357,12 +357,12 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                           <tr key={l.id} style={{ color: l.voided ? PAPER.faint : PAPER.mute, textDecoration: l.voided ? 'line-through' : undefined }}>
                             <td />
                             <td className="truncate pl-3" title={`Bar · ${l.description}`}>
-                              <span className="mr-1 rounded px-1 text-[9px] font-bold" style={{ background: '#e3dfcb', color: PAPER.ink }}>BAR</span>{l.description}
+                              <span className="mr-1 rounded px-1 text-[9px] font-bold" style={{ background: 'var(--e-e3dfcb)', color: PAPER.ink }}>BAR</span>{l.description}
                             </td>
                             <td className="hidden sm:table-cell" /><td className="hidden sm:table-cell" /><td className="hidden sm:table-cell" />
                             <td className="text-right">{money(Number(l.amount))}</td>
                             <td className="text-right" style={{ textDecoration: 'none' }}>
-                              {!l.voided && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                              {!l.voided && <button className="text-[10.5px] hover:underline" style={{ color: 'var(--e-a8322a)' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
                             </td>
                           </tr>
                         ))}
@@ -385,7 +385,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                       {l.kind === 'payment' ? `−${money(-l.amount)}` : l.kind === 'refund' ? `+${money(l.amount)}` : money(l.amount)}
                     </td>
                     <td className="pt-1.5 text-right" style={{ textDecoration: 'none' }}>
-                      {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                      {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[10.5px] hover:underline" style={{ color: 'var(--e-a8322a)' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
                       {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && refundLeft(l) > 0.004 && (
                         <button className="rounded-full px-2 py-0.5 text-[10.5px] font-bold hover:opacity-80" style={{ color: '#fff', background: PAPER.refund, textDecoration: 'none' }} disabled={busy} onClick={() => {
                           const v = prompt(`Refund how much to the guest's card? (max ${refundLeft(l).toFixed(2)})`, refundLeft(l).toFixed(2))
@@ -408,7 +408,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             </dl>
             <div className="ml-auto mt-2 flex max-w-[300px] items-baseline justify-between border-t-2 pt-2 text-[18px] font-bold" style={{ borderColor: PAPER.ink }}>
               <span>{d.totals.balance < -0.004 ? 'IN CREDIT' : 'BALANCE'}</span>
-              <span className="tabular-nums" style={{ color: !isOta && d.totals.balance > 0.004 ? '#8a5a00' : PAPER.ink }}>{money(Math.abs(d.totals.balance))} <span className="text-[11px] font-normal">MXN</span></span>
+              <span className="tabular-nums" style={{ color: !isOta && d.totals.balance > 0.004 ? 'var(--e-8a5a00)' : PAPER.ink }}>{money(Math.abs(d.totals.balance))} <span className="text-[11px] font-normal">MXN</span></span>
             </div>
             <p className="mt-3 text-center text-[10.5px]" style={{ color: PAPER.mute }}>
               {isOta ? `Paid via ${SOURCES[r.source] ?? r.source} · ` : ''}IVA {taxPct.iva}% · ISH {taxPct.ish}% on rooms · bar incl. IVA
@@ -417,31 +417,31 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
           {r.status !== 'cancelled' && (
             <div className="esc-paybar mt-3 border-t border-line pt-3">
               <div className="mb-2.5 flex flex-wrap items-center gap-3">
-                <div className="inline-flex overflow-hidden rounded-full border border-[#d6c9ea] bg-white">
+                <div className="inline-flex overflow-hidden rounded-full border border-[var(--e-d6c9ea)] bg-[var(--e-card)]">
                   {([['payment', 'Payment'], ['extra', 'Extra charge'], ['refund', 'Refund'], ['adjustment', 'Adjustment']] as const).map(([k, label]) => (
                     <button key={k} type="button" onClick={() => { presetFor.current = ''; setLine({ ...line, kind: k, amount: '' }) }}
-                      className={`px-3.5 py-1.5 text-[13px] ${line.kind === k ? 'bg-[#5e3d8f] text-white keep-white' : 'text-[#5b5466] hover:bg-[#ece6f5]'}`}>{label}</button>
+                      className={`px-3.5 py-1.5 text-[13px] ${line.kind === k ? 'bg-[var(--e-5e3d8f)] text-white' : 'text-[var(--e-5b5466)] hover:bg-[var(--e-ece6f5)]'}`}>{label}</button>
                   ))}
                 </div>
                 {line.kind === 'payment' && due && (
-                  <span className="text-[12px] text-[#5e3d8f]">{due.label}{due.amount > 0 ? ` · ${money(due.amount)}` : ''}</span>
+                  <span className="text-[12px] text-[var(--e-5e3d8f)]">{due.label}{due.amount > 0 ? ` · ${money(due.amount)}` : ''}</span>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="flex w-44 items-center gap-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px]">
-                  <span className="text-[#2a2333]">$</span>
+                <label className="flex w-44 items-center gap-1 rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px]">
+                  <span className="text-[var(--e-2a2333)]">$</span>
                   <input type="number" min={0} step="0.01" className="w-full bg-transparent tabular-nums outline-none" placeholder={line.kind === 'extra' && r.source !== 'walk_in' ? 'Before IVA' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
-                  <span className="text-[11px] text-[#9a93a3]">MXN</span>
+                  <span className="text-[11px] text-[var(--e-9a93a3)]">MXN</span>
                 </label>
                 {(line.kind === 'payment' || line.kind === 'refund') && (
                   <select aria-label="Method of payment" value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value })}
-                    className="rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px] text-[#2a2333] outline-none focus:border-[#5e3d8f]">
+                    className="rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px] text-[var(--e-2a2333)] outline-none focus:border-[var(--e-5e3d8f)]">
                     {PAY_METHODS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                   </select>
                 )}
                 {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
-                <input className="min-w-[160px] flex-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px] outline-none" placeholder="Note (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
-                <button className="rounded bg-[#5e3d8f] px-4 py-1.5 text-[13px] font-medium text-white keep-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
+                <input className="min-w-[160px] flex-1 rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px] outline-none" placeholder="Note (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
+                <button className="rounded bg-[var(--e-5e3d8f)] px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
                   onClick={async () => { await act({ action: 'add_line', ...line, amount: Number(line.amount) }); presetFor.current = ''; setLine({ ...line, amount: '', description: '' }) }}>
                   {line.kind === 'payment' ? 'Add payment' : line.kind === 'extra' ? 'Add charge' : line.kind === 'refund' ? 'Add refund' : 'Add adjustment'}
                 </button>
@@ -460,19 +460,19 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               {open && d.totals.balance > 0 && (<>
                 {plan && !plan.prepay_full && <button className={btnGhost} disabled={busy} onClick={() => makeLink('deposit')}>Deposit link</button>}
                 <button className={btnGhost} disabled={busy} onClick={() => makeLink('balance')}>Balance link ({money(d.totals.balance)})</button>
-                <button className={`${btnGhost} ${customLink !== null ? 'border-[#5e3d8f] text-[#5e3d8f]' : ''}`} disabled={busy}
+                <button className={`${btnGhost} ${customLink !== null ? 'border-[var(--e-5e3d8f)] text-[var(--e-5e3d8f)]' : ''}`} disabled={busy}
                   onClick={() => setCustomLink(customLink === null ? (due && due.amount > 0 ? due.amount : d.totals.balance).toFixed(2) : null)}>Other amount…</button>
               </>)}
             </div>
             {open && d.totals.balance > 0 && customLink !== null && (
               <div className="mb-3 flex flex-wrap items-center gap-2">
-                <label className="flex w-44 items-center gap-1 rounded border border-[#d6c9ea] bg-white px-2.5 py-1.5 text-[13px]">
+                <label className="flex w-44 items-center gap-1 rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px]">
                   <span>$</span>
                   <input type="number" min={0} step="0.01" max={d.totals.balance} aria-label="Amount for the payment link" autoFocus
                     className="w-full bg-transparent tabular-nums outline-none" value={customLink} onChange={(e) => setCustomLink(e.target.value)} />
-                  <span className="text-[11px] text-[#9a93a3]">MXN</span>
+                  <span className="text-[11px] text-[var(--e-9a93a3)]">MXN</span>
                 </label>
-                <button className="rounded bg-[#5e3d8f] px-3 py-1.5 text-[13px] font-medium text-white keep-white disabled:opacity-50"
+                <button className="rounded bg-[var(--e-5e3d8f)] px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-50"
                   disabled={busy || !(Number(customLink) > 0) || Number(customLink) > d.totals.balance + 0.005}
                   onClick={async () => { await makeLink('balance', Math.round(Number(customLink) * 100) / 100); setCustomLink(null) }}>Create &amp; send link</button>
                 <span className="text-[12px] text-navy/55">Up to the balance of {money(d.totals.balance)}. The link is sent to the guest by email and WhatsApp.</span>

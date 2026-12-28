@@ -1,0 +1,314 @@
+/*
+ * Escalón · D1 "Midnight Violet" (chosen 2026-12-28): the whole staff panel dark, Escalón violet as the one bright colour.
+ * Applies when Escalón is on the dark base (no data-theme="light"). The Bar POS, guest pages and login stay on the
+ * light base (see escTheme in lib/theme.ts), so they look exactly as before.
+ */
+html[data-brand='escalon']:not([data-theme='light']) {
+  --paper: 18 16 25;      /* #121019 */
+  --surface: 26 23 35;    /* #1a1723 */
+  --line: 42 37 53;       /* #2a2535 */
+  --navy: 236 235 242;    /* #ecebf2 text */
+  --clay: 169 139 240;    /* #a98bf0 violet */
+  --ink: 94 61 143;
+  --body-bg: #121019;
+  --holo-bg: #121019;
+  --card-bg: #1a1723;
+  --cal-head: #16131e;
+  --cal-room: #1a1723;
+  --ov-a: rgba(255, 255, 255, 0.08);
+  --ov-b: rgba(255, 255, 255, 0.02);
+  --ov-c: rgba(255, 255, 255, 0.06);
+  --mark-a: rgba(169, 139, 240, 0.1);
+  --mark-b: rgba(169, 139, 240, 0.4);
+  --mark-c: rgba(169, 139, 240, 0.03);
+  color-scheme: dark;
+}
+html[data-brand='escalon']:not([data-theme='light']) body { background: #121019; }
+html[data-brand='escalon']:not([data-theme='light']) ::selection { background: #a98bf0; color: #121019; }
+html[data-brand='escalon']:not([data-theme='light']) :focus-visible { outline-color: #a98bf0; }
+
+/* Side menu: near-black, violet only for the page you are on. */
+html[data-brand='escalon']:not([data-theme='light']) aside { background: #0d0b12 !important; border-color: #24202e !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-menu-band {
+  background: transparent; border-top: 1px solid #24202e; color: #8a8597;
+  font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-menu-item { color: #a29db0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-menu-item:hover { background: rgba(255, 255, 255, 0.05); color: #fff !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-menu-on { color: #fff !important; background: #221c33; box-shadow: inset 2px 0 0 #a98bf0; }
+html[data-brand='escalon']:not([data-theme='light']) aside img[src*='panel-logo-img'] { filter: invert(1) brightness(1.5); }
+html[data-brand='escalon']:not([data-theme='light']) .esc-logo .font-display { -webkit-text-fill-color: #ecebf2; }
+
+/* Page titles and section bands. */
+html[data-brand='escalon']:not([data-theme='light']) .panel-content h1:not(.flex),
+html[data-brand='escalon']:not([data-theme='light']) .esc-title { color: #ecebf2 !important; -webkit-text-fill-color: #ecebf2; }
+html[data-brand='escalon']:not([data-theme='light']) .panel-content h1:not(.flex)::after,
+html[data-brand='escalon']:not([data-theme='light']) .esc-title::after { background: #a98bf0; }
+html[data-brand='escalon']:not([data-theme='light']) .panel-content h2:not(.flex):not(.esc-band-title):not(.esc-plain):not(.sr-only) {
+  background: #1f1b2b; border-top-color: #a98bf0; color: #ecebf2 !important; -webkit-text-fill-color: #ecebf2;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-h1,
+html[data-brand='escalon']:not([data-theme='light']) .esc-kpi-v { -webkit-text-fill-color: #ecebf2; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-kpi { border-left-color: #2a2535 !important; }
+html[data-brand='escalon']:not([data-theme='light']) a.esc-kpi:hover .esc-kpi-v { color: #a98bf0 !important; -webkit-text-fill-color: #a98bf0; }
+
+/* Buttons and pills. */
+html[data-brand='escalon']:not([data-theme='light']) .esc-nav-on,
+html[data-brand='escalon']:not([data-theme='light']) .esc-nav-on * { color: #c9b6ff !important; -webkit-text-fill-color: #c9b6ff; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-nav-on { background: rgba(169, 139, 240, 0.14) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-sub-on { color: #c9b6ff !important; -webkit-text-fill-color: #c9b6ff; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-seg { background: rgba(169, 139, 240, 0.1); }
+html[data-brand='escalon']:not([data-theme='light']) .esc-seg > button { color: #c9b6ff !important; -webkit-text-fill-color: #c9b6ff; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-seg > button:hover { background: rgba(255, 255, 255, 0.06) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-seg > .esc-seg-on { background: #2a2140 !important; box-shadow: none; color: #fff !important; -webkit-text-fill-color: #fff; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-block { background: #221c33 !important; color: #c9b6ff !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-block:hover { background: #2c2442 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-menu-btn { border-color: rgba(169, 139, 240, 0.35) !important; background: rgba(169, 139, 240, 0.12) !important; color: #c9b6ff !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-choice { border-color: #2a2535 !important; color: #a29db0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-choice-on { border-color: #a98bf0 !important; background: #221c33 !important; color: #c9b6ff !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-pick { background: #221c33 !important; border-color: rgba(169, 139, 240, 0.35) !important; color: #ecebf2 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-pick b { color: #c9b6ff; }
+
+/* Calendar. */
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal,
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #2a2535 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60 { border-color: #221e2c !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-today,
+html[data-brand='escalon']:not([data-theme='light']) .esc-today * { color: #c9b6ff !important; -webkit-text-fill-color: #c9b6ff; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-today { background: #201a2e !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-price { color: #b9a8e4 !important; -webkit-text-fill-color: #b9a8e4; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-price::placeholder { color: rgba(185, 168, 228, 0.4) !important; -webkit-text-fill-color: rgba(185, 168, 228, 0.4); }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar {
+  background: #3a2f57 !important; outline-color: #4a3d6b; color: #e5dcfb !important; -webkit-text-fill-color: #e5dcfb;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='booking_com'] { box-shadow: inset 3px 0 0 #5b8fe0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='airbnb'] { box-shadow: inset 3px 0 0 #ee6f84 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='expedia'] { box-shadow: inset 3px 0 0 #e0b04a !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='direct'] { box-shadow: inset 3px 0 0 #a98bf0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar:is([data-source='walk_in'], [data-source='phone']) { box-shadow: inset 3px 0 0 #8a8597 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_in'] {
+  background: #a98bf0 !important; color: #121019 !important; -webkit-text-fill-color: #121019; box-shadow: inset 3px 0 0 #7c5cc4 !important;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_out'] {
+  background: transparent !important; color: #8a8597 !important; -webkit-text-fill-color: #8a8597; box-shadow: inset 0 0 0 1.5px #3a3448 !important;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='pending_payment'] { background: #3a2f1a !important; box-shadow: inset 0 0 0 1.5px #d9a520 !important; color: #f6e3b0 !important; -webkit-text-fill-color: #f6e3b0; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06); }
+
+/* Reservation → Online check-in box. */
+html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell { background: #1f1b2b !important; border-color: #2a2535 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell :is(button, a)[class*='border'] { background: #1a1723 !important; }
+
+/* Form fields on the dark pages. */
+html[data-brand='escalon']:not([data-theme='light']) .panel-content :is(input, select, textarea):not([type='checkbox']):not([type='radio']) { color-scheme: dark; }
+:root {
+  --e-card: #ffffff;
+  --e-1d2014: #1d2014;
+  --e-1f4f86: #1f4f86;
+  --e-27603d: #27603d;
+  --e-2a2333: #2a2333;
+  --e-2f5fb5: #2f5fb5;
+  --e-2f6b2a: #2f6b2a;
+  --e-2f6b3a: #2f6b3a;
+  --e-2f7d4f: #2f7d4f;
+  --e-2f7fb5: #2f7fb5;
+  --e-4a5a22: #4a5a22;
+  --e-4b4357: #4b4357;
+  --e-5b5466: #5b5466;
+  --e-5e3d8f: #5e3d8f;
+  --e-6b6478: #6b6478;
+  --e-6b6a58: #6b6a58;
+  --e-7a5410: #7a5410;
+  --e-7b2333: #7b2333;
+  --e-7d8a3c: #7d8a3c;
+  --e-8a4b12: #8a4b12;
+  --e-8a5a00: #8a5a00;
+  --e-8a8295: #8a8295;
+  --e-8a8296: #8a8296;
+  --e-8f2a2f: #8f2a2f;
+  --e-8fb4ff: #8fb4ff;
+  --e-9a93a3: #9a93a3;
+  --e-9c9a84: #9c9a84;
+  --e-a03338: #a03338;
+  --e-a8322a: #a8322a;
+  --e-a8721a: #a8721a;
+  --e-a9a690: #a9a690;
+  --e-b3acbd: #b3acbd;
+  --e-b8860b: #b8860b;
+  --e-c94f5a: #c94f5a;
+  --e-d6c9ea: #d6c9ea;
+  --e-d8cdea: #d8cdea;
+  --e-d9d1c4: #d9d1c4;
+  --e-e3dfcb: #e3dfcb;
+  --e-e6dff0: #e6dff0;
+  --e-e6e0d6: #e6e0d6;
+  --e-e6f3ea: #e6f3ea;
+  --e-e8f0fb: #e8f0fb;
+  --e-e9f4ec: #e9f4ec;
+  --e-ece6f5: #ece6f5;
+  --e-efefef: #efefef;
+  --e-f4f1e4: #f4f1e4;
+  --e-f5e6e9: #f5e6e9;
+  --e-f6f2fb: #f6f2fb;
+  --e-f6f8f3: #f6f8f3;
+  --e-f87171: #f87171;
+  --e-faf0dc: #faf0dc;
+  --e-faf7f0: #faf7f0;
+  --e-fbe9e9: #fbe9e9;
+  --e-fdeedd: #fdeedd;
+}
+/* Escalón D1 (dark): the same colours, flipped for the dark panel. */
+html[data-brand='escalon']:not([data-theme='light']) {
+  --e-card: #1a1723;
+  --e-1d2014: #dfe2d6;
+  --e-1f4f86: #afc7e2;
+  --e-27603d: #beddca;
+  --e-2a2333: #ecebf2;
+  --e-2f5fb5: #a1b5da;
+  --e-2f6b2a: #bddcbb;
+  --e-2f6b3a: #bbdac1;
+  --e-2f7d4f: #b4dac4;
+  --e-2f7fb5: #a1c3da;
+  --e-4a5a22: #d7e0c0;
+  --e-4b4357: #cac5d0;
+  --e-5b5466: #c4c1c9;
+  --e-5e3d8f: #8b6ad6;
+  --e-6b6478: #bebbc3;
+  --e-6b6a58: #c8c7bf;
+  --e-7a5410: #ead5b1;
+  --e-7b2333: #ff8fa3;
+  --e-7d8a3c: #cfd5b1;
+  --e-8a4b12: #e9c9ac;
+  --e-8a5a00: #f3d9a8;
+  --e-8a8295: #a29da9;
+  --e-8a8296: #a29da9;
+  --e-8f2a2f: #ddadb0;
+  --e-8fb4ff: #84a8f1;
+  --e-9a93a3: #a8a4af;
+  --e-9c9a84: #adab9d;
+  --e-a03338: #d9a8ab;
+  --e-a8322a: #dda8a5;
+  --e-a8721a: #e4cba3;
+  --e-a9a690: #b2b0a1;
+  --e-b3acbd: #b2acba;
+  --e-b8860b: #ebd49c;
+  --e-c94f5a: #ca7c83;
+  --e-d6c9ea: #2f263e;
+  --e-d8cdea: #2e263c;
+  --e-d9d1c4: #3e3930;
+  --e-e3dfcb: #3c392b;
+  --e-e6dff0: #2a2334;
+  --e-e6e0d6: #36322a;
+  --e-e6f3ea: #213126;
+  --e-e8f0fb: #1c2632;
+  --e-e9f4ec: #213025;
+  --e-ece6f5: #271f33;
+  --e-efefef: #282828;
+  --e-f4f1e4: #333020;
+  --e-f5e6e9: #331f23;
+  --e-f6f2fb: #241b2f;
+  --e-f6f8f3: #272b20;
+  --e-f87171: #ea7c7c;
+  --e-faf0dc: #362e1f;
+  --e-faf7f0: #302a1b;
+  --e-fbe9e9: #321c1c;
+  --e-fdeedd: #352a1e;
+}
+/* Generated: Soirée-blue utility colours on the dark pages, turned to Escalón D1 violet. */
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#050b1f\]\/60 { background-color: rgba(17, 14, 22, 0.6) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#0d1424\] { background-color: rgba(23, 20, 29, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#0d1938\]\/40 { background-color: rgba(32, 27, 42, 0.4) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#0d1938\]\/60 { background-color: rgba(32, 27, 42, 0.6) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#0d1938\]\/70 { background-color: rgba(32, 27, 42, 0.7) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#0e1a3d\] { background-color: rgba(35, 29, 46, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#13234d\] { background-color: rgba(45, 38, 58, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#14213d\] { background-color: rgba(39, 33, 48, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#14213d\]\/40 { background-color: rgba(39, 33, 48, 0.4) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#14213d\]\/45 { background-color: rgba(39, 33, 48, 0.45) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#16285c\]\/50 { background-color: rgba(54, 45, 69, 0.5) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#16285c\]\/60 { background-color: rgba(54, 45, 69, 0.6) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#16285c\]\/70 { background-color: rgba(54, 45, 69, 0.7) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#1d3a78\] { background-color: rgba(70, 59, 90, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#1f2848\] { background-color: rgba(50, 44, 59, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#1f4fa3\] { background-color: rgba(82, 41, 153, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#2456b8\] { background-color: rgba(93, 47, 173, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#4678f0\]\/35 { background-color: rgba(136, 83, 227, 0.35) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#4a7fe0\] { background-color: rgba(132, 85, 213, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#5b95f5\]\/10 { background-color: rgba(151, 103, 233, 0.1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#5b95f5\]\/15 { background-color: rgba(151, 103, 233, 0.15) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#5b95f5\]\/20 { background-color: rgba(151, 103, 233, 0.2) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#8fb4ff\] { background-color: rgba(186, 151, 247, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#8fb4ff\]\/15 { background-color: rgba(186, 151, 247, 0.15) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#8fb4ff\]\/25 { background-color: rgba(186, 151, 247, 0.25) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#8fb4ff\]\/\[\.035\] { background-color: rgba(186, 151, 247, 0.035) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#e3e8f4\] { background-color: rgba(234, 228, 243, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#e3edff\] { background-color: rgba(238, 229, 253, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#e8eef0\] { background-color: rgba(235, 233, 239, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#eaf1fd\] { background-color: rgba(241, 235, 252, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#eef0f4\] { background-color: rgba(240, 238, 244, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#f3f5f8\] { background-color: rgba(245, 243, 248, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#f3f7ff\] { background-color: rgba(248, 244, 254, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .bg-\[\#f6f8fb\] { background-color: rgba(248, 246, 251, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#0e1a3d\] { border-color: rgba(35, 29, 46, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#2456b8\] { border-color: rgba(93, 47, 173, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#5b95f5\]\/40 { border-color: rgba(151, 103, 233, 0.4) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#5b95f5\]\/50 { border-color: rgba(151, 103, 233, 0.5) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#8fb4ff\] { border-color: rgba(186, 151, 247, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#8fb4ff\]\/10 { border-color: rgba(186, 151, 247, 0.1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#8fb4ff\]\/15 { border-color: rgba(186, 151, 247, 0.15) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#8fb4ff\]\/20 { border-color: rgba(186, 151, 247, 0.2) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#8fb4ff\]\/25 { border-color: rgba(186, 151, 247, 0.25) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#8fb4ff\]\/30 { border-color: rgba(186, 151, 247, 0.3) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#8fb4ff\]\/50 { border-color: rgba(186, 151, 247, 0.5) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#c9d9f7\] { border-color: rgba(219, 204, 244, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#cddcf7\] { border-color: rgba(221, 208, 244, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#d6e2f8\] { border-color: rgba(227, 217, 245, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#dde2ea\] { border-color: rgba(226, 222, 233, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#e4e8ef\] { border-color: rgba(232, 229, 238, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#e6e9f0\] { border-color: rgba(234, 231, 239, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-\[\#eef0f4\] { border-color: rgba(240, 238, 244, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .border-l-\[\#8fb4ff\]\/30 { border-left-color: rgba(186, 151, 247, 0.3) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .divide-\[\#8fb4ff\]\/10 > * + * { border-color: rgba(186, 151, 247, 0.1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .divide-\[\#8fb4ff\]\/15 > * + * { border-color: rgba(186, 151, 247, 0.15) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .focus\:border-\[\#8fb4ff\]\/60:focus { border-color: rgba(186, 151, 247, 0.6) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .hover\:bg-\[\#0d1938\]\/60:hover { background-color: rgba(32, 27, 42, 0.6) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .hover\:bg-\[\#5b95f5\]\/15:hover { background-color: rgba(151, 103, 233, 0.15) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .hover\:bg-\[\#f3f7ff\]:hover { background-color: rgba(248, 244, 254, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .hover\:border-\[\#8fb4ff\]\/50:hover { border-color: rgba(186, 151, 247, 0.5) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .hover\:text-\[\#14213d\]:hover { color: rgba(39, 33, 48, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .hover\:text-\[\#475467\]:hover { color: rgba(83, 71, 103, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .outline-\[\#8fb4ff\]\/50 { outline-color: rgba(186, 151, 247, 0.5) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .placeholder\:text-\[\#8ea3cf\]::placeholder { color: rgba(167, 147, 202, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .ring-\[\#8fb4ff\]\/60 { --tw-ring-color: rgba(186, 151, 247, 0.6) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#0b1633\] { color: rgba(29, 24, 38, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#0b1a3a\] { color: rgba(32, 26, 43, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#0d1424\] { color: rgba(23, 20, 29, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#14213d\] { color: rgba(39, 33, 48, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#14264f\] { color: rgba(47, 39, 60, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#1b2a3d\] { color: rgba(42, 38, 50, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#1d3a78\] { color: rgba(70, 59, 90, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#1d4ed8\] { color: rgba(101, 43, 202, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#2456b8\] { color: rgba(93, 47, 173, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#475467\] { color: rgba(83, 71, 103, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#5b6b8c\] { color: rgba(110, 95, 136, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#5ec2ff\] { color: rgba(156, 106, 243, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#7b8aa8\] { color: rgba(140, 126, 165, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#8dacff\] { color: rgba(185, 150, 246, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#8ea3cf\] { color: rgba(167, 147, 202, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#8fb4ff\] { color: rgba(186, 151, 247, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#9fb3dc\] { color: rgba(183, 164, 215, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#9fb3dc\]\/50 { color: rgba(183, 164, 215, 0.5) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#9fb3dc\]\/60 { color: rgba(183, 164, 215, 0.6) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#9fb3dc\]\/70 { color: rgba(183, 164, 215, 0.7) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#9fb3dc\]\/80 { color: rgba(183, 164, 215, 0.8) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#9fb8ca\] { color: rgba(176, 162, 199, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#a9c3ff\] { color: rgba(202, 175, 249, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#a9c6ff\] { color: rgba(202, 175, 249, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#b7c9d8\] { color: rgba(196, 185, 214, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#b9c9ee\] { color: rgba(205, 189, 234, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#c9d6f0\] { color: rgba(216, 204, 237, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#cfdcff\] { color: rgba(226, 211, 251, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#cfdcff\]\/80 { color: rgba(226, 211, 251, 0.8) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#dbe5f1\] { color: rgba(228, 221, 239, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#eaf0fb\] { color: rgba(241, 235, 250, 1) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .text-\[\#f1f4f9\] { color: rgba(244, 242, 248, 1) !important; }

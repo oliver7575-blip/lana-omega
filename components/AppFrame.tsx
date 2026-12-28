@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import LiveRefresh from './LiveRefresh'
 import EnableNotifications from './EnableNotifications'
 import WaitlistCalendar from './WaitlistCalendar'
-import { setTheme, syncThemeFromAccount, useTheme } from '@/lib/theme'
+import { applyEscalonTheme, setTheme, syncThemeFromAccount, useTheme } from '@/lib/theme'
 import { HOLO_BG } from '@/components/cloudbeds/ui'
 import {
   AlertIcon,
@@ -56,6 +56,8 @@ interface ShellInfo {
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  // Escalón: moving between the panel (dark) and the Bar POS (light base) switches the base on the way.
+  useEffect(() => { if (document.documentElement.dataset.brand === 'escalon') applyEscalonTheme(pathname) }, [pathname])
   const router = useRouter()
   const [info, setInfo] = useState<ShellInfo | null>(null)
   // Last menu seen in this browser, shown at once on the next page load (no flash of another hotel's menu).
@@ -84,11 +86,10 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
           const brand = (j as { brand?: string }).brand ?? ''
           if (brand) document.documentElement.dataset.brand = brand
           else delete document.documentElement.dataset.brand
-          // Escalón's Violeta look is light only (the theme switch is hidden for it).
-          if (brand === 'escalon' && document.documentElement.dataset.theme !== 'light') {
-            document.documentElement.dataset.theme = 'light'
-            window.dispatchEvent(new Event('soiree-theme'))
-          } else if (brand !== 'escalon') {
+          // Escalón: dark D1 panel, light base kept for the Bar POS (the theme switch is hidden for it).
+          if (brand === 'escalon') {
+            applyEscalonTheme(window.location.pathname)
+          } else {
             // Back from Escalón to another hotel: the staff member's own Dark / Light choice again.
             let saved = 'dark'
             try { saved = localStorage.getItem('theme') === 'light' ? 'light' : 'dark' } catch {}

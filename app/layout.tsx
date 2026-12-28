@@ -2,6 +2,7 @@ import './globals.css'
 import './theme-light.css'
 import './brand-lalo.css'
 import './brand-escalon.css'
+import './brand-escalon-dark.css'
 import { Bodoni_Moda, Fraunces, Inter, Playfair_Display, Tenor_Sans, Work_Sans } from 'next/font/google'
 import { headers } from 'next/headers'
 import AppFrame from '@/components/AppFrame'
@@ -40,7 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <meta name="apple-mobile-web-app-title" content={icon === 'lalo' ? 'Lalo' : 'Soirée'} />
         <meta name="theme-color" content={icon === 'lalo' ? '#0f2d1e' : '#141418'} />
         {/* Apply the saved theme before the first paint so there is no flash. */}
-        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.dataset.theme='light';var b=localStorage.getItem('brand');if(location.hostname.indexOf('escalon')>-1)b='escalon';if(b)document.documentElement.dataset.brand=b;if(b==='escalon')document.documentElement.dataset.theme='light'}catch(e){}" }} />
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.dataset.theme='light';var b=localStorage.getItem('brand');if(location.hostname.indexOf('escalon')>-1)b='escalon';if(b)document.documentElement.dataset.brand=b;if(b==='escalon'){if(/^\/(pos|checkin|book|pay|cleaner|factura|login|forgot-password|reset-password|signup|auth|resend-confirmation|widget-test)(\/|$)/.test(location.pathname))document.documentElement.dataset.theme='light';else delete document.documentElement.dataset.theme}}catch(e){}" }} />
       </head>
       <body className={`${inter.variable} ${playfair.variable} ${fraunces.variable} ${bodoni.variable} ${workSans.variable} ${tenor.variable} font-body`}>
         {bookingDomain ? children : <AppFrame>{children}</AppFrame>}

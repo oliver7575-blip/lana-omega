@@ -72,13 +72,13 @@ export default function PanelLogoSettings() {
             <button key={k} type="button" role="radio" aria-checked={mode === k} disabled={busy || (k !== 'name' && !logo)}
               title={k !== 'name' && !logo ? 'Upload a logo first' : undefined}
               onClick={() => mode !== k && save({ mode: k })}
-              style={{ border: 'none', borderRadius: 999, padding: '5px 14px', fontSize: 13, cursor: 'pointer', background: mode === k ? '#5e3d8f' : 'transparent', color: mode === k ? '#fff' : 'inherit', opacity: k !== 'name' && !logo ? 0.4 : 1 }}>
+              style={{ border: 'none', borderRadius: 999, padding: '5px 14px', fontSize: 13, cursor: 'pointer', background: mode === k ? 'var(--e-5e3d8f)' : 'transparent', color: mode === k ? '#fff' : 'inherit', opacity: k !== 'name' && !logo ? 0.4 : 1 }}>
               {l}
             </button>
           ))}
         </span>
       </div>
-      {err && <p style={{ color: '#f87171', fontSize: 13, marginTop: 8 }}>{err}</p>}
+      {err && <p style={{ color: 'var(--e-f87171)', fontSize: 13, marginTop: 8 }}>{err}</p>}
     </section>
   )
 }

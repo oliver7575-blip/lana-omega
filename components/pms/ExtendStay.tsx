@@ -54,50 +54,50 @@ export default function ExtendStay({ reservationId, isOta, onDone }: { reservati
 
   return (
     <div className="relative" ref={box}>
-      <button className={`${btnGhost} ${open ? 'border-[#5e3d8f] bg-[#ece6f5] text-[#5e3d8f]' : ''}`} onClick={() => setOpen(!open)}>Extend</button>
+      <button className={`${btnGhost} ${open ? 'border-[var(--e-5e3d8f)] bg-[var(--e-ece6f5)] text-[var(--e-5e3d8f)]' : ''}`} onClick={() => setOpen(!open)}>Extend</button>
       {open && (
-        <div className="absolute right-0 top-full z-30 mt-1.5 w-[300px] rounded border border-[#5e3d8f] bg-white p-3 text-[13px] text-[#2a2333] shadow-sm">
-          {!q && !err && <p className="text-[12px] text-[#8a8296]">Checking…</p>}
+        <div className="absolute right-0 top-full z-30 mt-1.5 w-[300px] rounded border border-[var(--e-5e3d8f)] bg-[var(--e-card)] p-3 text-[13px] text-[var(--e-2a2333)] shadow-sm">
+          {!q && !err && <p className="text-[12px] text-[var(--e-8a8296)]">Checking…</p>}
           {q && (q.maxUntil <= q.from ? (
-            <p className="text-[12px] text-[#8a5a00]">{q.stop ?? 'Nothing free after this stay.'} Move the guest to another room first.</p>
+            <p className="text-[12px] text-[var(--e-8a5a00)]">{q.stop ?? 'Nothing free after this stay.'} Move the guest to another room first.</p>
           ) : (<>
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
               <label htmlFor="extend-until">Stay until</label>
-              <input id="extend-until" type="date" className="rounded border border-[#d6c9ea] px-1.5 py-0.5 text-[13px]"
+              <input id="extend-until" type="date" className="rounded border border-[var(--e-d6c9ea)] px-1.5 py-0.5 text-[13px]"
                 min={new Date(Date.parse(q.from + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)} max={q.maxUntil}
                 value={q.until} onChange={(e) => e.target.value && fetchQuote(e.target.value)} />
-              <span className="text-[12px] text-[#2f6b2a]">{q.room ? `${q.room} free` : 'free'}</span>
+              <span className="text-[12px] text-[var(--e-2f6b2a)]">{q.room ? `${q.room} free` : 'free'}</span>
             </div>
             <div className="max-h-[220px] overflow-y-auto">
               {q.nights.map((n, i) => (
                 <div key={n.night} className="grid grid-cols-[1fr_100px] items-center py-0.5">
-                  <span>{day(n.night)}{n.gross != null && Math.abs(Number(prices[i]) - n.gross) > 0.004 && <span className="ml-1 text-[11px] text-[#8a8296]">was {money(n.gross)}</span>}</span>
+                  <span>{day(n.night)}{n.gross != null && Math.abs(Number(prices[i]) - n.gross) > 0.004 && <span className="ml-1 text-[11px] text-[var(--e-8a8296)]">was {money(n.gross)}</span>}</span>
                   <input type="number" min={0} step="0.01" aria-label={`Price for ${day(n.night)}`} value={prices[i] ?? ''} placeholder="Price"
                     onChange={(e) => setPrices(prices.map((p, j) => (j === i ? e.target.value : p)))}
-                    className={`rounded border px-2 py-0.5 text-right tabular-nums outline-none ${n.gross == null || Math.abs(Number(prices[i]) - n.gross) > 0.004 ? 'border-[#5e3d8f] bg-[#f6f2fb] text-[#5e3d8f]' : 'border-[#d6c9ea]'}`} />
+                    className={`rounded border px-2 py-0.5 text-right tabular-nums outline-none ${n.gross == null || Math.abs(Number(prices[i]) - n.gross) > 0.004 ? 'border-[var(--e-5e3d8f)] bg-[var(--e-f6f2fb)] text-[var(--e-5e3d8f)]' : 'border-[var(--e-d6c9ea)]'}`} />
                 </div>
               ))}
             </div>
-            <div className="mt-1.5 flex items-center justify-between border-t border-[#d6c9ea] pt-1.5">
-              <span className="text-[12px] text-[#8a8296]">
+            <div className="mt-1.5 flex items-center justify-between border-t border-[var(--e-d6c9ea)] pt-1.5">
+              <span className="text-[12px] text-[var(--e-8a8296)]">
                 {changed
-                  ? <span className="text-[#5e3d8f]">Custom price · <button className="underline" onClick={() => setPrices(q.nights.map((n) => (n.gross ?? '').toString()))}>reset</button></span>
+                  ? <span className="text-[var(--e-5e3d8f)]">Custom price · <button className="underline" onClick={() => setPrices(q.nights.map((n) => (n.gross ?? '').toString()))}>reset</button></span>
                   : `${q.plan ?? 'Rate'} · ${q.factor > 0 ? 'incl. IVA + ISH' : 'no taxes'}`}
               </span>
               <b className="tabular-nums">+{money(Math.round(total * 100) / 100)}</b>
             </div>
             {q.maxUntil < new Date(Date.parse(q.from + 'T00:00:00Z') + 59 * 86400000).toISOString().slice(0, 10) && q.stop && (
-              <p className="mt-1 text-[11px] text-[#8a8296]">Latest: {day(q.maxUntil)} · {q.stop.replace(/\d{4}-\d{2}-\d{2}/, (m) => day(m))}</p>
+              <p className="mt-1 text-[11px] text-[var(--e-8a8296)]">Latest: {day(q.maxUntil)} · {q.stop.replace(/\d{4}-\d{2}-\d{2}/, (m) => day(m))}</p>
             )}
-            {isOta && <p className="mt-1 text-[11px] text-[#8a5a00]">Change the booking on the platform too, or its next update undoes this.</p>}
+            {isOta && <p className="mt-1 text-[11px] text-[var(--e-8a5a00)]">Change the booking on the platform too, or its next update undoes this.</p>}
             <div className="mt-2 flex justify-end gap-2">
-              <button className="rounded border border-[#d6c9ea] px-2.5 py-1 text-[12px]" onClick={() => setOpen(false)}>Cancel</button>
-              <button className="rounded bg-[#5e3d8f] px-3 py-1 text-[12px] font-medium text-white keep-white disabled:opacity-50" disabled={busy || !canGo} onClick={extend}>
+              <button className="rounded border border-[var(--e-d6c9ea)] px-2.5 py-1 text-[12px]" onClick={() => setOpen(false)}>Cancel</button>
+              <button className="rounded bg-[var(--e-5e3d8f)] px-3 py-1 text-[12px] font-medium text-white disabled:opacity-50" disabled={busy || !canGo} onClick={extend}>
                 {busy ? 'Extending…' : 'Extend'}
               </button>
             </div>
           </>))}
-          {err && <p className="mt-1.5 text-[12px] text-[#a8322a]">{err}</p>}
+          {err && <p className="mt-1.5 text-[12px] text-[var(--e-a8322a)]">{err}</p>}
         </div>
       )}
     </div>
