@@ -150,6 +150,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   }, [focus, pinned])
 
   // Guest-facing pages (booking page, payment pages) never show the staff panel.
+  // Reservation slip opened as a popup over the calendar: just the page, no side menu.
+  if (pathname.startsWith('/pms/reservations/') && pathname.endsWith('/popup')) return <div className="panel-content min-h-screen p-4">{children}</div>
   if (pathname.startsWith('/login') || pathname.startsWith('/cleaner') || pathname.startsWith('/book/') || pathname.startsWith('/pay/') || pathname.startsWith('/checkin/') || pathname.startsWith('/factura/') || pathname.startsWith('/pms/invoices/')) return <>{children}</>
 
   if (bare) {

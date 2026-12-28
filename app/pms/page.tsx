@@ -137,6 +137,26 @@ export default function PmsCalendarPage() {
   }, [from, today])
   useEffect(load, [load])
 
+  // A booking opens as a popup over the calendar; an action in it saves, closes it and refreshes the calendar.
+  const [popupId, setPopupId] = useState<string | null>(null)
+  const [popNote, setPopNote] = useState<string | null>(null)
+  useEffect(() => {
+    function onMsg(e: MessageEvent) {
+      if (e.origin !== window.location.origin || (e.data as { type?: string })?.type !== 'esc-res-done') return
+      setPopupId(null); load()
+      setPopNote(String((e.data as { note?: string }).note ?? 'Saved'))
+    }
+    window.addEventListener('message', onMsg)
+    return () => window.removeEventListener('message', onMsg)
+  }, [load])
+  useEffect(() => { if (!popNote) return; const t = setTimeout(() => setPopNote(null), 6000); return () => clearTimeout(t) }, [popNote])
+  useEffect(() => {
+    if (!popupId) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPopupId(null); load() } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [popupId, load])
+
   const winFrom = data?.from ?? from
   // 10 / 20 / 30-day view: the day columns are sized so that many days fill the screen (remembered on this device).
   const [span, setSpan] = useState<number>(() => { try { const v = Number(localStorage.getItem('esc-cal-span')); return VIEWS.includes(v as 10) ? v : 20 } catch { return 20 } })
@@ -252,7 +272,7 @@ export default function PmsCalendarPage() {
       <a key={key} href={`/pms/reservations/${b.reservationId}`}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
-        onClick={(e) => { if (suppressClick.current) e.preventDefault() }}
+        onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (!suppressClick.current) setPopupId(b.reservationId) }}
         onPointerDown={(e) => {
           if (!movable || e.button !== 0) return
           const rect = e.currentTarget.getBoundingClientRect()
@@ -505,6 +525,20 @@ export default function PmsCalendarPage() {
       {move && data && (
         <MoveDialog target={move} roomTypes={data.roomTypes} rooms={data.rooms}
           onClose={() => setMove(null)} onDone={() => { setMove(null); load() }} />
+      )}
+      {popupId && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 md:p-6" onClick={() => { setPopupId(null); load() }}>
+          <div className="relative flex h-[88vh] w-full max-w-[980px] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-[12px]">
+              <a href={`/pms/reservations/${popupId}`} className="text-navy/60 no-underline hover:text-navy">Open full page ↗</a>
+              <button onClick={() => { setPopupId(null); load() }} className="rounded px-2 py-0.5 text-[16px] leading-none text-navy/70 hover:bg-white/10" aria-label="Close">×</button>
+            </div>
+            <iframe src={`/pms/reservations/${popupId}/popup`} title="Reservation" className="min-h-0 w-full flex-1 border-0" />
+          </div>
+        </div>
+      )}
+      {popNote && (
+        <div className="fixed bottom-5 left-1/2 z-[95] -translate-x-1/2 rounded-md border border-line bg-surface px-4 py-2 text-[13px] text-navy shadow-lg">✓ {popNote}</div>
       )}
     </div>
   )

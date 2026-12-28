@@ -2,6 +2,7 @@
 
 import FacturaLinkPanel from '@/components/pms/FacturaLinkPanel'
 import { Fragment, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import InvoicesPanel from '@/components/pms/InvoicesPanel'
 import OnlineCheckinPanel from '@/components/pms/OnlineCheckinPanel'
 import ExtendStay from '@/components/pms/ExtendStay'
@@ -47,8 +48,20 @@ function billRows(folio: FolioLine[]): ({ type: 'line'; line: FolioLine } | { ty
 // Same receipt paper as the bar POS bill.
 const PAPER = { bg: '#f4f1e4', ink: '#1d2014', mute: '#6b6a58', faint: '#a9a690', rule: '#9c9a84', paid: '#2f6b3a', refund: '#8a5a00', font: 'ui-monospace, SFMono-Regular, Menlo, monospace' }
 
+// What the calendar says after an action taken in the popup.
+const NOTE: Record<string, string> = {
+  check_in: 'Checked in', check_out: 'Checked out', undo_check_in: 'Check-in undone', check_back_in: 'Checked back in', no_show: 'Marked as no-show',
+  cancel: 'Reservation cancelled', assign_room: 'Room changed', edit: 'Reservation saved', void_line: 'Line voided', stripe_refund: 'Refund sent',
+  add_line: 'Added to the bill', charge_card: 'Card charged', forget_card: 'Card removed',
+}
+
 export default function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  // Opened as a popup over the calendar: every action saves, then closes the popup and refreshes the calendar.
+  const popup = (usePathname() ?? '').endsWith('/popup')
+  const done = useCallback((note: string) => {
+    if (popup && window.parent !== window) window.parent.postMessage({ type: 'esc-res-done', note }, window.location.origin)
+  }, [popup])
   const today = useMemo(() => hotelToday(), [])
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -76,7 +89,9 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
       // Send it straight away to the email and WhatsApp on file.
       try {
         const s = await api<{ channels: string[]; problems: string[] }>(`/api/pms/reservations/${id}`, { method: 'PATCH', body: JSON.stringify({ action: 'send_pay_link', request_id: r.request.id }) })
-        setLinkMsg(`${made} — ${s.channels.length ? `sent by ${s.channels.join(' and ')}` : 'not sent'}.${s.problems.length ? ` Not sent: ${s.problems.join('; ')}.` : ''}`)
+        const msg = `${made} — ${s.channels.length ? `sent by ${s.channels.join(' and ')}` : 'not sent'}.${s.problems.length ? ` Not sent: ${s.problems.join('; ')}.` : ''}`
+        setLinkMsg(msg)
+        if (s.channels.length && !s.problems.length) done(msg)
       } catch (e) {
         setLinkMsg(`${made} — could not send it: ${(e as Error).message}. Copy it and send it to the guest.`)
       }
@@ -116,6 +131,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
       await api(`/api/pms/reservations/${id}`, { method: 'PATCH', body: JSON.stringify({ today, ...body }) })
       setEdit(null)
       load()
+      done(NOTE[String(body.action)] ?? 'Saved')
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -201,7 +217,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         <StatusPill status={r.status} />
         <span className="text-[12px] text-navy/55">{SOURCES[r.source] ?? r.source}{r.channel_booking_id ? ` · ${r.channel_booking_id}` : ''}</span>
         <div className="ml-auto flex flex-wrap gap-2">
-          {(r.status === 'confirmed' || r.status === 'checked_in') && <ExtendStay reservationId={r.id} isOta={['booking_com', 'airbnb', 'expedia'].includes(r.source)} onDone={load} />}
+          {(r.status === 'confirmed' || r.status === 'checked_in') && <ExtendStay reservationId={r.id} isOta={['booking_com', 'airbnb', 'expedia'].includes(r.source)} onDone={() => { load(); done('Stay extended') }} />}
           {r.status === 'confirmed' && <button className={btn} disabled={busy || r.check_in > today} title={r.check_in > today ? 'Check-in date has not arrived yet' : ''} onClick={() => act({ action: 'check_in' })}>Check in</button>}
           {r.status === 'checked_in' && (
             <button className={btn} disabled={busy}
