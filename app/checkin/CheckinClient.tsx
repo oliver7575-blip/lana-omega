@@ -134,7 +134,6 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
               <a href={MAPS} target="_blank" rel="noopener noreferrer" className="ck-btn">{t.maps}</a>
               <a {...chat} className="ck-btn ck-btn-line">{t.lana}</a>
             </div>
-            {airbnb && <p className="ck-small">{t.airbnbOptional}</p>}
             <p className="ck-small"><button type="button" className="ck-link" onClick={() => { moved.current = true; setDone(false) }}>{t.change}</button></p>
           </div>
         ) : (
