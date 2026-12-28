@@ -301,19 +301,19 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='pendi
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06); background: #2a2242; }
 /* Calendar on cream paper with a clear day grid; the violet booking bars sit on top. */
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal {
-  --navy: 42 35 51; --paper: 235 227 210; --surface: 227 218 198; --line: 205 191 163; --clay: 94 61 143;
-  background: #ebe3d2; border-color: #cdbfa3 !important; color: #2a2333; color-scheme: light;
+  --navy: 42 35 51; --paper: 209 197 171; --surface: 200 188 162; --line: 185 172 145; --clay: 94 61 143;
+  background: #d1c5ab; border-color: #ad9f84 !important; color: #2a2333; color-scheme: light;
 }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface\/60 { background-color: #e3dac6 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { background: #e5dcc9 !important; box-shadow: 1px 0 0 #cdbfa3 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #d3c7ae !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface\/60 { background-color: #c8bca2 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { background: #cabea4 !important; box-shadow: 1px 0 0 #ad9f84 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #b9ac91 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .text-white:not(.esc-bar) { color: #2a2333 !important; -webkit-text-fill-color: #2a2333; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.03\] { background-color: #e8e0ce !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.02\] { background-color: #e7dfcd !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .hover\:bg-white\/5:hover { background-color: #e0d6c1 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.03\] { background-color: #cdc1a7 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.02\] { background-color: #ccc0a6 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .hover\:bg-white\/5:hover { background-color: #c5b99e !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-price { color: #5e3d8f !important; -webkit-text-fill-color: #5e3d8f; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .text-amber-200 { color: #9a6a00 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today { background: #e1d6ef !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today { background: #c3b8cf !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today * { color: #5e3d8f !important; -webkit-text-fill-color: #5e3d8f; }
 
 /* Reservation → Online check-in box. */
