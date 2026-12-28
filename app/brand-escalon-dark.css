@@ -289,21 +289,14 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-today * { color: #c9b6
 html[data-brand='escalon']:not([data-theme='light']) .esc-today { background: #201a2e !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-price { color: #b9a8e4 !important; -webkit-text-fill-color: #b9a8e4; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-price::placeholder { color: rgba(185, 168, 228, 0.4) !important; -webkit-text-fill-color: rgba(185, 168, 228, 0.4); }
-/* Booking bars: the colour of their source (as in the legend); checked-in guests deep violet. */
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar {
-  background: #6a6577 !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) !important;
-}
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='booking_com'] { background: #2f63c4 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='airbnb'] { background: #d0566a !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='expedia'] { background: #c4921c !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='direct'] { background: #33896a !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar:is([data-source='walk_in'], [data-source='phone']) { background: #7d6fb8 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_in'] {
-  background: #3b2170 !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff; box-shadow: inset 0 0 0 1px #8f6fe0, 0 1px 2px rgba(0, 0, 0, 0.3) !important;
-}
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_out'] {
-  opacity: 0.45; box-shadow: none !important;
-}
+/* Booking bars (option 2): soft violet, a thin left stripe in the source colour; checked-in guests deep violet with the IN badge. */
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar { --src: #b0a6d8; background: #54457f !important; color: #f1edf7 !important; -webkit-text-fill-color: #f1edf7; box-shadow: inset 3px 0 0 var(--src) !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='booking_com'] { --src: #6f9cf0; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='airbnb'] { --src: #f07a90; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='expedia'] { --src: #e6b84f; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='direct'] { --src: #5fbf95; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_in'] { background: #2a1656 !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff; box-shadow: inset 3px 0 0 var(--src), inset 0 0 0 1px #9b7ff0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_out'] { opacity: 0.45; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='pending_payment'] { background: #3a2f1a !important; box-shadow: inset 0 0 0 1.5px #d9a520 !important; color: #f6e3b0 !important; -webkit-text-fill-color: #f6e3b0; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06); background: #2a2242; }
 /* Lighter calendar grid so the bars stand out. */
@@ -352,3 +345,9 @@ html[data-brand='escalon']:not([data-theme='light']) .legacy-dark th,
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark td { border-bottom-color: #3b3152; }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark pre,
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark code { background: #1d1730; color: #ecebf2; }
+/* Calendar legend: the same colours as the bar edges. */
+html[data-brand='escalon']:not([data-theme='light']) .esc-leg { background: #b0a6d8 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='booking_com'] { background: #6f9cf0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='airbnb'] { background: #f07a90 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='expedia'] { background: #e6b84f !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='direct'] { background: #5fbf95 !important; }

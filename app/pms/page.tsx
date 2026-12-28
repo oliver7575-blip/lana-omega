@@ -361,7 +361,7 @@ export default function PmsCalendarPage() {
               }}>⟳ Full sync</button>
           <span className={`flex gap-2 text-[11px] text-navy/55 ${pick ? 'invisible' : ''} whitespace-nowrap`}>
             {Object.entries({ direct: 'Direct', booking_com: 'Booking.com', airbnb: 'Airbnb', expedia: 'Expedia', walk_in: 'Walk-in/phone' }).map(([k, l]) => (
-              <span key={k} className="flex items-center gap-1"><span className={`inline-block h-2 w-3 rounded-sm ${SOURCE_BAR[k]}`} />{l}</span>
+              <span key={k} className="flex items-center gap-1"><span data-source={k} className={`esc-leg inline-block h-2 w-3 rounded-sm ${SOURCE_BAR[k]}`} />{l}</span>
             ))}
           </span>
         </span>
@@ -440,7 +440,7 @@ export default function PmsCalendarPage() {
           </div>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-navy/45">Click a check-in day, then the check-out day, then Continue for a reservation (preselected) or pick Block room first. Grey striped bars are blocked dates — click one to remove it. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). Green outline = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
+      <p className="mt-2 text-[11px] text-navy/45">Click a check-in day, then the check-out day, then Continue for a reservation (preselected) or pick Block room first. Grey striped bars are blocked dates — click one to remove it. Drag a booking to another room, room type or day to move it. The number in each room-type row is the minimum nights for arrivals that day (click to change). The coloured edge shows where the booking came from; dark violet with IN = checked in; amber outline = waiting for online payment (released after 40 min if unpaid); faded = checked out.</p>
       {choice && data && (() => {
         const n = nightsBetween(choice.checkIn, choice.checkOut)
         const room = data.rooms.find((r) => r.id === choice.roomId)
