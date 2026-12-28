@@ -301,19 +301,19 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='pendi
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06); background: #2a2242; }
 /* Calendar on cream paper with a clear day grid; the violet booking bars sit on top. */
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal {
-  --navy: 42 35 51; --paper: 247 243 233; --surface: 238 231 216; --line: 214 202 178; --clay: 94 61 143;
-  background: #f7f3e9; border-color: #d6cab2 !important; color: #2a2333; color-scheme: light;
+  --navy: 42 35 51; --paper: 235 227 210; --surface: 227 218 198; --line: 205 191 163; --clay: 94 61 143;
+  background: #ebe3d2; border-color: #cdbfa3 !important; color: #2a2333; color-scheme: light;
 }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface\/60 { background-color: #eee7d8 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { background: #efe8d8 !important; box-shadow: 1px 0 0 #d6cab2 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #ddd2bc !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface\/60 { background-color: #e3dac6 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { background: #e5dcc9 !important; box-shadow: 1px 0 0 #cdbfa3 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #d3c7ae !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .text-white:not(.esc-bar) { color: #2a2333 !important; -webkit-text-fill-color: #2a2333; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.03\] { background-color: #f1ebde !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.02\] { background-color: #f2ede1 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .hover\:bg-white\/5:hover { background-color: #ece4d2 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.03\] { background-color: #e8e0ce !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.02\] { background-color: #e7dfcd !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .hover\:bg-white\/5:hover { background-color: #e0d6c1 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-price { color: #5e3d8f !important; -webkit-text-fill-color: #5e3d8f; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .text-amber-200 { color: #9a6a00 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today { background: #e7def6 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today { background: #e1d6ef !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today * { color: #5e3d8f !important; -webkit-text-fill-color: #5e3d8f; }
 
 /* Reservation → Online check-in box. */
@@ -391,3 +391,14 @@ html[data-brand='escalon']:not([data-theme='light']) .rounded-full:not(:empty):n
 html[data-brand='escalon']:not([data-theme='light']) :is([style*='border-radius: 999px'], [style*='border-radius: 9999px'], [style*='border-radius: 8px'], [style*='border-radius: 10px'], [style*='border-radius: 12px'], [style*='border-radius: 14px'], [style*='border-radius: 16px'], [style*='border-radius: 6px']):not(:empty) { border-radius: 4px !important; }
 html[data-brand='escalon']:not([data-theme='light']) :is(input:not([type='checkbox']):not([type='radio']), select, textarea, button) { border-radius: 4px; }
 html[data-brand='escalon']:not([data-theme='light']) aside, html[data-brand='escalon']:not([data-theme='light']) .esc-bar { border-radius: 4px !important; }
+
+/* Dashboard cards on the same soft cream as the calendar, with the dark text of the printed look. */
+html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card {
+  --e-1d2014: #1d2014; --e-1f4f86: #1f4f86; --e-27603d: #27603d; --e-2a2333: #2a2333; --e-2f5fb5: #2f5fb5; --e-2f6b2a: #2f6b2a; --e-2f6b3a: #2f6b3a; --e-2f7d4f: #2f7d4f; --e-2f7fb5: #2f7fb5; --e-4a5a22: #4a5a22; --e-4b4357: #4b4357; --e-5b5466: #5b5466; --e-5e3d8f: #5e3d8f; --e-6b6478: #6b6478; --e-6b6a58: #6b6a58; --e-7a5410: #7a5410; --e-7b2333: #7b2333; --e-7d8a3c: #7d8a3c; --e-8a4b12: #8a4b12; --e-8a5a00: #8a5a00; --e-8a8295: #8a8295; --e-8a8296: #8a8296; --e-8f2a2f: #8f2a2f; --e-8fb4ff: #8fb4ff; --e-9a93a3: #9a93a3; --e-9c9a84: #9c9a84; --e-a03338: #a03338; --e-a8322a: #a8322a; --e-a8721a: #a8721a; --e-a9a690: #a9a690; --e-b3acbd: #b3acbd; --e-b8860b: #b8860b; --e-c94f5a: #c94f5a; --e-d6c9ea: #d6c9ea; --e-d8cdea: #d8cdea; --e-d9d1c4: #d9d1c4; --e-e3dfcb: #e3dfcb; --e-e6dff0: #e6dff0; --e-e6e0d6: #e6e0d6; --e-e6f3ea: #e6f3ea; --e-e8f0fb: #e8f0fb; --e-e9f4ec: #e9f4ec; --e-ece6f5: #ece6f5; --e-efefef: #efefef; --e-f4f1e4: #f4f1e4; --e-f5e6e9: #f5e6e9; --e-f6f2fb: #f6f2fb; --e-f6f8f3: #f6f8f3; --e-f87171: #f87171; --e-faf0dc: #faf0dc; --e-faf7f0: #faf7f0; --e-fbe9e9: #fbe9e9; --e-fdeedd: #fdeedd;
+  --e-e6dff0: #d8cdb6; --e-ece6f5: #e2d8ec; --e-f5e6e9: #efdcdf; --e-d6c9ea: #cdbfa3; --e-card: #ebe3d2;
+  --navy: 42 35 51; --paper: 235 227 210; --surface: 227 218 198; --line: 205 191 163; --clay: 94 61 143;
+  background: #ebe3d2 !important; border-color: #cdbfa3 !important; color: #2a2333; color-scheme: light;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card .esc-dash-head { background: #e2d8ec !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card.esc-dash-strip { background: #ebe3d2 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card .esc-band-title { color: #2a2333 !important; }
