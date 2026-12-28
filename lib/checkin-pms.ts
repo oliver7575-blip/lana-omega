@@ -34,7 +34,7 @@ export interface CheckinBooking {
   inHouse: boolean
 }
 
-/** What the guest wrote. Email and phone are left out for Airbnb guests, who aren't asked for them. */
+/** What the guest wrote. An empty email or phone (optional for Airbnb guests) leaves the booking's own as it is. */
 export interface CheckinGuest { name: string; email?: string; phone?: string; country: string }
 
 export interface CheckinPms {

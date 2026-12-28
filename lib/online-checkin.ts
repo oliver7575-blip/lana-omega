@@ -51,7 +51,7 @@ export interface CheckinStay {
   completed: boolean
   /** Already checked in: the arrival time no longer matters, the contact details still can change. */
   inHouse: boolean
-  /** Booked on Airbnb, which doesn't let hosts ask for email or phone: those are neither shown nor asked for. */
+  /** Booked on Airbnb: email and phone are offered but never required. */
   airbnb: boolean
   /** The Airbnb confirmation code, for the ready-made WhatsApp message Lana recognises the booking by. */
   code: string
@@ -108,8 +108,8 @@ export async function loadCheckin(token: string): Promise<CheckinState> {
         endDate: d.endDate,
         room: [...new Set(d.roomTypes)].join(', '),
         name: first(row.full_name, d.guestName),
-        email: isAirbnb(d) ? '' : first(row.email, d.guestEmail ?? ''),
-        phone: isAirbnb(d) ? '' : first(row.phone, d.guestPhone && !isPlaceholderPhone(d.guestPhone) ? d.guestPhone : ''),
+        email: first(row.email, d.guestEmail ?? ''),
+        phone: first(row.phone, d.guestPhone && !isPlaceholderPhone(d.guestPhone) ? d.guestPhone : ''),
         country: first(row.country, DIAL[country] ? country : ''),
         time: first(row.arrival_time, d.time ?? ''),
         completed: done,
@@ -197,14 +197,17 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   if (!d.open) return { ok: false, status: 409, error: 'closed' }
   const inHouse = d.inHouse
   const airbnb = isAirbnb(d)
-  if (!airbnb && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !phone || isPlaceholderPhone(phone))) return { ok: false, status: 400, error: 'invalid' }
+  // Airbnb guests may leave either one empty, but what they do write has to be usable.
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (airbnb && !email)
+  const phoneOk = phone ? !isPlaceholderPhone(phone) : airbnb && !str(input.phone, 40)
+  if (!emailOk || !phoneOk) return { ok: false, status: 400, error: 'invalid' }
   if (!inHouse && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, status: 400, error: 'invalid' }
 
   // Kept here first, so the answers survive even if the reservation system refuses them.
   const { error: saveError } = await db
     .from('guest_checkins')
     .update({
-      full_name: name, ...(airbnb ? {} : { email, phone }), country, ...(inHouse ? {} : { arrival_time: time }),
+      full_name: name, email: email || null, phone: phone || null, country, ...(inHouse ? {} : { arrival_time: time }),
       language: input.lang === 'es' ? 'es' : 'en',
       completed_at: new Date().toISOString(),
       submit_count: row.submit_count + 1,
@@ -221,7 +224,7 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   const problems: string[] = []
   const timeChanged = !inHouse && d.time !== time
   await Promise.all([
-    pms.saveGuest(d, { name, country, ...(airbnb ? {} : { email, phone }) }).catch((e) => { problems.push(`datos del huésped: ${e instanceof Error ? e.message : e}`) }),
+    pms.saveGuest(d, { name, country, email, phone }).catch((e) => { problems.push(`datos del huésped: ${e instanceof Error ? e.message : e}`) }),
     timeChanged ? pms.saveTime(d.reservationID, time).catch((e) => { problems.push(`hora de llegada: ${e instanceof Error ? e.message : e}`) }) : null,
   ])
   if (problems.length) {
@@ -234,7 +237,7 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   return {
     ok: true,
     alert: isLate
-      ? () => alertLateArrival(db, row.tenant_id, row.id, { system: pms.label, name, phone: airbnb ? '' : phone, airbnb, time, id: d.reservationID, start: d.startDate, end: d.endDate, room: d.rooms.join(', ') })
+      ? () => alertLateArrival(db, row.tenant_id, row.id, { system: pms.label, name, phone, airbnb, time, id: d.reservationID, start: d.startDate, end: d.endDate, room: d.rooms.join(', ') })
       : undefined,
   }
 }
@@ -251,7 +254,7 @@ async function alertLateArrival(db: SupabaseClient, tenantId: string, checkinId:
   // One line (WhatsApp template fields can't hold line breaks).
   const summary = [
     `Llegada fuera de horario: ${g.name} llegará ${g.time === VERY_LATE ? 'después de las 23:00' : `a las ${g.time} (${time0(g.time)})`}`,
-    `${g.system} #${g.id}`, `${g.start} → ${g.end}`, g.room, g.phone, 'por check-in en línea', g.airbnb ? 'Contactar al huésped por el chat de Airbnb para coordinar' : 'Contactar al huésped para coordinar',
+    `${g.system} #${g.id}`, `${g.start} → ${g.end}`, g.room, g.phone, 'por check-in en línea', g.airbnb && !g.phone ? 'Contactar al huésped por el chat de Airbnb para coordinar' : 'Contactar al huésped para coordinar',
   ].filter(Boolean).join(' · ')
   let delivered = false
   if (contact && wa?.status === 'connected' && wa.credentials && phoneNumberId) {

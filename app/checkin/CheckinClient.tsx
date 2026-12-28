@@ -28,7 +28,7 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
   initialLang: Lang
   state: CheckinState['state']
   stay: CheckinStay | null
-  /** Booked on Airbnb: a shorter form, and questions go to the Airbnb chat instead of WhatsApp. */
+  /** Booked on Airbnb: email and phone are optional, and questions go to the Airbnb chat instead of WhatsApp. */
   airbnb: boolean
   text: Record<Lang, StayText> | null
   countries: Record<Lang, Country[]>
@@ -44,7 +44,8 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
   const t = TEXT[hotel][lang]
   const inHouse = Boolean(stay?.inHouse)
   /** The fields this guest gets. */
-  const asked = (k: Field) => !(k === 'time' && inHouse) && !(airbnb && (k === 'email' || k === 'phone'))
+  const asked = (k: Field) => !(k === 'time' && inHouse)
+  const optional = (k: Field) => airbnb && (k === 'email' || k === 'phone')
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   // Moving between the form and the confirmation starts at its heading, for eyes and screen readers.
@@ -73,8 +74,8 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
       country: !v.country,
       time: !v.time,
     }
+    for (const k of Object.keys(wrong) as Field[]) if (!asked(k) || (optional(k) && !v[k].trim())) wrong[k] = false
     setBad(wrong)
-    for (const k of Object.keys(wrong) as Field[]) if (!asked(k)) wrong[k] = false
     const first = (['name', 'email', 'phone', 'country', 'time'] as Field[]).find((k) => wrong[k])
     if (first) { document.getElementById(`ck-${first}`)?.focus(); return }
     setBusy(true)
@@ -82,7 +83,7 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
     try {
       const r = await fetch(`/api/checkin/${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...v, phone, lang }) })
       if (r.ok) { setV((o) => ({ ...o, phone: phone || o.phone })); moved.current = true; setDone(true) }
-      else if (r.status === 400) setBad(airbnb ? { name: true } : { phone: true })
+      else if (r.status === 400) setBad({ [v.phone ? 'phone' : 'name']: true })
       else setFailure(r.status === 429 ? 'tooMany' : 'failed')
     } catch {
       setFailure('failed')
@@ -96,10 +97,10 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
   const times = v.time && v.time !== VERY_LATE && !HOURS.includes(v.time) ? [...HOURS, v.time].sort() : HOURS
   const err = (k: Field) => bad[k] && <p className="ck-error" id={`ck-${k}-error`}>{t.errors[k]}</p>
   // Whatever the reservation doesn't have yet is marked in red (and in words) until it is filled in.
-  const missing = (k: Field) => asked(k) && !v[k].trim()
+  const missing = (k: Field) => asked(k) && !optional(k) && !v[k].trim()
   const anyMissing = (Object.keys(v) as Field[]).some(missing)
   const box = (k: Field, extra = '') => `ck-field${extra}${missing(k) ? ' ck-missing' : ''}`
-  const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}</label>
+  const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}{optional(k) && <span className="ck-tag ck-opt">{t.optional}</span>}</label>
   const aria = (k: Field) => ({ id: `ck-${k}`, 'aria-invalid': bad[k] || undefined, 'aria-describedby': bad[k] ? `ck-${k}-error` : undefined })
   // Opens the chat with Lana: the WhatsApp app on a phone, WhatsApp Web or the desktop app on a laptop.
   const chat = { href: `https://wa.me/${CHECKIN_HOTELS[hotel].whatsapp}?text=${encodeURIComponent(stay?.code ? t.helloAirbnb(stay.code) : t.hello)}`, target: '_blank', rel: 'noopener noreferrer' }
@@ -149,17 +150,17 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
                 <input {...aria('name')} autoComplete="name" maxLength={120} value={v.name} onChange={set('name')} placeholder={t.nameHint} />
                 {err('name')}
               </div>
-              {!airbnb && <div className={box('email')}>
+              <div className={box('email')}>
                 {label('email', t.email)}
                 <input {...aria('email')} type="email" inputMode="email" autoComplete="email" maxLength={200} value={v.email} onChange={set('email')} placeholder={t.emailHint} />
                 {err('email')}
-              </div>}
-              {!airbnb && <div className={box('phone')}>
+              </div>
+              <div className={box('phone')}>
                 {label('phone', t.phone)}
                 <input {...aria('phone')} type="tel" autoComplete="tel" maxLength={30} value={v.phone} onChange={set('phone')} placeholder={`+${DIAL[v.country] ?? '52'}`}
                   onBlur={() => { if (v.country && v.phone) setV((o) => ({ ...o, phone: toInternational(o.phone, o.country) || o.phone })) }} />
                 {err('phone')}
-              </div>}
+              </div>
               <div className={box('country')}>
                 {label('country', t.country)}
                 <select {...aria('country')} autoComplete="country" value={v.country} onChange={set('country')}>
