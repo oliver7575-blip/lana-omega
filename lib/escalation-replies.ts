@@ -8,6 +8,7 @@ import { addPermanentFact, buildLiveNotesSection } from './live-notes'
 import { sendWhatsAppMessage } from './whatsapp-send'
 import type { EncryptedPayload } from './crypto'
 import { sendEmailFollowUp, type EmailReplyContext } from './email-reply'
+import { assistantName, withAssistantName } from '@/lib/assistant-name'
 
 /** A "guest waiting" alert: it invites the team member to answer, and Lana relays that answer to the guest. */
 const isWaitingAlert = (summary: unknown) => String(summary ?? '').startsWith('Huésped esperando')
@@ -47,15 +48,15 @@ Return ONLY a JSON object:
 - reply: one or two friendly sentences back to the team member, in their language, saying exactly what you did (for example that you told the guest and saved the fact). Do not promise anything else.`
 
 /** Reads a team member's reply, trying twice: an empty or cut-off answer from the model must never lose what the team said. */
-async function interpret(contactKey: string, text: string, list: string): Promise<Interpretation | null> {
+async function interpret(contactKey: string, text: string, list: string, ai = 'Lana'): Promise<Interpretation | null> {
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const r = await interpretOnce(contactKey, text, list, attempt)
+    const r = await interpretOnce(contactKey, text, list, attempt, ai)
     if (r) return r
   }
   return null
 }
 
-async function interpretOnce(contactKey: string, text: string, list: string, attempt: number): Promise<Interpretation | null> {
+async function interpretOnce(contactKey: string, text: string, list: string, attempt: number, ai = 'Lana'): Promise<Interpretation | null> {
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -63,7 +64,7 @@ async function interpretOnce(contactKey: string, text: string, list: string, att
       body: JSON.stringify({
         model: CONCIERGE_MODEL,
         max_tokens: 1200,
-        system: SYSTEM,
+        system: withAssistantName(SYSTEM, ai),
         messages: [{ role: 'user', content: `Recent escalations sent to this team member (${contactKey}):\n${list}\n\n<message>\n${text.slice(0, 1500)}\n</message>` }],
       }),
       signal: AbortSignal.timeout(20000),
@@ -188,7 +189,7 @@ export async function processEscalationReply(
     })
     .join('\n')
 
-  const r = await interpret(keys.join(', '), text, list)
+  const r = await interpret(keys.join(', '), text, list, await assistantName(db, tenantId))
   if (!r) {
     // Lana couldn't read it (twice). Don't lose what the team said: keep it on the newest escalation, where the panel shows it,
     // and ask them to send it again.
@@ -230,7 +231,7 @@ export async function processEscalationReply(
   const fallback = done.informed
     ? 'Gracias, anotado. Ya le avisé al huésped.'
     : done.knowledge
-      ? 'Gracias, anotado. Lo guardé en la información de Lana.'
+      ? `Gracias, anotado. Lo guardé en la información de ${await assistantName(db, tenantId)}.`
       : 'Gracias, anotado.'
   await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, r.reply || fallback)
   return { handled: true }
@@ -385,7 +386,7 @@ export async function processPendingAnswer(
       body: JSON.stringify({
         model: CONCIERGE_MODEL,
         max_tokens: 500,
-        system: RESOLVE_SYSTEM,
+        system: withAssistantName(RESOLVE_SYSTEM, await assistantName(db, tenantId)),
         messages: [{
           role: 'user',
           content: `Original message: ${pending.original_text}
@@ -445,7 +446,7 @@ ${text.slice(0, 1000)}
     fact, subject, permanent: r.permanent === true, daysValid: Math.min(14, Math.max(1, Number(r.days_valid) || 3)),
     tellGuest: str(r.tell_guest, 500),
   })
-  const fallback = done.informed ? 'Gracias, anotado. Ya le avisé al huésped.' : done.knowledge ? 'Gracias, anotado en la información de Lana.' : 'Gracias, anotado.'
+  const fallback = done.informed ? 'Gracias, anotado. Ya le avisé al huésped.' : done.knowledge ? `Gracias, anotado en la información de ${await assistantName(db, tenantId)}.` : 'Gracias, anotado.'
   await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, str(r.reply, 400) ?? fallback)
   return { handled: true }
 }

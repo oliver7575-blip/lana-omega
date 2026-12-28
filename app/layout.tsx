@@ -6,6 +6,7 @@ import './brand-escalon-dark.css'
 import { Bodoni_Moda, Fraunces, Inter, Playfair_Display, Tenor_Sans, Work_Sans } from 'next/font/google'
 import { headers } from 'next/headers'
 import AppFrame from '@/components/AppFrame'
+import AssistantNameSwap from '@/components/AssistantNameSwap'
 import { bookingSlugForHost } from '@/lib/booking-domains'
 
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-inter' })
@@ -21,9 +22,14 @@ const bodoni = Bodoni_Moda({ subsets: ['latin'], weight: ['400', '500', '600'], 
 const tenor = Tenor_Sans({ subsets: ['latin'], weight: '400', variable: '--font-tenor' })
 const workSans = Work_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-work' })
 
-export const metadata = {
-  title: 'Lana Admin',
-  description: "Conversation and reservation admin panel for Lana, the hotel concierge.",
+// Escalón's assistant is Leo; the other hotels' is Lana.
+export async function generateMetadata() {
+  const host = ((await headers()).get('host') ?? '').toLowerCase()
+  const ai = host.includes('escalon') ? 'Leo' : 'Lana'
+  return {
+    title: `${ai} Admin`,
+    description: `Conversation and reservation admin panel for ${ai}, the hotel concierge.`,
+  }
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -46,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <style dangerouslySetInnerHTML={{ __html: "html[data-brand='escalon']:not([data-theme='light']){--holo-bg:transparent;--body-bg:#1d1730;--paper:29 23 48;--surface:39 32 57;--line:59 49 82;--navy:236 235 242;--clay:139 106 214}html[data-brand='escalon']:not([data-theme='light']) body{background:radial-gradient(1200px 600px at 10% -10%, #3a2c58 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #2f2448 0%, transparent 55%), #1d1730;background-attachment:fixed}html[data-brand='escalon']:not([data-theme='light']) aside{background:#17122a!important}" }} />
       </head>
       <body className={`${inter.variable} ${playfair.variable} ${fraunces.variable} ${bodoni.variable} ${workSans.variable} ${tenor.variable} font-body`}>
+        <AssistantNameSwap />
         {bookingDomain ? children : <AppFrame>{children}</AppFrame>}
       </body>
     </html>

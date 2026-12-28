@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import type { EncryptedPayload } from '@/lib/crypto'
 import { notifyStaff, isWithinHours } from '@/lib/escalation'
 import { parseEscalationContacts } from '@/lib/escalation-contacts'
+import { assistantName } from '@/lib/assistant-name'
 
 export const maxDuration = 60
 
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
         'Sistema',
         { category: contact.key, summary, urgency: 'normal' },
         t.message_templates,
-        'Lana'
+        await assistantName(db, t.id)
       )
       if (res.success) {
         await db.from('escalations').update({ held: false, delivered: true }).in('id', held.map((e) => e.id))

@@ -5,6 +5,7 @@ import { loadEngineContext } from './maintenance-engine'
 import { notifyStaff } from './escalation'
 import { findEscalationContact, parseEscalationContacts } from './escalation-contacts'
 import { zonedParts } from './tz'
+import { assistantName, withAssistantName } from '@/lib/assistant-name'
 
 /** Weekly digest goes out Monday at or after this local hour. */
 const SEND_WEEKDAY = 1
@@ -102,7 +103,7 @@ async function digestForTenant(db: SupabaseClient, tenantId: string, lastSent: s
     body: JSON.stringify({
       model: CONCIERGE_MODEL,
       max_tokens: 900,
-      system: SYSTEM,
+      system: withAssistantName(SYSTEM, await assistantName(db, tenantId)),
       messages: [{ role: 'user', content: `<last_7_days>\n${lines.join('\n').slice(0, 12000)}\n</last_7_days>` }],
     }),
     signal: AbortSignal.timeout(40000),
@@ -115,7 +116,8 @@ async function digestForTenant(db: SupabaseClient, tenantId: string, lastSent: s
   const text = (data.content ?? []).map((b) => b.text ?? '').join('').trim()
   if (!text || /^NONE\b/i.test(text)) return { sent: false, reason: 'nothing worth suggesting' }
 
-  const body = `Weekly task suggestions from Lana\n${text}`
+  const ai = await assistantName(db, tenantId)
+  const body = `Weekly task suggestions from ${ai}\n${text}`
   const { data: tenant } = await db.from('tenants').select('escalation_contacts, message_templates').eq('id', tenantId).single()
   const contacts = parseEscalationContacts(tenant?.escalation_contacts)
   const contact = findEscalationContact(contacts, 'oliver') ?? contacts[0]
@@ -128,7 +130,7 @@ async function digestForTenant(db: SupabaseClient, tenantId: string, lastSent: s
       'Maintenance',
       { category: 'weekly task suggestions', summary: text.replace(/\s*\n\s*/g, ' ').slice(0, 900), urgency: 'low' },
       tenant?.message_templates,
-      'Lana'
+      ai
     )
     delivered = r.success
   }

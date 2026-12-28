@@ -14,6 +14,7 @@ import {
   type StaffRow,
   type TaskRow,
 } from './maintenance-engine'
+import { assistantName, withAssistantName } from '@/lib/assistant-name'
 
 interface Interpretation {
   intent: 'done' | 'accept' | 'still' | 'help' | 'note' | 'report' | 'fixed' | 'materials' | 'unrelated'
@@ -55,7 +56,7 @@ Return ONLY a JSON object:
 - note: one short sentence in Spanish with the facts, written for the task log, e.g. "Eliseo terminó la tarea (lo reportó Abimael)". Never invent facts.
 - reply: one or two short friendly sentences in the sender's language, confirming exactly what you recorded. For materials, say the request went to the manager for approval and that they will hear back; never say it is approved or bought. If someone else finished it, say that you noted it was Eliseo. Do not promise anything else.`
 
-async function interpret(staff: StaffRow, text: string, tasks: TaskRow[], notes: LiveNote[]): Promise<Interpretation | null> {
+async function interpret(staff: StaffRow, text: string, tasks: TaskRow[], notes: LiveNote[], ai = 'Lana'): Promise<Interpretation | null> {
   const list = tasks.map((t) => `#${t.task_code} ${t.title}${t.location ? ` (${t.location})` : ''} [${t.status}]`).join('\n') || '(none)'
   try {
     const noteList = notes.map((n, i) => `${i + 1}. ${n.subject ? `${n.subject}: ` : ''}${n.note}`).join('\n') || '(none)'
@@ -65,7 +66,7 @@ async function interpret(staff: StaffRow, text: string, tasks: TaskRow[], notes:
       body: JSON.stringify({
         model: CONCIERGE_MODEL,
         max_tokens: 700,
-        system: SYSTEM,
+        system: withAssistantName(SYSTEM, ai),
         messages: [{ role: 'user', content: `Sender: ${staff.name}\nTheir open tasks:\n${list}\n\nCurrent reports about the hotel:\n${noteList}\n\n<message>\n${text.slice(0, 1500)}\n</message>` }],
       }),
       signal: AbortSignal.timeout(20000),
@@ -119,7 +120,7 @@ export async function handleFreeTextReply(ctx: EngineContext, staff: StaffRow, t
     tasks = [...mine, ...((named ?? []) as TaskRow[]).filter((t) => !mine.some((m) => m.id === t.id))]
   }
   const notes = await loadActiveNotes(ctx.tenantId, ctx.db)
-  const result = await interpret(staff, text, tasks, notes)
+  const result = await interpret(staff, text, tasks, notes, await assistantName(ctx.db, ctx.tenantId))
   if (!result || result.intent === 'unrelated') return false
 
   // Material requests: recorded for the managers to approve, linked to the task when it is clear which one.

@@ -4,11 +4,12 @@ import { NextResponse } from 'next/server'
 export async function GET(request: Request) {
   const host = (request.headers.get('host') ?? '').toLowerCase()
   const lalo = host.includes('lalozipo')
-  const name = lalo ? 'Lalo' : 'Soirée'
+  const escalon = host.includes('escalon')
+  const name = lalo ? 'Lalo' : escalon ? 'Escalón' : 'Soirée'
   const icon = lalo ? 'lalo' : 'soiree'
   return NextResponse.json(
     {
-      name: `${name} · Lana`,
+      name: `${name} · ${escalon ? 'Leo' : 'Lana'}`,
       short_name: name,
       start_url: '/inbox',
       scope: '/',

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { pushToTenant } from '@/lib/push'
+import { assistantName } from '@/lib/assistant-name'
 
 async function caller() {
   const supabase = await createClient()
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
   if (!c) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const b = (await request.json()) as { endpoint?: string; keys?: { p256dh?: string; auth?: string }; test?: boolean }
   if (b.test) {
-    const r = await pushToTenant(c.tenantId, { title: 'Lana', body: 'Notifications are working on this device ✓', url: '/inbox', tag: 'test' })
+    const r = await pushToTenant(c.tenantId, { title: await assistantName(createServiceClient(), c.tenantId), body: 'Notifications are working on this device ✓', url: '/inbox', tag: 'test' })
     return NextResponse.json(r)
   }
   if (!b.endpoint || !b.keys?.p256dh || !b.keys?.auth) return NextResponse.json({ error: 'Invalid subscription' }, { status: 400 })

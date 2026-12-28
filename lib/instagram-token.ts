@@ -7,6 +7,7 @@ import { createServiceClient } from './supabase/service'
 import { decryptCredentials, encryptCredentials, type EncryptedPayload } from './crypto'
 import { sendWhatsAppMessage } from './whatsapp-send'
 import { findEscalationContact, parseEscalationContacts } from './escalation-contacts'
+import { assistantName } from '@/lib/assistant-name'
 
 const RENEW_AFTER_DAYS = 7
 const WARN_WITHIN_DAYS = 10
@@ -91,7 +92,7 @@ async function warnHotel(tenantId: string, error: string, expiresAt?: string) {
     phoneId,
     wa.credentials as EncryptedPayload,
     contact.phone,
-    `⚠️ Lana: the Instagram connection could not renew its access token${expiresAt ? ` (it expires ${expiresAt.slice(0, 10)})` : ''}. ` +
+    `⚠️ ${await assistantName(db, tenantId)}: the Instagram connection could not renew its access token${expiresAt ? ` (it expires ${expiresAt.slice(0, 10)})` : ''}. ` +
       `Generate a new token in Meta (Lana - IG → API setup with Instagram login) and reconnect Instagram under Integrations. Error: ${error.slice(0, 200)}`
   )
 }

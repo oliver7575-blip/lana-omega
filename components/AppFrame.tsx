@@ -150,7 +150,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   }, [focus, pinned])
 
   // Guest-facing pages (booking page, payment pages) never show the staff panel.
-  if (pathname.startsWith('/login') || pathname.startsWith('/cleaner') || pathname.startsWith('/book/') || pathname.startsWith('/pay/') || pathname.startsWith('/pms/invoices/')) return <>{children}</>
+  if (pathname.startsWith('/login') || pathname.startsWith('/cleaner') || pathname.startsWith('/book/') || pathname.startsWith('/pay/') || pathname.startsWith('/checkin/') || pathname.startsWith('/factura/') || pathname.startsWith('/pms/invoices/')) return <>{children}</>
 
   if (bare) {
     return (

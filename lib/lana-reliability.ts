@@ -7,6 +7,7 @@ import { zonedParts } from './tz'
 import { samePhone } from './phone'
 import { processEscalationReply } from './escalation-replies'
 import { processMaintenanceButtonReply } from './maintenance-reply'
+import { assistantName } from '@/lib/assistant-name'
 
 // ---------------------------------------------------------------------------
 // Settings (defaults chosen with the hotel)
@@ -164,11 +165,12 @@ export async function alertAiOutage(
   const { contacts, templates } = await tenantContacts(db, tenantId)
   const contact = pickContact(contacts, ['oliver', 'admin', 'maintenance'])
   if (!contact) return false
+  const ai = await assistantName(db, tenantId)
   const summary =
-    `Lana no puede responder: ${describeAiError(errorMessage)}` +
+    `${ai} no puede responder: ${describeAiError(errorMessage)}` +
     (names.size ? ` Huéspedes afectados: ${[...names].slice(0, 8).join(', ')}.` : '') +
-    ' Cuando se restablezca, Lana contestará los pendientes automáticamente.'
-  const res = await notifyStaff(wa.phoneNumberId, wa.credentials, contact.phone, 'Sistema', { category: 'alerta', summary, urgency: 'urgent' }, templates, 'Lana')
+    ` Cuando se restablezca, ${ai} contestará los pendientes automáticamente.`
+  const res = await notifyStaff(wa.phoneNumberId, wa.credentials, contact.phone, 'Sistema', { category: 'alerta', summary, urgency: 'urgent' }, templates, ai)
   console.log('[lana-outage] alert', res.success ? 'sent' : 'FAILED', 'to', contact.key, res.success ? '' : res.error ?? '')
   if (!res.success) await db.from('tenants').update({ ai_outage_alerted_at: prev }).eq('id', tenantId) // let the next failure try again
   return res.success

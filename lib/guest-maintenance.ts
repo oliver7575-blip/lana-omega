@@ -19,6 +19,7 @@ import {
 } from './maintenance-engine'
 import { sendWhatsAppMessage } from './whatsapp-send'
 import { addLocalDays, fromZoned, zonedParts } from './tz'
+import { assistantName } from '@/lib/assistant-name'
 
 const ES_WORDS = /\b(hola|gracias|por favor|habitaci[oó]n|cuarto|no (funciona|hay|sirve|puedo)|necesito|tengo|est[aá]|agua|luz|aire|ayuda|buenas|buenos|puede|pueden|favor|ba[nñ]o)\b/i
 
@@ -91,7 +92,7 @@ export async function createGuestMaintenanceTask(a: {
           task_code: newTaskCode(),
           status: 'scheduled',
           title,
-          description: `${a.summary}\n\nReportado por el huésped a través de Lana.`,
+          description: `${a.summary}\n\nReportado por el huésped a través de ${await assistantName(a.db, a.tenantId)}.`,
           location: hotel && room ? `${hotel} · ${room}` : room,
           priority: a.urgency === 'urgent' ? 'urgent' : 'routine',
           due_at: (a.dueAt ?? new Date()).toISOString(),
