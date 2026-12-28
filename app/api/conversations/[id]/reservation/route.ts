@@ -1,3 +1,4 @@
+import { mergeBookingGuest } from '@/lib/email-thread'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -54,6 +55,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     { onConflict: 'tenant_id,guest_id' }
   )
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Emails kept under the booking alone join this guest.
+  if (conversation.guest_id) await mergeBookingGuest(db, conversation.tenant_id as string, conversation.guest_id as string, r.reservationID)
   return NextResponse.json({ ok: true })
 }
 

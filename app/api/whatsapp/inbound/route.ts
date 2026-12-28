@@ -6,6 +6,7 @@ import { NextResponse, after } from 'next/server'
 import { isIgnoredSender } from '@/lib/ignored-senders'
 import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
+import { mergeBookingGuest } from '@/lib/email-thread'
 import { linkToSender, isLiveReservation, surnameMatches } from '@/lib/reservation-link'
 import { dashList } from '@/lib/cloudbeds-ops'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
@@ -969,6 +970,8 @@ async function replyToConversation(args: {
         // unidentified rather than trust stale data.
         console.warn('[whatsapp] known-guest lookup failed', e instanceof Error ? e.message : e)
       }
+      // Their booking is known: anything kept under the booking alone (emails sent before we had this number) joins this guest.
+      if (live?.reservationID) await mergeBookingGuest(supabase, tenantId, guest.id as string, String(live.reservationID))
       if (live) {
         const l = live as { status?: unknown; startDate?: unknown; endDate?: unknown }
         const st = String(l.status ?? '').toLowerCase().replace(/[\s-]/g, '_')

@@ -7,7 +7,7 @@ import { CHECKIN_LINK_PURPOSES, getMapping, renderMappedTemplateText, reservatio
 import { ensureConversation, findOrCreateGuest, logLanaMessage } from './guest-records'
 import { checkinContact } from './checkin-contact'
 import { checkinLink } from './online-checkin'
-import { conversationForBooking } from './email-thread'
+import { conversationForBooking, mergeBookingGuest } from './email-thread'
 import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
 
 export type GuestPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay'
@@ -268,6 +268,7 @@ export async function recordReservation(tenantId: string, r: GuestReservation & 
     },
     { onConflict: 'tenant_id,guest_id' }
   )
+  await mergeBookingGuest(db, tenantId, guest.id as string, r.reservationID)
   const conversationId = await ensureConversation(db, tenantId, guest.id as string)
   return conversationId
 }
