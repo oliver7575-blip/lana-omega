@@ -375,7 +375,19 @@ html[data-brand='escalon']:not([data-theme='light']) [style*='color: rgb(106, 16
 
 /* Dashboard: each section is a rounded card with a violet title strip (same look for every role). */
 html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card {
-  background: #272039; border: 1px solid #3b3152; border-radius: 12px; overflow: hidden;
+  background: #272039; border: 1px solid #3b3152; border-radius: 4px; overflow: hidden;
 }
 html[data-brand='escalon']:not([data-theme='light']) .esc-dash-head { background: #30264a !important; border-top: 2px solid #8b6ad6 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-dash-strip { background: #272039 !important; border-top: 2px solid #8b6ad6 !important; }
+
+/* Crisp 4 px corners on every card, window, button, tag and cell of the panel (the Bar POS keeps its own look). */
+html[data-brand='escalon']:not([data-theme='light']) :is(.rounded, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: 4px !important; }
+html[data-brand='escalon']:not([data-theme='light']) :is(.rounded-t, .rounded-t-md, .rounded-t-lg, .rounded-t-xl, .rounded-t-2xl) { border-top-left-radius: 4px !important; border-top-right-radius: 4px !important; }
+html[data-brand='escalon']:not([data-theme='light']) :is(.rounded-b, .rounded-b-md, .rounded-b-lg, .rounded-b-xl, .rounded-b-2xl) { border-bottom-left-radius: 4px !important; border-bottom-right-radius: 4px !important; }
+html[data-brand='escalon']:not([data-theme='light']) :is(.rounded-l, .rounded-l-md, .rounded-l-lg, .rounded-l-xl) { border-top-left-radius: 4px !important; border-bottom-left-radius: 4px !important; }
+html[data-brand='escalon']:not([data-theme='light']) :is(.rounded-r, .rounded-r-md, .rounded-r-lg, .rounded-r-xl) { border-top-right-radius: 4px !important; border-bottom-right-radius: 4px !important; }
+/* Pills with text (buttons, tags, tabs) get the same corner; small dots and round icons stay round. */
+html[data-brand='escalon']:not([data-theme='light']) .rounded-full:not(:empty):not(:has(> svg:only-child)) { border-radius: 4px !important; }
+html[data-brand='escalon']:not([data-theme='light']) :is([style*='border-radius: 999px'], [style*='border-radius: 9999px'], [style*='border-radius: 8px'], [style*='border-radius: 10px'], [style*='border-radius: 12px'], [style*='border-radius: 14px'], [style*='border-radius: 16px'], [style*='border-radius: 6px']):not(:empty) { border-radius: 4px !important; }
+html[data-brand='escalon']:not([data-theme='light']) :is(input:not([type='checkbox']):not([type='radio']), select, textarea, button) { border-radius: 4px; }
+html[data-brand='escalon']:not([data-theme='light']) aside, html[data-brand='escalon']:not([data-theme='light']) .esc-bar { border-radius: 4px !important; }
