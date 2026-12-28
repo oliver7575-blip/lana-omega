@@ -312,3 +312,37 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell :is(butto
 
 /* Form fields on the dark pages. */
 html[data-brand='escalon']:not([data-theme='light']) .panel-content :is(input, select, textarea):not([type='checkbox']):not([type='radio']) { color-scheme: dark; }
+
+/* Older pages (Settings, Integrations, Staff…): their Soirée-blue fields, buttons, cards and tables in D1 violet. */
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark a { color: #b9a8e4; }
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark [style*='border: 1px solid'],
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark [style*='border-radius: 8'] {
+  background-color: #1a1723;
+  border-color: #2a2535 !important;
+}
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input:not([type='checkbox']):not([type='radio']),
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark textarea,
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark select {
+  background: #121019 !important;
+  color: #ecebf2 !important;
+  border-color: #2a2535 !important;
+}
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input:focus,
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark textarea:focus,
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark select:focus { border-color: #a98bf0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input[type='checkbox'],
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input[type='radio'] { accent-color: #a98bf0; }
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark button {
+  background: #221c33;
+  color: #ecebf2;
+  border-color: #3a3150;
+}
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark button:hover:not(:disabled) {
+  background: #8b6ad6;
+  border-color: #8b6ad6;
+  color: #fff;
+}
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark th,
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark td { border-bottom-color: #2a2535; }
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark pre,
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark code { background: #121019; color: #ecebf2; }
