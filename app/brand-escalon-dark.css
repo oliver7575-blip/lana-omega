@@ -241,7 +241,7 @@ html[data-brand='escalon']:not([data-theme='light']) .text-\[\#f1f4f9\] { color:
 /* Side menu: near-black, violet only for the page you are on. */
 html[data-brand='escalon']:not([data-theme='light']) aside { background: #17122a !important; border-color: #24202e !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-menu-band {
-  background: transparent; border-top: 1px solid #24202e; color: #8a8597;
+  background: transparent; border-top: 2px solid #f2c94c; color: #8a8597;
   font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
 }
 html[data-brand='escalon']:not([data-theme='light']) .esc-menu-item { color: #a29db0 !important; }
