@@ -166,10 +166,10 @@ export function Composer({
           <button
             onClick={() => send('last')}
             disabled={!!sending || !text.trim()}
-            title="Answers the same way the guest's latest message came in"
+            title={!lastLabel && channel === 'email' ? 'Goes to the email address on the reservation' : "Answers the same way the guest's latest message came in"}
             className={`${btn} bg-surface text-navy hover:bg-clay hover:text-white`}
           >
-            {sending === 'last' ? 'Sending…' : `Reply to last message${lastLabel ? ` · ${lastLabel}` : ''}`}
+            {sending === 'last' ? 'Sending…' : !lastLabel && channel === 'email' ? 'Send by email' : `Reply to last message${lastLabel ? ` · ${lastLabel}` : ''}`}
           </button>
         )}
       </div>

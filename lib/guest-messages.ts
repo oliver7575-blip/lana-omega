@@ -7,6 +7,7 @@ import { CHECKIN_LINK_PURPOSES, getMapping, renderMappedTemplateText, reservatio
 import { ensureConversation, findOrCreateGuest, logLanaMessage } from './guest-records'
 import { checkinContact } from './checkin-contact'
 import { checkinLink } from './online-checkin'
+import { conversationForBooking } from './email-thread'
 import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
 
 export type GuestPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay'
@@ -189,16 +190,19 @@ export function isActiveReservation(status: string | undefined): boolean {
 
 /** Shows an automated message in the guest's conversation in the panel. */
 async function recordInConversation(ctx: MessagingContext, r: GuestReservation, text: string) {
-  if (!r.guestPhone) return
   const db = createServiceClient()
-  const guest = await findOrCreateGuest(db, ctx.tenantId, r.guestPhone, { name: r.guestName, email: r.guestEmail })
-  if (!guest) return
-  // Remember the booking against the guest too, so Lana recognises them when
-  // they answer this message (arrival reminders and post-stay messages used
-  // to log the message only, leaving the guest "unknown").
-  await linkReservation(db, ctx.tenantId, guest.id as string, r)
-  const conversationId = await ensureConversation(db, ctx.tenantId, guest.id as string)
-  if (conversationId) await logLanaMessage(db, ctx.tenantId, conversationId, text)
+  // The message has already gone out: a problem here must not make it look unsent (and be sent again).
+  try {
+    const c = await conversationForBooking(db, ctx.tenantId, r)
+    if (!c) return
+    // Remember the booking against the guest too, so Lana recognises them when
+    // they answer this message (arrival reminders and post-stay messages used
+    // to log the message only, leaving the guest "unknown").
+    if (c.channel === 'whatsapp') await linkReservation(db, ctx.tenantId, c.guestId, r)
+    await logLanaMessage(db, ctx.tenantId, c.conversationId, text)
+  } catch (err) {
+    console.error('[guest-messages] sent, but could not be saved in the conversation', r.reservationID, err)
+  }
 }
 
 /**

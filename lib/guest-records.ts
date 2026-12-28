@@ -16,6 +16,7 @@ export async function findGuestByPhone(db: SupabaseClient, tenantId: string, pho
     .select('*')
     .eq('tenant_id', tenantId)
     .like('phone', `%${digits.slice(-10)}`)
+    .not('phone', 'like', '%:%')
     .limit(2)
   return similar?.length === 1 ? similar[0] : null
 }

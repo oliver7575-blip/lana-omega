@@ -5,7 +5,8 @@ import { lodgifyDetail } from '@/lib/lodgify-detail'
 import { getReservationDetail, getReservationGuestContact } from '@/lib/cloudbeds-ops'
 import { createClient } from '@/lib/supabase/server'
 import { sendTenantEmail } from '@/lib/email'
-import { findOrCreateGuest, ensureConversation } from '@/lib/guest-records'
+import { conversationForBooking } from '@/lib/email-thread'
+import { createServiceClient } from '@/lib/supabase/service'
 
 export const maxDuration = 30
 
@@ -55,21 +56,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!res.success) return NextResponse.json({ error: res.error ?? 'The email could not be sent.' }, { status: 502 })
 
     // Show it in the guest's conversation, like the automatic emails.
-    const phone = contact.phone ?? reservation.guestPhone
-    if (phone) {
-      const guest = await findOrCreateGuest(supabase, tenantId, phone, { name: reservation.guestName, email: to })
-      if (guest) {
-        const conversationId = await ensureConversation(supabase, tenantId, guest.id as string)
-        if (conversationId) {
-          await supabase.from('messages').insert({
-            tenant_id: tenantId,
-            conversation_id: conversationId,
-            sender_type: 'staff',
-            content: `[Email sent to ${to}: ${subject}]\n\n${text}`,
-          })
-          await supabase.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId)
-        }
-      }
+    const db = createServiceClient()
+    const thread = await conversationForBooking(db, tenantId, { ...reservation, reservationID: id, guestPhone: contact.phone ?? reservation.guestPhone, guestEmail: to }).catch(() => null)
+    if (thread) {
+      await db.from('messages').insert({ tenant_id: tenantId, conversation_id: thread.conversationId, sender_type: 'staff', content: `[Email sent to ${to}: ${subject}]\n\n${text}` })
+      await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', thread.conversationId)
     }
     return NextResponse.json({ ok: true, to })
   } catch (err) {

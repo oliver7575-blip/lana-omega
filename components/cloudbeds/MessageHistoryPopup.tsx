@@ -7,7 +7,7 @@ import { cbApi } from './shared'
 import { btn, chip, headerGradient, priTeal } from './ui'
 
 interface Msg { id: string; sender_type: string; content: string; created_at: string; channel?: string | null }
-interface Conv { conversationId: string; windowOpen: boolean; language: string | null }
+interface Conv { conversationId: string; windowOpen: boolean; language: string | null; channel?: string; email?: string | null }
 interface Props { reservationId: string; guestName: string }
 
 const WHO: Record<string, string> = { guest: 'Guest', staff: 'Staff', lana: 'Lana' }
@@ -98,12 +98,12 @@ function Popup({ reservationId, guestName, onClose }: Props & { onClose: () => v
     setNote(null)
     try {
       const url = conv.windowOpen ? `/api/conversations/${conv.conversationId}/reply` : `/api/conversations/${conv.conversationId}/hello`
-      const body = conv.windowOpen ? { content: text } : { reason: text, language: lang, firstName: guestName.split(' ')[0] }
+      const body = conv.windowOpen ? { content: text, ...(conv.channel === 'email' ? { via: 'last' } : {}) } : { reason: text, language: lang, firstName: guestName.split(' ')[0] }
       const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error ?? 'Could not send')
       if (j.deliveryResult && j.deliveryResult.success === false) {
-        setNote({ ok: false, text: `Saved, but WhatsApp didn't deliver it: ${j.deliveryResult.error}` })
+        setNote({ ok: false, text: `Saved, but ${conv.channel === 'email' ? 'the email was not sent' : "WhatsApp didn't deliver it"}: ${j.deliveryResult.error}` })
       } else {
         setNote({ ok: true, text: 'Sent.' })
       }
@@ -171,7 +171,7 @@ function Popup({ reservationId, guestName, onClose }: Props & { onClose: () => v
         className={`flex cursor-move touch-none select-none items-center gap-3 px-4 py-3 text-white ${headerGradient('teal')}`}>
         <div className="min-w-0">
           <p className="truncate text-[14px] font-bold">{guestName}</p>
-          <p className="text-[11px] text-white/70">Message history · WhatsApp</p>
+          <p className="text-[11px] text-white/70">Message history · {conv?.channel === 'email' ? 'Email' : 'WhatsApp'}</p>
         </div>
         <button onClick={onClose} aria-label="Close message history" className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/30 text-base leading-none text-white hover:bg-white/10">×</button>
       </div>
@@ -228,12 +228,12 @@ function Popup({ reservationId, guestName, onClose }: Props & { onClose: () => v
         <div className="flex items-end gap-2">
           <input ref={fileRef} type="file" hidden accept="image/jpeg,image/png,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
             onChange={(e) => { const f = e.target.files?.[0] ?? null; if (f && f.size > 4 * 1024 * 1024) { setNote({ ok: false, text: 'That file is over 4 MB. Choose a smaller one.' }); e.target.value = ''; return } setNote(null); setFile(f) }} />
-          <button type="button" disabled={!conv || !conv.windowOpen || busy} onClick={() => fileRef.current?.click()}
-            title={conv && !conv.windowOpen ? 'Files can be sent once the guest has written in the last 24 hours' : 'Attach a photo or document'}
+          <button type="button" disabled={!conv || !conv.windowOpen || conv.channel === 'email' || busy} onClick={() => fileRef.current?.click()}
+            title={conv?.channel === 'email' ? 'Files can only be sent on WhatsApp' : conv && !conv.windowOpen ? 'Files can be sent once the guest has written in the last 24 hours' : 'Attach a photo or document'}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#dde2ea] bg-white text-[15px] hover:bg-gray-50 disabled:opacity-40">📎</button>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} disabled={!conv}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-            placeholder={conv?.windowOpen === false ? 'Why are you writing? One short sentence.' : file ? 'Add a caption (optional)…' : 'Write a message…'}
+            placeholder={conv?.windowOpen === false ? 'Why are you writing? One short sentence.' : file ? 'Add a caption (optional)…' : conv?.channel === 'email' ? 'Write an email…' : 'Write a message…'}
             style={{ background: '#fff', color: '#1f2937', colorScheme: 'light' }}
             className="min-w-0 flex-1 resize-none rounded-[14px] border border-[#dde2ea] px-3 py-2 text-[13px] outline-none focus:border-[#128c7e] focus:ring-2 focus:ring-[#128c7e]/15" />
           <button disabled={!conv || (!text.trim() && !file) || busy} onClick={send} className={`${priTeal} !h-9 !px-4 !text-[12.5px]`}>{busy ? '…' : 'Send'}</button>

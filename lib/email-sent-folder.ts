@@ -1,3 +1,4 @@
+import { logStaffEmail } from './email-thread'
 import { ImapFlow } from 'imapflow'
 import { simpleParser, type AddressObject } from 'mailparser'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -82,6 +83,8 @@ export async function importSentFolder(db: SupabaseClient, client: ImapFlow, ten
         status: 'sent', sent_at: (p.date ?? new Date()).toISOString(), mailbox: mb.id ? mb.address : null,
       })
       if (!error) added++
+      // Written in the mailbox itself: show it in the guest's conversation as well (Lana's own are saved when she sends them).
+      if (!error && !byLana && to[0]) await logStaffEmail(db, tenantId, { to: to[0], subject: p.subject ?? '', text: (p.text ?? '').trim(), at: (p.date ?? new Date()).toISOString() })
     }
     const newest = Math.max(0, Number(box.uidNext ?? 1) - 1)
     await writeState(db, tenantId, mb, { sent_uid_validity: validity, sent_last_uid: uids.length ? last : reset ? newest : Number(state?.sent_last_uid ?? 0) })

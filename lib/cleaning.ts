@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { roomsToday, getReservationGuestContact, type CB, type RoomStay, type RoomToday } from './cloudbeds-ops'
 import { checkinContact } from './checkin-contact'
+import { conversationForBooking } from './email-thread'
 import { guestContactLodgify, roomsTodayLodgify } from './lodgify-ops'
 import type { LodgifyAuth } from './lodgify'
 import { staffHomeTenant } from './hotel-group'
@@ -37,7 +38,7 @@ import { loadMessagingContext } from './guest-messages'
 import { getMapping, reservationValues, sendMappedTemplate } from './message-templates'
 import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
 import { sendWhatsAppMessage } from './whatsapp-send'
-import { ensureConversation, findGuestByPhone, findOrCreateGuest, logLanaMessage } from './guest-records'
+import { ensureConversation, findGuestByPhone, logLanaMessage } from './guest-records'
 import { CONCIERGE_MODEL } from './anthropic'
 import { parseEscalationContacts } from './escalation-contacts'
 
@@ -581,9 +582,8 @@ export async function notifyRoomReady(
     }
   }
 
-  if (logLines.length && phone) {
-    const guest = known ?? (await findOrCreateGuest(db, tenantId, phone, { name: stay.guestName, email: contact.email ?? undefined }))
-    const convId = conversationId ?? (guest ? await ensureConversation(db, tenantId, guest.id as string) : null)
+  if (logLines.length) {
+    const convId = conversationId ?? (await conversationForBooking(db, tenantId, { reservationID: stay.reservationID, guestName: stay.guestName, guestPhone: phone, guestEmail: contact.email, startDate: stay.start, endDate: stay.end }))?.conversationId
     if (convId) for (const l of logLines) await logLanaMessage(db, tenantId, convId, l)
   }
 

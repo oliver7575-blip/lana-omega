@@ -5,7 +5,11 @@
  * Mexican mobiles can arrive with the legacy "1" after the country code
  * (521 + 10 digits); those are folded to 52 + 10 digits so both forms match.
  */
+/** Keys guests without a phone are stored under: "res:<booking>", "ig:<id>", "web:<visitor>". Never a phone number, whatever digits they hold. */
+export const isGuestKey = (raw: string | null | undefined) => /^(res|ig|web):/.test((raw ?? '').trim())
+
 export function normalizePhone(raw: string | null | undefined): string {
+  if (isGuestKey(raw)) return ''
   let digits = (raw ?? '').replace(/\D/g, '')
   if (digits.startsWith('00')) digits = digits.slice(2)
   if (digits.length === 13 && digits.startsWith('521')) digits = `52${digits.slice(3)}`
@@ -41,5 +45,6 @@ export function isWhatsAppUserId(raw: string | null | undefined): boolean {
 
 /** Addressing for a WhatsApp send: `recipient` for a BSUID, `to` for a phone number. */
 export function waAddress(to: string): { to: string } | { recipient: string } {
+  if (isGuestKey(to)) throw new Error('This guest has no WhatsApp number yet')
   return isWhatsAppUserId(to) ? { recipient: to.trim() } : { to }
 }

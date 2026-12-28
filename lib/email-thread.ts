@@ -1,14 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { findOrCreateGuest } from './guest-records'
 import { pmsForTenant } from './pms'
+import { ensureConversation } from './guest-records'
+import { isPlaceholderPhone, isWhatsAppUserId } from './phone'
 import { guestMessageOnly, relaySummary } from './email-clean'
 
 type Db = SupabaseClient
 
 /** The placeholder key a booking-only guest (Booking.com / Airbnb: no phone yet) is stored under. */
 export const BOOKING_GUEST_PREFIX = 'res:'
-
-const RELAY = /@guest\.(booking|airbnb)\.com$/i
 
 /** A booking number found in a guest email: Booking.com relay address / text, Lodgify subject, Airbnb code. */
 export function bookingNumberFromEmail(m: { fromEmail?: string | null; replyTo?: string | null; subject?: string | null; body?: string | null }): string | null {
@@ -79,11 +79,13 @@ export async function guestForEmail(
       }
       return null
     }
-    // No booking number: only a real address can be matched (relay addresses are per booking and need the number).
+    // No booking number: match the address.
     const addr = (m.fromEmail ?? '').trim().toLowerCase()
-    if (!addr || RELAY.test(addr)) return null
-    const { data: gs } = await db.from('guests').select('id, name').eq('tenant_id', tenantId).ilike('email', addr).limit(2)
-    return gs?.length === 1 ? { guestId: gs[0].id as string, name: (gs[0].name as string) ?? null } : null
+    if (!addr) return null
+    // A relay address without its number still belongs to one booking, so an exact match is that guest.
+    // The same address on several bookings is the same person: their newest one.
+    const { data: gs } = await db.from('guests').select('id, name').eq('tenant_id', tenantId).ilike('email', addr.replace(/[%_\\]/g, '\\$&')).order('created_at', { ascending: false }).limit(1)
+    return gs?.length ? { guestId: gs[0].id as string, name: (gs[0].name as string) ?? null } : null
   } catch (e) {
     console.warn('[email-thread] could not match the email to a guest', e instanceof Error ? e.message : e)
     return null
@@ -112,7 +114,8 @@ export async function logEmailMessage(
     const head = sender === 'guest' ? `[Email from ${e.address}${e.source && e.source !== 'Email' ? ` via ${e.source}` : ''}${e.subject ? `: ${e.subject}` : ''}]` : `[Email sent to ${e.address}${e.subject ? `: ${e.subject}` : ''}]`
     const at = e.at ?? new Date().toISOString()
     await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: sender, content: `${head}\n${sender === 'guest' && relaySummary(e.text) ? `Reservation: ${relaySummary(e.text)}\n` : ''}\n${sender === 'guest' ? guestMessageOnly(e.text) : e.text.slice(0, 6000)}`, created_at: at })
-    await db.from('conversations').update({ last_message_at: at }).eq('id', conversationId)
+    // An older email added afterwards doesn't move the thread back in time.
+    await db.from('conversations').update({ last_message_at: at }).eq('id', conversationId).or(`last_message_at.is.null,last_message_at.lt."${at}"`)
     // A guest email also brings the guest's other (WhatsApp) thread to the top of the inbox as unread.
     if (sender === 'guest') await db.from('conversations').update({ last_message_at: at }).eq('tenant_id', tenantId).eq('guest_id', guestId).neq('id', conversationId).neq('status', 'closed')
   } catch (err) {
@@ -142,3 +145,58 @@ export async function mergeBookingGuest(db: Db, tenantId: string, realGuestId: s
   }
 }
 
+export interface BookingRef {
+  reservationID: string
+  guestName?: string | null
+  guestPhone?: string | null
+  guestEmail?: string | null
+  startDate?: string | null
+  endDate?: string | null
+  roomTypeName?: string | null
+  status?: string | null
+}
+
+/**
+ * Where a booking's messages are kept, created if needed: the guest's WhatsApp conversation when a number is known,
+ * otherwise an email conversation under the booking itself, which joins the WhatsApp one once the guest's number is known.
+ */
+export async function conversationForBooking(db: Db, tenantId: string, b: BookingRef): Promise<{ guestId: string; conversationId: string; channel: 'whatsapp' | 'email' } | null> {
+  const hasNumber = (p: string | null | undefined) => isWhatsAppUserId(p) || !isPlaceholderPhone(p)
+  const done = async (guestId: string, whatsapp: boolean) => {
+    const conversationId = whatsapp ? await ensureConversation(db, tenantId, guestId) : await ensureEmailConversation(db, tenantId, guestId)
+    return conversationId ? { guestId, conversationId, channel: whatsapp ? ('whatsapp' as const) : ('email' as const) } : null
+  }
+  if (b.guestPhone && hasNumber(b.guestPhone)) {
+    const g = await findOrCreateGuest(db, tenantId, b.guestPhone, { name: b.guestName ?? undefined, email: b.guestEmail ?? undefined })
+    if (g) {
+      await mergeBookingGuest(db, tenantId, g.id as string, b.reservationID)
+      return done(g.id as string, true)
+    }
+  }
+  // Someone who already wrote to us about this booking, before a booking-only guest.
+  const { data: links } = await db.from('guest_reservations').select('guest_id').eq('tenant_id', tenantId).eq('confirmation_number', b.reservationID).order('synced_at', { ascending: false, nullsFirst: false }).limit(5)
+  for (const l of links ?? []) {
+    const { data: g } = await db.from('guests').select('id, phone').eq('id', l.guest_id).maybeSingle()
+    if (g && !String(g.phone).startsWith(BOOKING_GUEST_PREFIX)) return done(g.id as string, hasNumber(g.phone as string))
+  }
+  const { data: g } = await db
+    .from('guests')
+    .upsert({ tenant_id: tenantId, phone: `${BOOKING_GUEST_PREFIX}${b.reservationID}`, ...(b.guestName ? { name: b.guestName } : {}), ...(b.guestEmail ? { email: b.guestEmail } : {}) }, { onConflict: 'tenant_id,phone' })
+    .select('id')
+    .single()
+  if (!g) return null
+  await db.from('guest_reservations').upsert(
+    {
+      tenant_id: tenantId, guest_id: g.id, confirmation_number: b.reservationID, synced_at: new Date().toISOString(),
+      ...(b.status ? { status: b.status } : {}), ...(b.startDate ? { start_date: b.startDate.slice(0, 10) } : {}), ...(b.endDate ? { end_date: b.endDate.slice(0, 10) } : {}), ...(b.roomTypeName ? { room_label: b.roomTypeName } : {}),
+    },
+    { onConflict: 'tenant_id,guest_id' }
+  )
+  return done(g.id as string, false)
+}
+
+/** Saves an email staff wrote (Email section, or straight from the mailbox) in the thread of the guest it went to, if it went to one. */
+export async function logStaffEmail(db: Db, tenantId: string, e: { to: string; subject: string; text: string; at?: string }): Promise<void> {
+  const g = await guestForEmail(db, tenantId, { fromEmail: e.to, replyTo: e.to })
+  if (g) await logEmailMessage(db, tenantId, g.guestId, 'staff', { address: e.to, subject: e.subject, text: e.text, at: e.at })
+}

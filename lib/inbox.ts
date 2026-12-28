@@ -40,7 +40,7 @@ export async function unreadConversationIds(
 ): Promise<string[]> {
   let q = supabase
     .from('conversations')
-    .select('id, guest_id, last_message_at')
+    .select('id, guest_id, channel, last_message_at')
     .neq('status', 'closed')
     .not('last_message_at', 'is', null)
     .order('last_message_at', { ascending: false })
@@ -61,11 +61,23 @@ export async function unreadConversationIds(
     .in('conversation_id', convs.map((c) => c.id))
   const readAt = new Map((reads ?? []).map((r) => [r.conversation_id as string, r.read_at as string]))
 
-  return convs
-    .filter((c) => {
-      const r = readAt.get(c.id as string)
-      return !r || new Date(c.last_message_at as string) > new Date(r)
-    })
+  const fresh = convs.filter((c) => {
+    const r = readAt.get(c.id as string)
+    return !r || new Date(c.last_message_at as string) > new Date(r)
+  })
+  // Email threads also hold every automatic email we send: only what the guest wrote makes one unread.
+  const emailIds = fresh.filter((c) => c.channel === 'email').map((c) => c.id as string)
+  const wrote = new Set<string>()
+  for (let i = 0; i < emailIds.length; i += 100) {
+    const { data: rows } = await supabase.from('messages').select('conversation_id, created_at').in('conversation_id', emailIds.slice(i, i + 100)).eq('sender_type', 'guest').order('created_at', { ascending: false }).limit(1000)
+    for (const m of rows ?? []) {
+      const r = readAt.get(m.conversation_id as string)
+      if (!r || new Date(m.created_at as string) > new Date(r)) wrote.add(m.conversation_id as string)
+    }
+  }
+
+  return fresh
+    .filter((c) => c.channel !== 'email' || wrote.has(c.id as string))
     .map((c) => c.id as string)
 }
 

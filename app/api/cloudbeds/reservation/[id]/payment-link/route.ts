@@ -1,3 +1,5 @@
+import { conversationForBooking } from '@/lib/email-thread'
+import { createServiceClient } from '@/lib/supabase/service'
 import { NextResponse } from 'next/server'
 import { paymentsCaller } from '@/lib/payments/caller'
 import { cloudbedsForCaller } from '@/lib/cloudbeds-caller'
@@ -62,13 +64,15 @@ export async function POST(_r: Request, { params }: { params: Promise<{ id: stri
       const guest = await findOrCreateGuest(c.supabase, tenantId, phone, { name: reservation.guestName, email: email ?? undefined })
       if (guest) conversationId = await ensureConversation(c.supabase, tenantId, guest.id as string)
     }
+    // Without a number the link still goes by email, and shows in the booking's own conversation.
+    const thread = conversationId ?? (await conversationForBooking(createServiceClient(), tenantId, { ...reservation, reservationID: id, guestPhone: null, guestEmail: email }))?.conversationId ?? null
     const win = conversationId ? await whatsappWindowOpen(c.supabase, conversationId) : { open: false, lastGuestText: null }
     const lang: 'es' | 'en' = win.lastGuestText ? (detectLang(win.lastGuestText) === 'es' ? 'es' : 'en') : SPANISH_COUNTRIES.includes(country) ? 'es' : 'en'
     const es = lang === 'es'
     const record = async (content: string) => {
-      if (!conversationId) return
-      await c.supabase.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: 'staff', content })
-      await c.supabase.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId)
+      if (!thread) return
+      await c.supabase.from('messages').insert({ tenant_id: tenantId, conversation_id: thread, sender_type: 'staff', content })
+      await c.supabase.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', thread)
     }
 
     // ---- Email -------------------------------------------------------------------

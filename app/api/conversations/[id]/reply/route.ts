@@ -59,6 +59,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           const head = String(lastGuest.content ?? '').match(/^\[Email from (\S+?)(?: via [^:\]]+)?(?::\s*([^\]]*))?\]/)
           if (head?.[1]) emailTo = { address: head[1], subject: (head[2] ?? '').trim() }
         }
+      } else if (conversation.channel === 'email') {
+        // They haven't written yet (we only emailed them): write to the address on their booking.
+        const { data: g } = await supabase.from('guests').select('email').eq('id', conversation.guest_id).maybeSingle()
+        if (g?.email) emailTo = { address: g.email as string, subject: '' }
       }
     } else if (conversation.channel === 'email') {
       // WhatsApp wanted from an email thread: use the guest's WhatsApp conversation.
@@ -153,7 +157,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { data: orig } = await svc.from('inbound_emails').select('message_id').eq('tenant_id', conversation.tenant_id).eq('from_email', emailTo.address).order('received_at', { ascending: false }).limit(1).maybeSingle()
     const subject = emailTo.subject.replace(/^re:\s*/i, '')
     const html = text.split(/\n{2,}/).map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('')
-    deliveryResult = await sendTenantEmail(conversation.tenant_id as string, emailTo.address, relay ? '' : `Re: ${subject || 'your message'}`, html, {
+    deliveryResult = await sendTenantEmail(conversation.tenant_id as string, emailTo.address, relay ? '' : subject ? `Re: ${subject}` : orig ? 'Re: your message' : `${tenant?.name ?? 'Your reservation'}`, html, {
       text: relay ? `${text}\n\n##- Please type your reply above this line -##` : text,
       inReplyTo: (orig?.message_id as string | undefined) ?? undefined,
       references: (orig?.message_id as string | undefined) ?? undefined,
