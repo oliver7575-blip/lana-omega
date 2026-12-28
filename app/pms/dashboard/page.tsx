@@ -52,12 +52,6 @@ export default function DashboardPage() {
   const [role, setRole] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [tab, setTab] = useState<'arrivals' | 'departures' | 'stayovers'>('arrivals')
-  const [order, setOrder] = useState<string[]>(DEFAULT_ORDER)
-  const [dragId, setDragId] = useState<string | null>(null)
-  useEffect(() => {
-    try { const l = JSON.parse(localStorage.getItem('esc-dashboard-order') ?? '[]'); if (Array.isArray(l) && l.length) setOrder(l.map(String)) } catch {}
-    fetch('/api/preferences').then((r) => r.json()).then((j) => { const v = j.preferences?.pms_dashboard_order; if (Array.isArray(v) && v.length) setOrder(v.map(String)) }).catch(() => {})
-  }, [])
   const [wx, setWx] = useState<Weather | null>(null)
   const [wxErr, setWxErr] = useState(false)
   const [note, setNote] = useState<Record<string, string>>({})
@@ -106,10 +100,8 @@ export default function DashboardPage() {
     { n: d.totals.arrivals, label: 'Arrivals', color: 'var(--e-2f7d4f)' },
     { n: d.totals.departures, label: 'Departures', color: 'var(--e-a8721a)' },
     { n: d.totals.stayovers, label: 'Stayovers', color: VIOLET },
-    // Employees see the bar here instead of occupancy.
-    ...(emp
-      ? [{ n: money(d.bar.paidToday), label: 'Bar · paid today', color: INK }, { n: d.bar.openTabs, label: 'Open bar tabs', color: 'var(--e-2f7fb5)', href: '/pos' }]
-      : [{ n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK }, { n: d.totals.free, label: 'Free tonight', color: 'var(--e-2f7fb5)' }]),
+    { n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK },
+    { n: d.totals.free, label: 'Free tonight', color: 'var(--e-2f7fb5)' },
   ]
   const list = d.guests[tab]
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
@@ -224,9 +216,10 @@ export default function DashboardPage() {
     money: (
         <Card title="Money today">
           <ul>
-            <Tile label="Rooms · paid today" value={money(roomsToday)} />
-            <Tile label="Bar · paid today" value={money(barToday)} />
-            <Tile label="Total paid today" value={money(roomsToday + barToday)} />
+            {/* Roles without Reports can't see room takings: a dash instead of a misleading $0. */}
+            <Tile label="Rooms · paid today" value={canMoney ? money(roomsToday) : '—'} />
+            <Tile label="Bar · paid today" value={money(canMoney ? barToday : d.bar.paidToday)} />
+            <Tile label="Total paid today" value={canMoney ? money(roomsToday + barToday) : '—'} />
             <Tile label="Open bar tabs" value={String(d.bar.openTabs)} href="/pos" />
           </ul>
         </Card>
@@ -336,26 +329,8 @@ export default function DashboardPage() {
         </Card>
     ),
   }
-  // Employees don't get the money tiles, channel mix or coming up (bar takings are in their top row).
-  const hidden = emp ? ['money', 'nights', 'channels', 'coming', 'checkin'] : []
-  const ids = [...order.filter((id) => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER.filter((id) => !order.includes(id))].filter((id) => !hidden.includes(id))
-  function saveOrder(next: string[]) {
-    setOrder(next)
-    try { localStorage.setItem('esc-dashboard-order', JSON.stringify(next)) } catch {}
-    fetch('/api/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'pms_dashboard_order', value: next }) }).catch(() => {})
-  }
-  function moveBlock(from: string, to: string) {
-    if (from === to) return
-    const next = ids.filter((x) => x !== from)
-    next.splice(next.indexOf(to), 0, from)
-    saveOrder(next)
-  }
-  function stepBlock(id: string, dir: -1 | 1) {
-    const next = [...ids]; const i = next.indexOf(id); const j = i + dir
-    if (j < 0 || j >= next.length) return
-    ;[next[i], next[j]] = [next[j], next[i]]
-    saveOrder(next)
-  }
+  // One layout for every role and every user: the same sections in the same order.
+  const ids = DEFAULT_ORDER
 
   return (
     <div className="w-full" style={{ color: INK }}>
@@ -368,12 +343,9 @@ export default function DashboardPage() {
         <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LAV_RULE}`, background: LAV, color: VIOLET }}>↻ Refresh</button>
       </div>
 
-      <p className="mb-2 text-[11.5px]" style={{ color: MUTE }}>Drag a section by its ⋮⋮ tab (or use ▲ ▼) to put it where you want. Your order is saved for you.</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {ids.map((id, i) => (
-          <Movable key={id} id={id} span={SPAN[id]} first={i === 0} last={i === ids.length - 1} dragId={dragId} setDragId={setDragId} onMove={moveBlock} onStep={stepBlock}>
-            {blocks[id]}
-          </Movable>
+        {ids.map((id) => (
+          <Block key={id} id={id} span={SPAN[id]}>{blocks[id]}</Block>
         ))}
       </div>
     </div>
@@ -393,33 +365,11 @@ function sky(code: number): { icon: string; text: string } {
   return { icon: '🌤️', text: 'Fair' }
 }
 
-/** A dashboard section with a tab on top: drag the ⋮⋮ to move it, or ▲ ▼ to step it. */
-function Movable({ id, span, first, last, dragId, setDragId, onMove, onStep, children }: {
-  id: string; span: 'full' | 'half' | 'quarter'; first: boolean; last: boolean; dragId: string | null; setDragId: (v: string | null) => void
-  onMove: (from: string, to: string) => void; onStep: (id: string, dir: -1 | 1) => void; children: React.ReactNode
-}) {
-  const [over, setOver] = useState(false)
-  const btn = 'flex h-5 w-5 items-center justify-center rounded-full text-[10px] leading-none hover:bg-black/5 disabled:opacity-25'
+/** A dashboard section in the fixed grid. */
+function Block({ id, span, children }: { id: string; span: 'full' | 'half' | 'quarter'; children: React.ReactNode }) {
   const cols = span === 'full' ? 'md:col-span-2 xl:col-span-4' : span === 'half' ? 'md:col-span-2 xl:col-span-2' : ''
-  return (
-    <div
-      // On a phone, today's guests and the to-do list come first, above the numbers strip.
-      className={`group relative min-w-0 pt-2 ${cols} ${id === 'guests' || id === 'needs' ? 'max-md:-order-1' : ''} ${dragId === id ? 'opacity-50' : ''} [&>section]:h-full`}
-      style={over && dragId && dragId !== id ? { outline: `2px dashed ${VIOLET}`, outlineOffset: 2, borderRadius: 14 } : undefined}
-      onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(true) } }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); if (dragId) onMove(dragId, id); setDragId(null) }}
-    >
-      <div className="absolute left-1/2 top-0 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full px-1.5 py-0.5 opacity-70 transition group-hover:opacity-100"
-        style={{ background: 'var(--e-ece6f5)', color: VIOLET, border: '1px solid var(--e-d8cdea)' }}>
-        <button disabled={first} onClick={() => onStep(id, -1)} className={btn} aria-label="Move up">▲</button>
-        <span draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); setDragId(id) }} onDragEnd={() => setDragId(null)}
-          title="Drag to move" className="cursor-grab select-none px-1 text-[12px] leading-none active:cursor-grabbing" aria-hidden="true">⋮⋮</span>
-        <button disabled={last} onClick={() => onStep(id, 1)} className={btn} aria-label="Move down">▼</button>
-      </div>
-      {children}
-    </div>
-  )
+  // On a phone, today's guests and the to-do list come first, above the numbers strip.
+  return <div className={`min-w-0 ${cols} ${id === 'guests' || id === 'needs' ? 'max-md:-order-1' : ''} [&>section]:h-full`}>{children}</div>
 }
 
 function Tile({ label, value, href }: { label: string; value: string; href?: string }) {
