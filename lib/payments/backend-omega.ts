@@ -133,11 +133,25 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
     const parts = meta.group
       ? meta.group.split('|').map((x) => { const [id, amt] = x.split(':'); return { id, amount: Number(amt) } }).filter((x) => x.id && x.amount > 0)
       : meta.reservation_uuid ? [{ id: meta.reservation_uuid, amount: total }] : []
+    // Which card paid (brand + last 4) for the bill line, so staff can match it to the guest's card. Best effort.
+    type PI = { customer: string | null; setup_future_usage: string | null; payment_method: { id: string; type: string; card?: { brand: string; last4: string } } | null }
+    let pi: PI | null = null
+    if (session.payment_intent) {
+      try {
+        const keys = await stripeFor(tenantId)
+        pi = keys ? await stripe<PI>(keys, 'GET', `/payment_intents/${encodeURIComponent(String(session.payment_intent))}`, { expand: ['payment_method'] }) : null
+      } catch (e) {
+        console.error('[stripe] could not read the payment method', (e as Error).message)
+      }
+    }
+    const pm = pi?.payment_method
+    const brand = pm?.card?.brand ? pm.card.brand.charAt(0).toUpperCase() + pm.card.brand.slice(1) : pm?.type && pm.type !== 'card' ? pm.type.toUpperCase() : ''
+    const cardTag = brand ? ` · ${brand}${pm?.card?.last4 ? ` •••• ${pm.card.last4}` : ''}` : ''
     for (let i = 0; i < parts.length; i++) {
       const { id: resId, amount } = parts[i]
       const { error: lineErr } = await db.from('pms_folio_lines').upsert({
         tenant_id: tenantId, reservation_id: resId, kind: 'payment', method: 'stripe',
-        description: `Stripe payment (${meta.kind ?? 'payment'})${parts.length > 1 ? ` · room ${i + 1}/${parts.length}` : ''}`, amount: -amount,
+        description: `Stripe payment (${meta.kind ?? 'payment'})${cardTag}${parts.length > 1 ? ` · room ${i + 1}/${parts.length}` : ''}`, amount: -amount,
         external_ref: parts.length > 1 ? `${String(session.id)}:${i}` : String(session.id),
         stripe_payment_intent: String(session.payment_intent ?? '') || null, created_by: 'Stripe',
       }, { onConflict: 'tenant_id,external_ref', ignoreDuplicates: true })
@@ -151,12 +165,9 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
       }
     }
     // Card on file: remember Stripe's references (customer + payment method) on the reservation(s). Best effort.
-    if (session.payment_intent) {
+    if (pi) {
       try {
-        const keys = await stripeFor(tenantId)
-        const pi = keys ? await stripe<{ customer: string | null; setup_future_usage: string | null; payment_method: { id: string; type: string; card?: { brand: string; last4: string } } | null }>(
-          keys, 'GET', `/payment_intents/${encodeURIComponent(String(session.payment_intent))}`, { expand: ['payment_method'] }) : null
-        if (pi?.customer && pi.payment_method && pi.setup_future_usage === 'off_session') {
+        if (pi.customer && pi.payment_method && pi.setup_future_usage === 'off_session') {
           for (const { id: resId } of parts) {
             const { data: had } = await db.from('pms_reservations').select('stripe_payment_method').eq('id', resId).eq('tenant_id', tenantId).maybeSingle()
             if (had?.stripe_payment_method === pi.payment_method.id) continue
