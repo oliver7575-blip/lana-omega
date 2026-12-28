@@ -45,7 +45,7 @@ function billRows(folio: FolioLine[]): ({ type: 'line'; line: FolioLine } | { ty
 }
 
 // Same receipt paper as the bar POS bill.
-const PAPER = { bg: 'var(--e-f4f1e4)', ink: 'var(--e-1d2014)', mute: 'var(--e-6b6a58)', faint: 'var(--e-a9a690)', rule: 'var(--e-9c9a84)', paid: 'var(--e-2f6b3a)', refund: 'var(--e-8a5a00)', font: 'ui-monospace, SFMono-Regular, Menlo, monospace' }
+const PAPER = { bg: '#f4f1e4', ink: '#1d2014', mute: '#6b6a58', faint: '#a9a690', rule: '#9c9a84', paid: '#2f6b3a', refund: '#8a5a00', font: 'ui-monospace, SFMono-Regular, Menlo, monospace' }
 
 export default function ReservationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -357,12 +357,12 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                           <tr key={l.id} style={{ color: l.voided ? PAPER.faint : PAPER.mute, textDecoration: l.voided ? 'line-through' : undefined }}>
                             <td />
                             <td className="truncate pl-3" title={`Bar · ${l.description}`}>
-                              <span className="mr-1 rounded px-1 text-[9px] font-bold" style={{ background: 'var(--e-e3dfcb)', color: PAPER.ink }}>BAR</span>{l.description}
+                              <span className="mr-1 rounded px-1 text-[9px] font-bold" style={{ background: '#e3dfcb', color: PAPER.ink }}>BAR</span>{l.description}
                             </td>
                             <td className="hidden sm:table-cell" /><td className="hidden sm:table-cell" /><td className="hidden sm:table-cell" />
                             <td className="text-right">{money(Number(l.amount))}</td>
                             <td className="text-right" style={{ textDecoration: 'none' }}>
-                              {!l.voided && <button className="text-[10.5px] hover:underline" style={{ color: 'var(--e-a8322a)' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                              {!l.voided && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
                             </td>
                           </tr>
                         ))}
@@ -385,7 +385,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                       {l.kind === 'payment' ? `−${money(-l.amount)}` : l.kind === 'refund' ? `+${money(l.amount)}` : money(l.amount)}
                     </td>
                     <td className="pt-1.5 text-right" style={{ textDecoration: 'none' }}>
-                      {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[10.5px] hover:underline" style={{ color: 'var(--e-a8322a)' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
+                      {!l.voided && l.kind !== 'room' && !l.stripe_payment_intent && <button className="text-[10.5px] hover:underline" style={{ color: '#a8322a' }} disabled={busy} onClick={() => act({ action: 'void_line', line_id: l.id }, 'Void this line?')}>void</button>}
                       {!l.voided && l.kind === 'payment' && l.stripe_payment_intent && refundLeft(l) > 0.004 && (
                         <button className="rounded-full px-2 py-0.5 text-[10.5px] font-bold hover:opacity-80" style={{ color: '#fff', background: PAPER.refund, textDecoration: 'none' }} disabled={busy} onClick={() => {
                           const v = prompt(`Refund how much to the guest's card? (max ${refundLeft(l).toFixed(2)})`, refundLeft(l).toFixed(2))
@@ -408,7 +408,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             </dl>
             <div className="ml-auto mt-2 flex max-w-[300px] items-baseline justify-between border-t-2 pt-2 text-[18px] font-bold" style={{ borderColor: PAPER.ink }}>
               <span>{d.totals.balance < -0.004 ? 'IN CREDIT' : 'BALANCE'}</span>
-              <span className="tabular-nums" style={{ color: !isOta && d.totals.balance > 0.004 ? 'var(--e-8a5a00)' : PAPER.ink }}>{money(Math.abs(d.totals.balance))} <span className="text-[11px] font-normal">MXN</span></span>
+              <span className="tabular-nums" style={{ color: !isOta && d.totals.balance > 0.004 ? '#8a5a00' : PAPER.ink }}>{money(Math.abs(d.totals.balance))} <span className="text-[11px] font-normal">MXN</span></span>
             </div>
             <p className="mt-3 text-center text-[10.5px]" style={{ color: PAPER.mute }}>
               {isOta ? `Paid via ${SOURCES[r.source] ?? r.source} · ` : ''}IVA {taxPct.iva}% · ISH {taxPct.ish}% on rooms · bar incl. IVA

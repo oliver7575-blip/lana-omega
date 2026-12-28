@@ -8,7 +8,7 @@ html[data-brand='escalon']:not([data-theme='light']) {
   --surface: 26 23 35;    /* #1a1723 */
   --line: 42 37 53;       /* #2a2535 */
   --navy: 236 235 242;    /* #ecebf2 text */
-  --clay: 169 139 240;    /* #a98bf0 violet */
+  --clay: 139 106 214;    /* #8b6ad6 violet: readable with white text on buttons and as text on dark */
   --ink: 94 61 143;
   --body-bg: #121019;
   --holo-bg: #121019;
