@@ -299,11 +299,22 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='check
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_out'] { opacity: 0.45; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='pending_payment'] { background: #3a2f1a !important; box-shadow: inset 0 0 0 1.5px #d9a520 !important; color: #f6e3b0 !important; -webkit-text-fill-color: #f6e3b0; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06); background: #2a2242; }
-/* Lighter calendar grid so the bars stand out. */
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal { background: #352b52; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface { background-color: #2a2242 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60 { border-color: #43385f !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-today { background: #3f3360 !important; }
+/* Calendar on cream paper with a clear day grid; the violet booking bars sit on top. */
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal {
+  --navy: 42 35 51; --paper: 247 243 233; --surface: 238 231 216; --line: 214 202 178; --clay: 94 61 143;
+  background: #f7f3e9; border-color: #d6cab2 !important; color: #2a2333; color-scheme: light;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-surface\/60 { background-color: #eee7d8 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { background: #efe8d8 !important; box-shadow: 1px 0 0 #d6cab2 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #ddd2bc !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .text-white:not(.esc-bar) { color: #2a2333 !important; -webkit-text-fill-color: #2a2333; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.03\] { background-color: #f1ebde !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .bg-white\/\[0\.02\] { background-color: #f2ede1 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .hover\:bg-white\/5:hover { background-color: #ece4d2 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-price { color: #5e3d8f !important; -webkit-text-fill-color: #5e3d8f; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .text-amber-200 { color: #9a6a00 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today { background: #e7def6 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today, html[data-brand='escalon']:not([data-theme='light']) .esc-cal .esc-today * { color: #5e3d8f !important; -webkit-text-fill-color: #5e3d8f; }
 
 /* Reservation → Online check-in box. */
 html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell { background: #30264a !important; border-color: #3b3152 !important; }
