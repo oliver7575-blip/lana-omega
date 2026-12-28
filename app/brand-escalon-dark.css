@@ -290,7 +290,7 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-today { background: #2
 html[data-brand='escalon']:not([data-theme='light']) .esc-price { color: #b9a8e4 !important; -webkit-text-fill-color: #b9a8e4; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-price::placeholder { color: rgba(185, 168, 228, 0.4) !important; -webkit-text-fill-color: rgba(185, 168, 228, 0.4); }
 /* Booking bars (option 2): soft violet, a thin left stripe in the source colour; checked-in guests deep violet with the IN badge. */
-html[data-brand='escalon']:not([data-theme='light']) .esc-bar { --src: #b0a6d8; background: #54457f !important; color: #f1edf7 !important; -webkit-text-fill-color: #f1edf7; box-shadow: inset 6px 0 0 var(--src) !important; padding-left: 11px !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-bar { --src: #b0a6d8; background: #7867ad !important; color: #f1edf7 !important; -webkit-text-fill-color: #f1edf7; box-shadow: inset 6px 0 0 var(--src) !important; padding-left: 11px !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='booking_com'] { --src: #6f9cf0; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='airbnb'] { --src: #f07a90; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='expedia'] { --src: #e6b84f; }
