@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { visibleInterval } from '@/lib/visible-interval'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -56,6 +56,17 @@ interface ShellInfo {
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  // If React has to re-render the page from scratch it drops the attributes the head script put on <html>;
+  // put the hotel's look back before the first paint (no flash of the Soirée blue).
+  useLayoutEffect(() => {
+    try {
+      const el = document.documentElement
+      let b = localStorage.getItem('brand') || ''
+      if (location.hostname.indexOf('escalon') > -1) b = 'escalon'
+      if (b && el.dataset.brand !== b) el.dataset.brand = b
+      if (b === 'escalon') applyEscalonTheme(location.pathname)
+    } catch {}
+  }, [])
   // Escalón: moving between the panel (dark) and the Bar POS (light base) switches the base on the way.
   useEffect(() => { if (document.documentElement.dataset.brand === 'escalon') applyEscalonTheme(pathname) }, [pathname])
   const router = useRouter()
