@@ -3,6 +3,8 @@ import MailComposer from 'nodemailer/lib/mail-composer'
 import { appendToSentFolder } from './email-sent-folder'
 import { createServiceClient } from './supabase/service'
 import { mailboxForSend } from './email-accounts'
+import { emailBodyForRecipients } from './email-format'
+export { htmlToText } from './email-format'
 
 export type EmailPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay' | 'room_ready'
 
@@ -60,28 +62,6 @@ export function renderEmailTemplate(
   })
 }
 
-export function htmlToText(html: string): string {
-  return html
-    .replace(/\s*\n\s*/g, ' ')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|h[1-6]|ul|ol)>/gi, '\n\n')
-    .replace(/<li[^>]*>/gi, '\n• ')
-    .replace(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gi, '$2 ($1)')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    // No stray spaces at the start or end of a line (the source HTML's line breaks between tags left one before every paragraph).
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
 export async function sendTenantEmail(
   tenantId: string,
   to: string,
@@ -110,8 +90,7 @@ export async function sendTenantEmail(
       from: config.from_name ? `"${config.from_name}" <${config.smtp_user}>` : config.smtp_user,
       to,
       subject,
-      html,
-      text: opts.text ?? htmlToText(html),
+      ...emailBodyForRecipients(to, html, opts.text),
       // Quoted-printable (the default for long lines) gets hard-wrapped every ~76 characters by relays such as
       // Booking.com's guest chat; base64 keeps each paragraph as one line.
       textEncoding: 'base64' as const,

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import MaintenanceTemplateCard from '@/components/MaintenanceTemplateCard'
+import { htmlToText } from '@/lib/email-format'
 
 interface Field {
   key: string
@@ -69,6 +70,7 @@ const SAMPLE: Record<string, string> = {
   reservation_id: '1234567890',
   room_type: 'Studio with Kitchen',
   property_name: 'Soirée',
+  checkin_link: 'https://example.com/checkin/preview',
   category: 'maintenance',
   room: '8',
   issue: 'The air conditioning is not cooling',
@@ -319,6 +321,7 @@ function EmailCard({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [showPreview, setShowPreview] = useState(false)
+  const [previewChannel, setPreviewChannel] = useState<'email' | 'booking'>('email')
 
   async function post(payload: Record<string, unknown>, okText: string) {
     setBusy(true)
@@ -385,18 +388,29 @@ function EmailCard({
           <div style={{ padding: '8px 12px', borderBottom: '1px solid #34508f', fontSize: 14 }}>
             <strong>{renderEmail(subject)}</strong>
           </div>
-          <iframe
-            title={`${tpl.key} preview`}
-            // Same-origin only so the frame can be measured; scripts stay blocked.
-            sandbox="allow-same-origin"
-            srcDoc={`<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:#ffffff;color:#222222;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5}body{padding:16px 20px}a{color:#1a56db}img{max-width:100%}</style></head><body>${renderEmail(body)}</body></html>`}
-            onLoad={(e) => {
-              const f = e.currentTarget
-              const h = f.contentDocument?.documentElement.scrollHeight
-              if (h) f.style.height = `${h + 4}px`
-            }}
-            style={{ width: '100%', height: 320, border: 0, background: '#ffffff', borderRadius: '0 0 6px 6px', display: 'block' }}
-          />
+          <div style={{ display: 'flex', gap: 8, padding: '8px 12px', borderBottom: '1px solid #34508f' }}>
+            <button type="button" aria-pressed={previewChannel === 'email'} style={previewChannel === 'email' ? primary : button} onClick={() => setPreviewChannel('email')}>Direct email</button>
+            <button type="button" aria-pressed={previewChannel === 'booking'} style={previewChannel === 'booking' ? primary : button} onClick={() => setPreviewChannel('booking')}>Booking.com</button>
+          </div>
+          {previewChannel === 'email' ? (
+            <iframe
+              title={`${tpl.key} preview`}
+              // Same-origin only so the frame can be measured; scripts stay blocked.
+              sandbox="allow-same-origin"
+              srcDoc={`<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;background:#ffffff;color:#222222;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5}body{padding:16px 20px}a{color:#1a56db}img{max-width:100%}</style></head><body>${renderEmail(body)}</body></html>`}
+              onLoad={(e) => {
+                const f = e.currentTarget
+                const h = f.contentDocument?.documentElement.scrollHeight
+                if (h) f.style.height = `${h + 4}px`
+              }}
+              style={{ width: '100%', height: 320, border: 0, background: '#ffffff', borderRadius: '0 0 6px 6px', display: 'block' }}
+            />
+          ) : (
+            <div style={{ background: '#fff', color: '#222', borderRadius: '0 0 6px 6px', padding: '16px 20px' }}>
+              <p style={{ margin: '0 0 12px', color: '#666', fontSize: 12 }}>Plain-text relay preview. Booking.com controls the final appearance and link filtering.</p>
+              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14, lineHeight: 1.5 }}>{htmlToText(renderEmail(body))}</div>
+            </div>
+          )}
         </div>
       )}
 
