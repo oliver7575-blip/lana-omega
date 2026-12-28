@@ -34,12 +34,12 @@ const sum = (o?: Record<string, number>) => Object.entries(o ?? {}).filter(([k])
 function Card({ title, sub, children, accent, right }: { title: string; sub?: string; children: React.ReactNode; accent?: string; right?: React.ReactNode }) {
   return (
     // Editorial "lavender band": a soft violet title strip with a violet top rule (maroon for Needs you now), open body below.
-    <section className="min-w-0">
-      <div className="mb-1 flex min-h-[34px] items-center justify-between gap-2 px-2.5 py-1.5" style={{ background: accent === MAROON ? LAV_M : LAV, borderTop: `2px solid ${accent === MAROON ? MAROON : VIOLET}` }}>
+    <section className="esc-dash-card min-w-0">
+      <div className="esc-dash-head mb-1 flex min-h-[34px] items-center justify-between gap-2 px-2.5 py-1.5" style={{ background: accent === MAROON ? LAV_M : LAV, borderTop: `2px solid ${accent === MAROON ? MAROON : VIOLET}` }}>
         <h2 className="esc-band-title text-[15px]" style={{ color: INK }}>{title}</h2>
         {right ?? (sub && <span className="truncate text-[11.5px]" style={{ color: MUTE }}>{sub}</span>)}
       </div>
-      <div className="px-2.5">{children}</div>
+      <div className="px-2.5 pb-2">{children}</div>
     </section>
   )
 }
@@ -179,7 +179,7 @@ export default function DashboardPage() {
     ),
     numbers: (
       // Phone: one slim strip that scrolls sideways, so today's guests and the to-dos stay the main thing.
-      <div className="flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
+      <div className="esc-dash-card esc-dash-strip flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
         {tiles.map((x, i) => {
           const body = (
             <div className="h-full min-w-[92px] shrink-0 px-3 py-2 md:min-w-0 md:px-4 md:py-3" style={{ borderLeft: i === 0 ? 'none' : `1px solid ${LAV_RULE}` }}>

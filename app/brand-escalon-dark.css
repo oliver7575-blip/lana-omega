@@ -372,3 +372,10 @@ html[data-brand='escalon']:not([data-theme='light']) [style*='background: rgb(13
 html[data-brand='escalon']:not([data-theme='light']) [style*='rgb(52, 80, 143)'] { border-color: #3b3152 !important; }
 html[data-brand='escalon']:not([data-theme='light']) [style*='background: rgb(106, 162, 255)'] { background: #8b6ad6 !important; border-color: #8b6ad6 !important; color: #fff !important; }
 html[data-brand='escalon']:not([data-theme='light']) [style*='color: rgb(106, 162, 255)'] { color: #b9a8e4 !important; }
+
+/* Dashboard: each section is a rounded card with a violet title strip (same look for every role). */
+html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card {
+  background: #272039; border: 1px solid #3b3152; border-radius: 12px; overflow: hidden;
+}
+html[data-brand='escalon']:not([data-theme='light']) .esc-dash-head { background: #30264a !important; border-top: 2px solid #8b6ad6 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-dash-strip { background: #272039 !important; border-top: 2px solid #8b6ad6 !important; }
