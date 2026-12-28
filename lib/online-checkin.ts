@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from './supabase/service'
 import { CHECKIN_HOTELS, checkinHotel, type CheckinHotel } from './checkin-hotels'
 import { checkinPms, type CheckinBooking } from './checkin-pms'
+import { ReadOnlyBooking } from './checkin-contact'
 import { DIAL, toInternational } from './countries'
 import { isPlaceholderPhone } from './phone'
 import { notifyStaff } from './escalation'
@@ -72,6 +73,7 @@ interface Row {
   arrival_time: string | null
   previous: unknown
   pms_error: string | null
+  kept_here: boolean
 }
 
 async function load(token: string) {
@@ -99,7 +101,7 @@ export async function loadCheckin(token: string): Promise<CheckinState> {
     const country = (d.guestCountry ?? '').toUpperCase()
     // The reservation is the truth, so later changes by staff show too. The guest's own answers
     // come first only when the reservation system refused them, and fill in whatever it doesn't have.
-    const first = (mine: string | null, theirs: string) => (done && row.pms_error ? mine || theirs : theirs || (done && mine) || '')
+    const first = (mine: string | null, theirs: string) => (done && (row.pms_error || row.kept_here) ? mine || theirs : theirs || (done && mine) || '')
     return {
       state: 'open',
       hotel,
@@ -222,11 +224,14 @@ export async function submitCheckin(token: string, input: CheckinInput): Promise
   }
 
   const problems: string[] = []
+  /** The reservation system never takes changes to this booking: not a fault, the details are used from here (lib/checkin-contact.ts). */
+  let keptHere = false
   const timeChanged = !inHouse && d.time !== time
   await Promise.all([
-    pms.saveGuest(d, { name, country, email, phone }).catch((e) => { problems.push(`datos del huésped: ${e instanceof Error ? e.message : e}`) }),
+    pms.saveGuest(d, { name, country, email, phone }).catch((e) => { if (e instanceof ReadOnlyBooking) keptHere = true; else problems.push(`datos del huésped: ${e instanceof Error ? e.message : e}`) }),
     timeChanged ? pms.saveTime(d.reservationID, time).catch((e) => { problems.push(`hora de llegada: ${e instanceof Error ? e.message : e}`) }) : null,
   ])
+  if (keptHere !== Boolean(row.kept_here)) await db.from('guest_checkins').update({ kept_here: keptHere }).eq('id', row.id)
   if (problems.length) {
     console.error(`[checkin] ${pms.label} refused`, row.reservation_id, problems)
     await db.from('guest_checkins').update({ pms_error: problems.join(' · ').slice(0, 500) }).eq('id', row.id)

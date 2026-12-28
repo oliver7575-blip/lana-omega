@@ -72,6 +72,10 @@ interface Detail {
   guestEmail: string | null
   guestPhone: string | null
   guestCountry: string | null
+  /** The contact details come from online check-in, because the booking can't be changed in Lodgify. */
+  fromCheckin?: boolean
+  /** The full name the guest wrote there, when it differs from the booking's. */
+  nameGiven?: string | null
   dateCreated: string | null
   confirmationCode: string | null
   hasQuote?: boolean
@@ -874,7 +878,7 @@ export default function ReservationModal({ id, today, onClose, onChanged, onChec
                 {/* Guest */}
                 <div className={card}>
                   <div className="flex items-center justify-between">
-                    <p className={lbl}>Guest</p>
+                    <p className={lbl}>Guest{r.fromCheckin && <span title="The guest gave these details in online check-in. Lodgify doesn't accept changes to this booking, so they are kept here." className="ml-2 rounded-full bg-[#e3f4ea] px-2 py-[2px] text-[10px] font-medium normal-case tracking-normal text-[#0e6b4a]">From online check-in</span>}</p>
                     {!contactEdit && <button onClick={() => setContactEdit({ phone: r.guestPhone ?? '', email: r.guestEmail ?? '', busy: false, err: null })} className="text-[11.5px] font-semibold text-[#1d4ed8] hover:underline">Edit</button>}
                   </div>
                   {contactEdit && (
@@ -892,6 +896,7 @@ export default function ReservationModal({ id, today, onClose, onChanged, onChec
                       </div>
                     </div>
                   )}
+                  {r.nameGiven && <div className={rowL}><span className={lblL}>Name</span><span>{r.nameGiven}</span></div>}
                   {r.guestPhone && (
                     <div className={rowL}><span className={lblL}>Phone</span>
                       <span><button onClick={() => openQuick('whatsapp')} title="Send a WhatsApp message" className={chipSm}>message</button>

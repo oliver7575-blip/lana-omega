@@ -17,8 +17,19 @@ import {
   type LodgifyAuth,
 } from '../lodgify'
 import { availabilityWithPricesLodgify, setContactPhoneLodgify } from '../lodgify-ops'
+import { checkinContact, checkinReservationsByPhone } from '../checkin-contact'
+import { hotelToday } from '../tz'
 import { createServiceClient } from '../supabase/service'
 import type { PmsAdapter } from './types'
+
+type Lookup = Awaited<ReturnType<typeof lookupReservation>>
+
+/** A looked-up booking with the contact details the guest gave in online check-in, where Lodgify can't hold them. */
+async function withCheckinContact(tenantId: string, r: Lookup): Promise<Lookup> {
+  if (!r.found || !r.reservationID) return r
+  const given = await checkinContact(createServiceClient(), tenantId, r.reservationID)
+  return given ? { ...r, guestPhone: given.phone ?? r.guestPhone, guestEmail: given.email ?? r.guestEmail } : r
+}
 
 export function lodgifyAdapter(tenantId: string, auth: LodgifyAuth): PmsAdapter {
   return {
@@ -27,8 +38,17 @@ export function lodgifyAdapter(tenantId: string, auth: LodgifyAuth): PmsAdapter 
     cacheKey: `lodgify:${tenantId}:${auth.propertyId ?? 'all'}`,
     lodgify: auth,
 
-    lookupReservation: (confirmationNumber) => lookupReservation(auth, confirmationNumber),
-    findReservationByPhone: (phone) => findReservationByPhone(auth, phone),
+    lookupReservation: async (confirmationNumber) => withCheckinContact(tenantId, await lookupReservation(auth, confirmationNumber)),
+    async findReservationByPhone(phone) {
+      const r = await findReservationByPhone(auth, phone)
+      if (r.found || r.error || (r.matches ?? 0) > 1) return r
+      const ids = await checkinReservationsByPhone(createServiceClient(), tenantId, phone)
+      const live = (await Promise.all(ids.slice(0, 5).map((id) => lookupReservation(auth, id)))).filter(
+        (x) => x.found && x.status !== 'canceled' && x.status !== 'enquiry' && (x.endDate ?? '') >= hotelToday(),
+      )
+      if (live.length !== 1) return { found: false, matches: live.length }
+      return { ...(await withCheckinContact(tenantId, live[0])), matches: 1 }
+    },
     setContactPhone: (confirmationNumber, phone) => setContactPhoneLodgify(auth, confirmationNumber, phone),
 
     async updateArrivalTime(confirmationNumber, arrivalTime) {

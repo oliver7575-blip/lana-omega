@@ -5,6 +5,7 @@ import { createServiceClient } from './supabase/service'
 import type { EncryptedPayload } from './crypto'
 import { CHECKIN_LINK_PURPOSES, getMapping, renderMappedTemplateText, reservationValues, sendMappedTemplate } from './message-templates'
 import { ensureConversation, findOrCreateGuest, logLanaMessage } from './guest-records'
+import { checkinContact } from './checkin-contact'
 import { checkinLink } from './online-checkin'
 import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
 
@@ -96,6 +97,9 @@ export async function sendGuestMessage(
   purpose: GuestPurpose,
   r: GuestReservation
 ): Promise<{ whatsapp: ChannelResult; email: ChannelResult }> {
+  // What the guest gave in online check-in, for bookings whose reservation system can't hold it.
+  const given = await checkinContact(createServiceClient(), ctx.tenantId, r.reservationID)
+  if (given) r = { ...r, guestPhone: given.phone ?? r.guestPhone, guestEmail: given.email ?? r.guestEmail }
   // No usable phone on the booking (Booking.com stopped sending them in Sept
   // 2026): use the WhatsApp number the guest linked by quoting this reservation.
   if (!r.guestPhone || isPlaceholderPhone(r.guestPhone)) {

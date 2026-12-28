@@ -16,6 +16,7 @@ import {
   type LodgifyAuth,
   type Raw,
 } from './lodgify'
+import { ReadOnlyBooking } from './checkin-contact'
 import type { CalendarData, DashRow, ActivityRow } from './cloudbeds-ops'
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
@@ -852,7 +853,7 @@ export async function saveCheckinGuestLodgify(auth: LodgifyAuth, id: string, c: 
       guest: { guest_name: { first_name: first, ...(rest.length ? { last_name: rest.join(' ') } : {}) }, ...(email ? { email } : {}), ...(phone ? { phone } : {}), ...(country ? { country_code: country } : {}) },
     }),
   })
-  if (!put.ok) throw new Error(put.error)
+  if (!put.ok) throw /read-only source/i.test(put.error) ? new ReadOnlyBooking(put.error) : new Error(put.error)
   cache.clear()
   const after = await lodgifyFetch(auth, path)
   if (!after.ok) throw new Error(`no se pudo comprobar que se guardó (${after.error})`)

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { roomsToday, getReservationGuestContact, type CB, type RoomStay, type RoomToday } from './cloudbeds-ops'
+import { checkinContact } from './checkin-contact'
 import { guestContactLodgify, roomsTodayLodgify } from './lodgify-ops'
 import type { LodgifyAuth } from './lodgify'
 import { staffHomeTenant } from './hotel-group'
@@ -527,6 +528,8 @@ export async function notifyRoomReady(
   } catch {
     // Fall back to the number the guest linked by quoting the booking.
   }
+  const given = await checkinContact(db, tenantId, stay.reservationID)
+  if (given) contact = { phone: given.phone ?? contact.phone, email: given.email ?? contact.email }
   let phone = contact.phone
   if (!phone || isPlaceholderPhone(phone)) phone = await linkedPhoneForReservation(db, tenantId, stay.reservationID)
   if (phone && normalizePhone(phone).length < 8) phone = null

@@ -1,4 +1,5 @@
 import { createServiceClient } from '@/lib/supabase/service'
+import { checkinContact } from '@/lib/checkin-contact'
 import { localDate } from '@/lib/tz'
 import { reservationDetailLodgify } from '@/lib/lodgify-ops'
 
@@ -11,6 +12,14 @@ async function lodgifyArrival(tenantId: string, id: string): Promise<string | nu
 export async function lodgifyDetail(l: { auth: Parameters<typeof reservationDetailLodgify>[0]; tz: string; tenantId: string }, id: string) {
   const reservation = await reservationDetailLodgify(l.auth, id, localDate(new Date(), l.tz))
   reservation.estimatedArrivalTime = await lodgifyArrival(l.tenantId, id)
+  // Contact details only we have: Lodgify refuses them on bookings that come from Airbnb.
+  const given = await checkinContact(createServiceClient(), l.tenantId, id)
+  if (given) {
+    reservation.guestPhone = given.phone ?? reservation.guestPhone
+    reservation.guestEmail = given.email ?? reservation.guestEmail
+    reservation.guestCountry = given.country ?? reservation.guestCountry
+  }
+  const nameGiven = given?.name && given.name.toLowerCase() !== reservation.guestName.replace(/\s+/g, ' ').trim().toLowerCase() ? given.name : null
   // Payments entered in the panel (Lodgify can't record them): added to what Lodgify says was paid.
   const { data: rows } = await createServiceClient()
     .from('pms_manual_payments')
@@ -24,6 +33,6 @@ export async function lodgifyDetail(l: { auth: Parameters<typeof reservationDeta
     reservation.breakdown.paid = (reservation.breakdown.paid ?? 0) + extra
     reservation.balance = reservation.balance === null ? null : Math.max(0, Math.round((reservation.balance - extra) * 100) / 100)
   }
-  return { ...reservation, manualPayments }
+  return { ...reservation, manualPayments, fromCheckin: Boolean(given), nameGiven }
 }
 
