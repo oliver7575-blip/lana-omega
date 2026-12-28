@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     sent_by: c.email, mailbox: res.mailbox ?? null, status: res.success ? 'sent' : 'failed', error: res.success ? null : res.error ?? 'Send failed', message_id: res.messageId ?? null,
   })
   if (!res.success) return NextResponse.json({ error: res.error ?? 'Could not send the email' }, { status: 502 })
-  await logStaffEmail(c.db, c.tenantId, { to, subject, text: textBody })
+  await logStaffEmail(c.db, c.tenantId, { to, subject, text: textBody, answers: { id: reply?.id } })
   if (reply) await c.db.from('inbound_emails').update({ status: 'done', reply_text: body, reply_status: 'sent', reply_detail: `Answered by ${c.email}` }).eq('id', reply.id)
   if (reply) await syncEmailEscalations(c.db, [reply.id as string], 'done', c.email || 'staff').catch(() => {})
   return NextResponse.json({ ok: true })

@@ -4,6 +4,8 @@ import { pmsForTenant } from './pms'
 import { ensureConversation } from './guest-records'
 import { isPlaceholderPhone, isWhatsAppUserId } from './phone'
 import { guestMessageOnly, relaySummary } from './email-clean'
+import { isAirbnbSender, readAirbnbChat, type AirbnbChat } from './airbnb-chat'
+import { findAirbnbBooking, type AirbnbMatch } from './airbnb-match'
 
 type Db = SupabaseClient
 
@@ -41,8 +43,9 @@ export function emailSource(from: string | null | undefined): string {
 export async function guestForEmail(
   db: Db,
   tenantId: string,
-  m: { fromEmail?: string | null; replyTo?: string | null; fromName?: string | null; subject?: string | null; body?: string | null; bookingNumber?: string | null }
+  m: { fromEmail?: string | null; replyTo?: string | null; fromName?: string | null; subject?: string | null; body?: string | null; bookingNumber?: string | null; receivedAt?: string }
 ): Promise<{ guestId: string; name: string | null } | null> {
+  if (!m.bookingNumber && (isAirbnbSender(m.fromEmail) || isAirbnbSender(m.replyTo))) return guestForAirbnbChat(db, tenantId, m)
   try {
     const number = m.bookingNumber || bookingNumberFromEmail(m)
     if (number) {
@@ -61,6 +64,7 @@ export async function guestForEmail(
         // 2. The booking has a real phone number.
         if (found.guestPhone) {
           const g = await findOrCreateGuest(db, tenantId, found.guestPhone, { name: found.guestName, email: found.guestEmail })
+          if (g) await mergeBookingGuest(db, tenantId, g.id as string, resId)
           if (g) return { guestId: g.id as string, name: (g.name as string) ?? found.guestName ?? null }
         }
         // 3. Booking only: a placeholder guest that a later WhatsApp number can be merged into.
@@ -92,6 +96,70 @@ export async function guestForEmail(
   }
 }
 
+/** The key of someone who writes on Airbnb without a booking we can find: the same person, stay and hotel give the same key. */
+const airbnbGuestKey = (c: AirbnbChat) => `${BOOKING_GUEST_PREFIX}airbnb-${c.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')}-${c.start ?? 'x'}-${c.end ?? 'x'}`
+
+/**
+ * Whose Airbnb chat it is. Airbnb's emails have no booking number, so the booking is found by the guest's name and dates.
+ * Without a single sure answer the chat gets its own conversation, which joins the booking's as soon as it can be told.
+ */
+export async function guestForAirbnbChat(
+  db: Db,
+  tenantId: string,
+  m: { fromEmail?: string | null; replyTo?: string | null; subject?: string | null; body?: string | null; receivedAt?: string },
+  known?: AirbnbMatch
+): Promise<{ guestId: string; name: string | null } | null> {
+  try {
+    const chat = readAirbnbChat({ subject: m.subject, body: m.body, receivedAt: m.receivedAt })
+    const code = `${m.subject ?? ''}\n${m.body ?? ''}`.match(/\b(HM[A-Z0-9]{8})\b/)?.[1]
+    if (code) {
+      const g = await guestForEmail(db, tenantId, { bookingNumber: code, fromName: chat?.name })
+      if (g) { if (chat) await joinAirbnbGuest(db, tenantId, airbnbGuestKey(chat), g.guestId); return g }
+    }
+    if (!chat) return null
+    let match = known
+    if (!match) {
+      const pms = await pmsForTenant(db, tenantId)
+      match = pms ? await findAirbnbBooking(pms, chat) : undefined
+    }
+    if (match?.reservationID) {
+      const g = await guestForEmail(db, tenantId, { bookingNumber: match.reservationID, fromName: chat.name })
+      if (g) { await joinAirbnbGuest(db, tenantId, airbnbGuestKey(chat), g.guestId); return g }
+    }
+    const { data: g } = await db.from('guests').upsert({ tenant_id: tenantId, phone: airbnbGuestKey(chat), name: chat.name }, { onConflict: 'tenant_id,phone' }).select('id, name').single()
+    return g ? { guestId: g.id as string, name: (g.name as string) ?? null } : null
+  } catch (e) {
+    console.warn('[email-thread] could not match the Airbnb chat to a guest', e instanceof Error ? e.message : e)
+    return null
+  }
+}
+
+/** Moves a chat that had its own conversation into the guest it turned out to belong to. */
+async function joinAirbnbGuest(db: Db, tenantId: string, key: string, realGuestId: string): Promise<void> {
+  const { data: g } = await db.from('guests').select('id').eq('tenant_id', tenantId).eq('phone', key).maybeSingle()
+  if (g && g.id !== realGuestId) await moveGuest(db, g.id as string, realGuestId)
+}
+
+/** Everything of one guest goes to another, and the first one is removed. Their two email threads become one. */
+async function moveGuest(db: Db, fromId: string, toId: string): Promise<void> {
+  const { data: from } = await db.from('conversations').select('id, last_message_at').eq('guest_id', fromId).eq('channel', 'email').neq('status', 'closed').order('created_at', { ascending: false }).limit(1).maybeSingle()
+  const { data: to } = await db.from('conversations').select('id, last_message_at').eq('guest_id', toId).eq('channel', 'email').neq('status', 'closed').order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (from && to) {
+    let moved = true
+    for (const t of ['messages', 'escalations', 'maintenance_tasks', 'cleaning_requests', 'payment_requests', 'reviews']) {
+      const { error } = await db.from(t).update({ conversation_id: to.id }).eq('conversation_id', from.id)
+      if (error) { moved = false; console.warn('[email-thread] could not move', t, error.message) }
+    }
+    const last = [from.last_message_at, to.last_message_at].filter(Boolean).sort((a, b) => Date.parse(a as string) - Date.parse(b as string)).pop()
+    if (last) await db.from('conversations').update({ last_message_at: last }).eq('id', to.id)
+    // Only an emptied thread is removed: deleting it would take any message left in it along.
+    if (moved) await db.from('conversations').delete().eq('id', from.id)
+  }
+  for (const t of ['conversations', 'escalations', 'payment_requests', 'maintenance_tasks', 'cleaning_requests']) await db.from(t).update({ guest_id: toId }).eq('guest_id', fromId)
+  await db.from('guest_reservations').delete().eq('guest_id', fromId)
+  await db.from('guests').delete().eq('id', fromId)
+}
+
 /** The guest's email conversation, created if needed. */
 export async function ensureEmailConversation(db: Db, tenantId: string, guestId: string): Promise<string | null> {
   const { data: open } = await db.from('conversations').select('id').eq('tenant_id', tenantId).eq('guest_id', guestId).eq('channel', 'email').neq('status', 'closed').order('created_at', { ascending: false }).limit(1).maybeSingle()
@@ -106,7 +174,7 @@ export async function logEmailMessage(
   tenantId: string,
   guestId: string,
   sender: 'guest' | 'lana' | 'staff',
-  e: { address: string; source?: string; subject?: string | null; text: string; at?: string }
+  e: { address: string; source?: string; subject?: string | null; text: string; at?: string; /** Adding an old email: other threads stay where they are. */ past?: boolean }
 ): Promise<void> {
   try {
     const conversationId = await ensureEmailConversation(db, tenantId, guestId)
@@ -117,7 +185,7 @@ export async function logEmailMessage(
     // An older email added afterwards doesn't move the thread back in time.
     await db.from('conversations').update({ last_message_at: at }).eq('id', conversationId).or(`last_message_at.is.null,last_message_at.lt."${at}"`)
     // A guest email also brings the guest's other (WhatsApp) thread to the top of the inbox as unread.
-    if (sender === 'guest') await db.from('conversations').update({ last_message_at: at }).eq('tenant_id', tenantId).eq('guest_id', guestId).neq('id', conversationId).neq('status', 'closed')
+    if (sender === 'guest' && !e.past) await db.from('conversations').update({ last_message_at: at }).eq('tenant_id', tenantId).eq('guest_id', guestId).neq('id', conversationId).neq('status', 'closed')
   } catch (err) {
     console.warn('[email-thread] could not save the email in the conversation', err instanceof Error ? err.message : err)
   }
@@ -134,11 +202,7 @@ export async function mergeBookingGuest(db: Db, tenantId: string, realGuestId: s
       if (l.guest_id === realGuestId) continue
       const { data: g } = await db.from('guests').select('id, phone').eq('id', l.guest_id).maybeSingle()
       if (!g || !String(g.phone).startsWith(BOOKING_GUEST_PREFIX)) continue
-      await db.from('conversations').update({ guest_id: realGuestId }).eq('guest_id', g.id)
-      await db.from('escalations').update({ guest_id: realGuestId }).eq('guest_id', g.id)
-      await db.from('payment_requests').update({ guest_id: realGuestId }).eq('guest_id', g.id)
-      await db.from('guest_reservations').delete().eq('guest_id', g.id)
-      await db.from('guests').delete().eq('id', g.id)
+      await moveGuest(db, g.id as string, realGuestId)
     }
   } catch (err) {
     console.warn('[email-thread] could not merge the booking guest', err instanceof Error ? err.message : err)
@@ -195,8 +259,22 @@ export async function conversationForBooking(db: Db, tenantId: string, b: Bookin
   return done(g.id as string, false)
 }
 
+/**
+ * The guest an email of ours went to. Airbnb's reply addresses say nothing about whose chat it is, so there the guest's
+ * own email that is being answered tells it.
+ */
+export async function guestForSentEmail(db: Db, tenantId: string, e: { to: string; subject?: string | null; answers?: { id?: string | null; messageId?: string | null } }): Promise<{ guestId: string; name: string | null } | null> {
+  if (isAirbnbSender(e.to)) {
+    const by = e.answers?.id ? (['id', e.answers.id] as const) : e.answers?.messageId ? (['message_id', e.answers.messageId] as const) : null
+    if (!by) return null
+    const { data: o } = await db.from('inbound_emails').select('from_email, subject, body_text, received_at').eq('tenant_id', tenantId).eq(by[0], by[1]).maybeSingle()
+    return o ? guestForEmail(db, tenantId, { fromEmail: o.from_email as string, subject: o.subject as string, body: o.body_text as string, receivedAt: o.received_at as string }) : null
+  }
+  return guestForEmail(db, tenantId, { fromEmail: e.to, replyTo: e.to, subject: e.subject })
+}
+
 /** Saves an email staff wrote (Email section, or straight from the mailbox) in the thread of the guest it went to, if it went to one. */
-export async function logStaffEmail(db: Db, tenantId: string, e: { to: string; subject: string; text: string; at?: string }): Promise<void> {
-  const g = await guestForEmail(db, tenantId, { fromEmail: e.to, replyTo: e.to })
+export async function logStaffEmail(db: Db, tenantId: string, e: { to: string; subject: string; text: string; at?: string; answers?: { id?: string | null; messageId?: string | null } }): Promise<void> {
+  const g = await guestForSentEmail(db, tenantId, { to: e.to, answers: e.answers })
   if (g) await logEmailMessage(db, tenantId, g.guestId, 'staff', { address: e.to, subject: e.subject, text: e.text, at: e.at })
 }

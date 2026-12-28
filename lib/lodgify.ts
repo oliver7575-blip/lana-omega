@@ -356,6 +356,7 @@ export async function getArrivalsInWindow(auth: LodgifyAuth, date: string): Prom
           endDate: r.endDate,
           roomTypeName: r.roomTypeName,
           phone: r.guestPhone,
+          sourceName: r.sourceName,
         }
       }),
     }
@@ -382,6 +383,7 @@ export async function getDeparturesInWindow(auth: LodgifyAuth, date: string): Pr
           endDate: r.endDate,
           roomTypeName: r.roomTypeName,
           phone: r.guestPhone,
+          sourceName: r.sourceName,
         }
       }),
     }

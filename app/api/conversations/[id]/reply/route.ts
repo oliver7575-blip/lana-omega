@@ -74,6 +74,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (target.channel === 'email' && !emailTo) {
     return NextResponse.json({ error: "Couldn't tell which email address to reply to." }, { status: 400 })
   }
+  if (emailTo && /^(express|automated|no-?reply)@airbnb\.com$/i.test(emailTo.address)) {
+    return NextResponse.json({ error: "This older Airbnb message was saved without its reply address — please answer it in the Airbnb app." }, { status: 400 })
+  }
   const logged = target.channel === 'email' && emailTo ? `[Email sent to ${emailTo.address}${emailTo.subject ? `: Re: ${emailTo.subject.replace(/^re:\s*/i, '')}` : ''}]\n\n${content.trim()}` : content.trim()
 
   const { data: message, error: messageError } = await supabase

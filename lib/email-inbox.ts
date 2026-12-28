@@ -1,5 +1,6 @@
 import { isIgnoredSender } from './ignored-senders'
 import { emailSource, guestForEmail, logEmailMessage } from './email-thread'
+import { isAirbnbSender, readAirbnbChat } from './airbnb-chat'
 import { ImapFlow } from 'imapflow'
 import { importSentFolder } from './email-sent-folder'
 import { simpleParser } from 'mailparser'
@@ -178,6 +179,12 @@ async function pollMailbox(tenantId: string, mb: Mailbox, ownAddresses: Set<stri
         } else if (row) {
           await db.from('inbound_emails').update({ attachments_checked: true }).eq('id', row.id)
         }
+        // An Airbnb chat always goes into the guest's conversation, also when it needs no answer ("Thank you!") or was sorted as Automated.
+        const airbnbChat = row && isAirbnbSender(fromEmail) ? readAirbnbChat({ subject, body: text, receivedAt }) : null
+        if (airbnbChat) {
+          const g = await guestForEmail(db, tenantId, { fromEmail, replyTo, fromName: from?.name, subject, body: text, receivedAt })
+          if (g) await logEmailMessage(db, tenantId, g.guestId, 'guest', { address: replyTo || fromEmail, source: 'Airbnb', subject, text, at: receivedAt })
+        }
         // Guest emails: save an arrival time if they gave one, and answer them when the knowledge base covers it.
         // (handleArrivalEmail/answerGeneralEmail each re-check the reply address themselves and degrade
         // gracefully — e.g. an arrival time still gets saved to Cloudbeds even with no way to email back.)
@@ -195,8 +202,8 @@ async function pollMailbox(tenantId: string, mb: Mailbox, ownAddresses: Set<stri
             bodyText: text,
             auto: autoSubmitted !== 'no' || ['bulk', 'junk', 'list'].includes(precedence),
           }
-          // Show the guest's email in their thread in the panel (relayed Booking.com / Airbnb messages included).
-          if (!mail.auto && !/^(no-?reply|automated|noreply)@/i.test(fromEmail)) {
+          // Show the guest's email in their thread in the panel (relayed Booking.com messages included; Airbnb chats are saved above).
+          if (!airbnbChat && !mail.auto && !/^(no-?reply|automated|noreply)@/i.test(fromEmail)) {
             const g = await guestForEmail(db, tenantId, { fromEmail, replyTo, fromName: from?.name, subject, body: text })
             if (g) await logEmailMessage(db, tenantId, g.guestId, 'guest', { address: replyTo || fromEmail, source: emailSource(fromEmail), subject, text, at: receivedAt })
           }

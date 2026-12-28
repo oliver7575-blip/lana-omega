@@ -312,6 +312,8 @@ export interface UpcomingArrival {
   roomTypeName?: string
   rooms?: { roomName?: string; roomTypeName?: string }[]
   phone?: string
+  /** Where the booking came from, e.g. "Airbnb". */
+  sourceName?: string
 }
 
 export interface GetArrivalsResult {
@@ -357,6 +359,7 @@ export async function getArrivalsInWindow(
         endDate: r.endDate as string | undefined,
         roomName: room?.roomName,
         roomTypeName: room?.roomTypeName,
+        sourceName: (r.sourceName ?? r.source) as string | undefined,
         rooms: rooms.length ? rooms : undefined,
         phone: await phoneWithProfileFallback(apiKey, propertyId, r, guestDetail),
       }
@@ -378,6 +381,8 @@ export interface RecentDeparture {
   roomTypeName?: string
   rooms?: { roomName?: string; roomTypeName?: string }[]
   phone?: string
+  /** Where the booking came from, e.g. "Airbnb". */
+  sourceName?: string
 }
 
 export interface GetDeparturesResult {
@@ -410,6 +415,7 @@ export async function getDeparturesInWindow(
         startDate: r.startDate as string | undefined,
         endDate: r.endDate as string | undefined,
         roomTypeName: room?.roomTypeName,
+        sourceName: (r.sourceName ?? r.source) as string | undefined,
         rooms: rooms.length ? rooms : undefined,
         phone: await phoneWithProfileFallback(apiKey, propertyId, r, guestDetail),
       }

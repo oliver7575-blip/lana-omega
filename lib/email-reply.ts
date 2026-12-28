@@ -6,7 +6,8 @@ import { buildBookingLinkInstruction } from './booking-link'
 import { CONCIERGE_MODEL } from './anthropic'
 import { dispatchEscalation } from './escalation'
 import { hotelNowLabel, hotelToday } from './tz'
-import { ensureEmailConversation, guestForEmail, logEmailMessage } from './email-thread'
+import { isAirbnbSender } from './airbnb-chat'
+import { ensureEmailConversation, guestForEmail, guestForSentEmail, logEmailMessage } from './email-thread'
 import { parseEscalationContacts, findEscalationContact } from './escalation-contacts'
 import type { EncryptedPayload } from './crypto'
 import { cloudbedsForTenant } from './cloudbeds-tenant'
@@ -474,7 +475,8 @@ async function alertStaff(db: Db, tenantId: string, tenant: ReplyTenant, mail: R
         // look for the guest among today's in-house stays.
         const stay = await inHouseStayByHints(db, tenantId, { ...hints, guestName: hints.guestName || g?.name || null })
         if (stay) {
-          g ??= await guestForEmail(db, tenantId, { ...mailRef, bookingNumber: stay.reservationID })
+          // (an Airbnb guest whose booking wasn't found until now moves from their own chat to the booking)
+          if (!g || isAirbnbSender(mail.fromEmail)) g = (await guestForEmail(db, tenantId, { ...mailRef, bookingNumber: stay.reservationID })) ?? g
           r = stay.room
           summary = `Correo de huésped — ${reason} · ${stay.guestName} (#${stay.reservationID}, hab. ${stay.room}) · Asunto: ${mail.subject}`
         }
@@ -581,7 +583,8 @@ export async function sendEmailFollowUp(db: Db, tenantId: string, ctx: EmailRepl
     references: [ctx.references, ctx.messageId].filter(Boolean).join(' ') || undefined,
   })
   if (res.success) {
-    await logEmailInConversation(db, tenantId, ctx.to, ctx.subject, text)
+    const g = await guestForSentEmail(db, tenantId, { to: ctx.to, subject: ctx.subject, answers: { messageId: ctx.messageId } })
+    if (g) await logEmailMessage(db, tenantId, g.guestId, 'lana', { address: ctx.to, subject: ctx.subject, text })
     // Show on the email itself that the guest got the team's answer.
     await db.from('inbound_emails').update({ reply_text: text, reply_status: 'sent', follow_up_at: new Date().toISOString(), reply_detail: `Team's answer emailed to ${ctx.to}` }).eq('tenant_id', tenantId).eq('message_id', ctx.messageId)
     // The emails held meanwhile were answered by the same message.

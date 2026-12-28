@@ -1,4 +1,5 @@
 /** Pure text helpers (no server imports) — used by the server and by the Email page. */
+import { readAirbnbChat } from './airbnb-chat'
 
 /** Senders whose mail is a platform's relay wrapper around the guest's message. */
 export function isPlatformRelay(from: string | null | undefined): boolean {
@@ -34,7 +35,8 @@ export function guestMessageOnly(raw: string, maxChars = 6000): string {
   // Booking.com relay: the message sits between "<name> said:" / "<name>:" and the Reply / Responder button.
   const relay = text.match(/(?:You have a new message from a guest|Tienes un mensaje nuevo de un cliente)[^\n]*\n\s*\n[^\n]*(?:said|dijo)?:\s*\n\s*\n([\s\S]*?)\n\s*\n\s*(?:Reply|Responder)\s*\n/i)
   if (relay) msg = relay[1]
-  // Airbnb: "NAME / Booker (or Guest) / message … / Reply".
+  // Airbnb: "NAME / Booker (or Guest) / message … / Reply", in the account's language.
+  if (!msg) msg = readAirbnbChat({ body: text })?.text ?? ''
   if (!msg) {
     const abnb = text.match(/\n[ \t]*(?:Booker|Guest|Huésped|Hu[ée]sped|Anfitri[óo]n|Host)[ \t]*\n\s*\n?([\s\S]*?)\n\s*(?:Reply|Responder)[ \t]*\n/i)
     if (abnb) msg = abnb[1]
@@ -93,12 +95,13 @@ export function relaySummary(raw: string): string | null {
   // Booking.com in a language whose labels we don't know: the check-in / check-out lines still say so.
   if (cin && cout) return `Booking.com${num ? ` ${num}` : ''} · ${cin} → ${cout}${prop ? ` · ${prop}` : ''}`
   // Airbnb
-  const listing = t.match(/RESERVATION FOR ([^\n]+?),\s*\d{1,2}\s*(?:[–-]|[A-Z]{3})/i)?.[1]?.trim()
-  const dates = t.match(/\n[ \t]*(\d{1,2} [A-Za-z]+ \d{4})[ \t]{2,}(\d{1,2} [A-Za-z]+ \d{4})/)
+  const chat = readAirbnbChat({ body: t })
+  const listing = t.match(/^\s*(?:RESERVA DE|CONSULTA SOBRE|OFERTA ESPECIAL PARA) «([^»\n]+)»/m)?.[1]?.trim() ?? t.match(/(?:RESERVATION FOR|RESERVACIÓN PARA|ENQUIRY FOR|PRE-APPROVAL FOR) ([^\n]+?),\s*\d{1,2}\s*(?:[–-]|[A-Z]{3})/i)?.[1]?.trim()
+  const dates = t.match(/\n[ \t]*(\d{1,2} (?:de )?[A-Za-z]+ (?:de )?\d{4})[ \t]{2,}(\d{1,2} (?:de )?[A-Za-z]+ (?:de )?\d{4})/)
   const code = t.match(/\b(H[A-Z0-9]{9})\b/)?.[1]
   const short = t.match(/RESERVATION FOR [^\n]*?,\s*(\d{1,2}\s*[A-Z]{0,3}\s*[–-]\s*\d{1,2}\s*[A-Z]{3})/i)?.[1]
   if (listing || dates) {
-    parts.push('Airbnb' + (code ? ` ${code}` : ''))
+    parts.push('Airbnb' + (chat?.kind === 'enquiry' || /^\s*(?:CONSULTA SOBRE|OFERTA ESPECIAL|ENQUIRY FOR|PRE-APPROVAL FOR)/m.test(t) ? ' enquiry (not booked yet)' : code ? ` ${code}` : ''))
     if (dates) parts.push(`${dates[1]} → ${dates[2]}`)
     else if (short) parts.push(short)
     if (listing) parts.push(listing.length > 60 ? `${listing.slice(0, 57)}…` : listing)
