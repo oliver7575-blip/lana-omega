@@ -351,3 +351,13 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='booki
 html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='airbnb'] { background: #f07a90 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='expedia'] { background: #e6b84f !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-leg[data-source='direct'] { background: #5fbf95 !important; }
+
+/* Older pages with inline Soirée-blue boxes and buttons (Templates, Integrations…): violet instead. */
+html[data-brand='escalon']:not([data-theme='light']) [style*='background: rgb(22, 40, 92)'],
+html[data-brand='escalon']:not([data-theme='light']) [style*='background-color: rgb(22, 40, 92)'],
+html[data-brand='escalon']:not([data-theme='light']) [style*='background: rgb(17, 33, 72)'],
+html[data-brand='escalon']:not([data-theme='light']) [style*='background: rgb(29, 58, 120)'] { background: #272039 !important; }
+html[data-brand='escalon']:not([data-theme='light']) [style*='background: rgb(13, 25, 56)'] { background: #1d1730 !important; }
+html[data-brand='escalon']:not([data-theme='light']) [style*='rgb(52, 80, 143)'] { border-color: #3b3152 !important; }
+html[data-brand='escalon']:not([data-theme='light']) [style*='background: rgb(106, 162, 255)'] { background: #8b6ad6 !important; border-color: #8b6ad6 !important; color: #fff !important; }
+html[data-brand='escalon']:not([data-theme='light']) [style*='color: rgb(106, 162, 255)'] { color: #b9a8e4 !important; }
