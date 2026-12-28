@@ -24,6 +24,8 @@ export async function findAirbnbBooking(pms: PmsAdapter, c: Pick<AirbnbChat, 'na
   const all = [...stays.values()]
   const wanted = words(c.name)
   const named = (s: Stay) => { const w = words(s.guestName); return wanted.length > 0 && wanted.every((x) => w.includes(x)) }
+  // Airbnb may show two first names where the booking has one ("Sean Peter" / "Sean Smith").
+  const firstNamed = (s: Stay) => wanted[0]?.length > 2 && words(s.guestName)[0] === wanted[0]
   const exact = (s: Stay) => (s.startDate ?? '').slice(0, 10) === c.start && (s.endDate ?? '').slice(0, 10) === c.end
   /** One booking — or several by the same person (two rooms): the first of those. Cancelled ones only if nothing else fits. */
   const only = (list: Stay[]): Stay | 'several' | null => {
@@ -34,7 +36,7 @@ export async function findAirbnbBooking(pms: PmsAdapter, c: Pick<AirbnbChat, 'na
     if (pool.length > 1 && (full.size > 1 || words(pool[0].guestName).length < 2)) return 'several'
     return [...pool].sort((a, b) => a.reservationID.localeCompare(b.reservationID))[0]
   }
-  for (const [list, by] of [[all.filter((s) => named(s) && exact(s)), 'name+dates'], [all.filter(named), 'name+changed dates']] as const) {
+  for (const [list, by] of [[all.filter((s) => named(s) && exact(s)), 'name+dates'], [all.filter((s) => firstNamed(s) && exact(s)), 'name+dates'], [all.filter(named), 'name+changed dates']] as const) {
     const hit = only(list)
     if (hit === 'several') return { reservationID: null, why: 'several' }
     if (hit) return { reservationID: hit.reservationID, by }

@@ -66,34 +66,53 @@ function blocks(text: string): { name: string; role: string; text: string }[] {
 }
 
 function stayDates(text: string, subject: string, receivedAt: string | undefined): [string | null, string | null] {
-  const sp = '[ \\t]{2,}'
-  const dmy = "(\\d{1,2})\\s+(?:de\\s+)?(\\p{L}{3,10})\\.?\\s+(?:de\\s+)?(20\\d\\d)"
-  let m = text.match(new RegExp(`(?:^|\\n)[ \\t]*${dmy}${sp}${dmy}`, 'u'))
-  if (m) return [iso(+m[3], m[2], m[1]), iso(+m[6], m[5], m[4])]
-  const mdy = '(\\p{L}{3,10})\\.?\\s+(\\d{1,2}),?\\s+(20\\d\\d)'
-  m = text.match(new RegExp(`(?:^|\\n)[ \\t]*${mdy}${sp}${mdy}`, 'u'))
-  if (m) return [iso(+m[3], m[1], m[2]), iso(+m[6], m[4], m[5])]
-  // The subject has no year: the first such stay that isn't long over when the email arrived.
-  let d1 = '', m1 = '', d2 = '', m2 = ''
-  if ((m = subject.match(/(\d{1,2})(?:\s+(?:de\s+)?(\p{L}{3,10})\.?)?\s*[–-]\s*(\d{1,2})\s+(?:de\s+)?(\p{L}{3,10})\.?\s*$/u))) [d1, m1, d2, m2] = [m[1], m[2] || m[4], m[3], m[4]]
-  else if ((m = subject.match(/(\p{L}{3,10})\s+(\d{1,2})\s*[–-]\s*(?:(\p{L}{3,10})\s+)?(\d{1,2})\s*$/u))) [m1, d1, m2, d2] = [m[1], m[2], m[3] || m[1], m[4]]
-  else return [null, null]
   const seen = receivedAt ? Date.parse(receivedAt) : Date.now()
-  const y0 = new Date(seen).getUTCFullYear()
-  for (const y of [y0 - 1, y0, y0 + 1]) {
-    const s = iso(y, m1, d1)
-    let e = iso(y, m2, d2)
-    if (s && e && e < s) e = iso(y + 1, m2, d2)
-    if (s && e && Date.parse(e) >= seen - 90 * 86_400_000) return [s, e]
+  /** Without a year: the first such stay that isn't long over when the email arrived. */
+  const guess = (m1: string, d1: string, m2: string, d2: string): [string | null, string | null] => {
+    const y0 = new Date(seen).getUTCFullYear()
+    for (const y of [y0 - 1, y0, y0 + 1]) {
+      const s = iso(y, m1, d1)
+      let e = iso(y, m2, d2)
+      if (s && e && e < s) e = iso(y + 1, m2, d2)
+      if (s && e && Date.parse(e) >= seen - 90 * 86_400_000) return [s, e]
+    }
+    return [null, null]
   }
+  const sp = '[ \\t]{2,}'
+  const day = '(?:\\p{L}{2,4}\\.?,?[ \\t]+)?' // "Wed, " / "vie, "
+  const dmy = `${day}(\\d{1,2})[ \\t]+(?:de[ \\t]+)?(\\p{L}{3,10})\\.?(?:[ \\t]+(?:de[ \\t]+)?(20\\d\\d))?`
+  const mdy = `${day}(\\p{L}{3,10})\\.?[ \\t]+(\\d{1,2})(?:,?[ \\t]+(20\\d\\d))?`
+  let m = text.match(new RegExp(`(?:^|\\n)[ \\t]*${dmy}${sp}${dmy}[ \\t]*(?=\\n|$)`, 'u'))
+  if (m && MONTHS[m[2].slice(0, 3).toLowerCase()]) return m[3] && m[6] ? [iso(+m[3], m[2], m[1]), iso(+m[6], m[5], m[4])] : guess(m[2], m[1], m[5], m[4])
+  m = text.match(new RegExp(`(?:^|\\n)[ \\t]*${mdy}${sp}${mdy}[ \\t]*(?=\\n|$)`, 'u'))
+  if (m && MONTHS[m[1].slice(0, 3).toLowerCase()]) return m[3] && m[6] ? [iso(+m[3], m[1], m[2]), iso(+m[6], m[4], m[5])] : guess(m[1], m[2], m[4], m[5])
+  const sub = subject.replace(/\s+(?:de\s+)?20\d\d\s*$/, '')
+  if ((m = sub.match(/(\d{1,2})(?:\s+(?:de\s+)?(\p{L}{3,10})\.?)?\s*[–-]\s*(\d{1,2})\s+(?:de\s+)?(\p{L}{3,10})\.?\s*$/u))) return guess(m[2] || m[4], m[1], m[4], m[3])
+  if ((m = sub.match(/(\p{L}{3,10})\s+(\d{1,2})\s*[–-]\s*(?:(\p{L}{3,10})\s+)?(\d{1,2})\s*$/u))) return guess(m[1], m[2], m[3] || m[1], m[4])
   return [null, null]
+}
+
+/** The guest's message in the first email of an enquiry: after their name, reviews and town, before the pre-approve button. */
+function enquiryText(text: string): string {
+  const btn = text.search(/^[ \t]*(?:pre-?approve|preaprobar)\b/im)
+  const head = btn < 0 ? '' : text.slice(0, btn)
+  const unwrap = (s: string) => s.split('\n').map((l) => l.trim()).join('\n').trim()
+  const quote = head.match(/\n\s*[«“]([\s\S]{2,5000}?)[»”]\s*$/)?.[1]
+  if (quote) return unwrap(quote)
+  const link = head.lastIndexOf('\n[http')
+  if (link < 0) return ''
+  const paras = unwrap(head.slice(head.indexOf('\n', link + 1) + 1)).split(/\n{2,}/).filter((p) => p.trim())
+  let about = false
+  while (paras.length && /^(identity verified|identidad verificada|\d+ (?:reviews?|evaluaci)|no reviews|sin evaluaciones)/i.test(paras[0])) { paras.shift(); about = true }
+  if (about && paras.length > 1 && /^[^\n.!?¿¡]{2,60}$/.test(paras[0]) && /,/.test(paras[0])) paras.shift()
+  return paras.join('\n\n')
 }
 
 /** What an Airbnb chat email says, or null when it isn't a guest writing (reminders, digests, our own messages). */
 export function readAirbnbChat(m: { subject?: string | null; body?: string | null; receivedAt?: string }): AirbnbChat | null {
   const subject = (m.subject ?? '').replace(/\s+/g, ' ').trim()
   if (REMINDER.test(subject)) return null
-  const text = (m.body ?? '').replace(/\r/g, '').replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
+  const text = (m.body ?? '').replace(/\r/g, '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
   const [start, end] = stayDates(text, subject, m.receivedAt)
   const enquiry = /^(re:\s*)?(e|i)nquiry|^(re:\s*)?(consulta|pre-?approval|preaprobaci|special offer|oferta especial|solicitud)/i.test(subject)
   const listing =
@@ -113,6 +132,7 @@ export function readAirbnbChat(m: { subject?: string | null; body?: string | nul
   // The first email of an enquiry has another layout.
   const name = text.match(/^\s*RESPOND TO (.{1,40}?)[’']S (?:ENQUIRY|INQUIRY|REQUEST)\s*$/im)?.[1] ?? text.match(/^\s*RESPONDE A LA (?:SOLICITUD|CONSULTA) DE (.{1,40}?)\s*$/im)?.[1]
   if (!name) return null
-  const quote = text.match(/\n\s*[«“]([\s\S]{2,3000}?)[»”]\s*\n/)?.[1]?.split('\n').map((l) => l.trim()).join('\n').trim()
-  return { kind: 'enquiry', name: titleCase(name), booker: true, start, end, listing, text: quote || '(New Airbnb enquiry. The email shows no message text.)' }
+  // Without the guest's words it is only a nudge to answer the enquiry that came before.
+  const said = enquiryText(text)
+  return said ? { kind: 'enquiry', name: titleCase(name), booker: true, start, end, listing, text: said } : null
 }

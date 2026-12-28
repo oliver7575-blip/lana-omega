@@ -97,7 +97,7 @@ export async function guestForEmail(
 }
 
 /** The key of someone who writes on Airbnb without a booking we can find: the same person, stay and hotel give the same key. */
-const airbnbGuestKey = (c: AirbnbChat) => `${BOOKING_GUEST_PREFIX}airbnb-${c.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')}-${c.start ?? 'x'}-${c.end ?? 'x'}`
+const airbnbGuestKey = (c: AirbnbChat, receivedAt?: string) => `${BOOKING_GUEST_PREFIX}airbnb-${c.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')}-${c.start && c.end ? `${c.start}-${c.end}` : `seen-${(receivedAt ?? new Date().toISOString()).slice(0, 7)}`}`
 
 /**
  * Whose Airbnb chat it is. Airbnb's emails have no booking number, so the booking is found by the guest's name and dates.
@@ -114,7 +114,7 @@ export async function guestForAirbnbChat(
     const code = `${m.subject ?? ''}\n${m.body ?? ''}`.match(/\b(HM[A-Z0-9]{8})\b/)?.[1]
     if (code) {
       const g = await guestForEmail(db, tenantId, { bookingNumber: code, fromName: chat?.name })
-      if (g) { if (chat) await joinAirbnbGuest(db, tenantId, airbnbGuestKey(chat), g.guestId); return g }
+      if (g) { if (chat) await joinAirbnbGuest(db, tenantId, airbnbGuestKey(chat, m.receivedAt), g.guestId); return g }
     }
     if (!chat) return null
     let match = known
@@ -124,9 +124,9 @@ export async function guestForAirbnbChat(
     }
     if (match?.reservationID) {
       const g = await guestForEmail(db, tenantId, { bookingNumber: match.reservationID, fromName: chat.name })
-      if (g) { await joinAirbnbGuest(db, tenantId, airbnbGuestKey(chat), g.guestId); return g }
+      if (g) { await joinAirbnbGuest(db, tenantId, airbnbGuestKey(chat, m.receivedAt), g.guestId); return g }
     }
-    const { data: g } = await db.from('guests').upsert({ tenant_id: tenantId, phone: airbnbGuestKey(chat), name: chat.name }, { onConflict: 'tenant_id,phone' }).select('id, name').single()
+    const { data: g } = await db.from('guests').upsert({ tenant_id: tenantId, phone: airbnbGuestKey(chat, m.receivedAt), name: chat.name }, { onConflict: 'tenant_id,phone' }).select('id, name').single()
     return g ? { guestId: g.id as string, name: (g.name as string) ?? null } : null
   } catch (e) {
     console.warn('[email-thread] could not match the Airbnb chat to a guest', e instanceof Error ? e.message : e)
