@@ -4,17 +4,17 @@
  * light base (see escTheme in lib/theme.ts), so they look exactly as before.
  */
 html[data-brand='escalon']:not([data-theme='light']) {
-  --paper: 18 16 25;      /* #121019 */
-  --surface: 26 23 35;    /* #1a1723 */
-  --line: 42 37 53;       /* #2a2535 */
+  --paper: 29 23 48;      /* #1d1730 */
+  --surface: 39 32 57;    /* #272039 */
+  --line: 59 49 82;       /* #3b3152 */
   --navy: 236 235 242;    /* #ecebf2 text */
   --clay: 139 106 214;    /* #8b6ad6 violet: readable with white text on buttons and as text on dark */
   --ink: 94 61 143;
-  --body-bg: #121019;
-  --holo-bg: #121019;
-  --card-bg: #1a1723;
-  --cal-head: #16131e;
-  --cal-room: #1a1723;
+  --body-bg: #1d1730;
+  --holo-bg: transparent;   /* the page's violet glow shows through the main panel */
+  --card-bg: #272039;
+  --cal-head: #221b35;
+  --cal-room: #272039;
   --ov-a: rgba(255, 255, 255, 0.08);
   --ov-b: rgba(255, 255, 255, 0.02);
   --ov-c: rgba(255, 255, 255, 0.06);
@@ -23,8 +23,8 @@ html[data-brand='escalon']:not([data-theme='light']) {
   --mark-c: rgba(169, 139, 240, 0.03);
   color-scheme: dark;
 }
-html[data-brand='escalon']:not([data-theme='light']) body { background: #121019; }
-html[data-brand='escalon']:not([data-theme='light']) ::selection { background: #a98bf0; color: #121019; }
+html[data-brand='escalon']:not([data-theme='light']) body { background: radial-gradient(1200px 600px at 10% -10%, #3a2c58 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #2f2448 0%, transparent 55%), #1d1730; background-attachment: fixed; }
+html[data-brand='escalon']:not([data-theme='light']) ::selection { background: #a98bf0; color: #1d1730; }
 html[data-brand='escalon']:not([data-theme='light']) :focus-visible { outline-color: #a98bf0; }
 
 :root {
@@ -85,7 +85,7 @@ html[data-brand='escalon']:not([data-theme='light']) :focus-visible { outline-co
 }
 /* Escalón D1 (dark): the same colours, flipped for the dark panel. */
 html[data-brand='escalon']:not([data-theme='light']) {
-  --e-card: #1a1723;
+  --e-card: #272039;
   --e-1d2014: #dfe2d6;
   --e-1f4f86: #afc7e2;
   --e-27603d: #beddca;
@@ -239,14 +239,14 @@ html[data-brand='escalon']:not([data-theme='light']) .text-\[\#eaf0fb\] { color:
 html[data-brand='escalon']:not([data-theme='light']) .text-\[\#f1f4f9\] { color: rgba(244, 242, 248, 1) !important; }
 
 /* Side menu: near-black, violet only for the page you are on. */
-html[data-brand='escalon']:not([data-theme='light']) aside { background: #0d0b12 !important; border-color: #24202e !important; }
+html[data-brand='escalon']:not([data-theme='light']) aside { background: #17122a !important; border-color: #24202e !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-menu-band {
   background: transparent; border-top: 1px solid #24202e; color: #8a8597;
   font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
 }
 html[data-brand='escalon']:not([data-theme='light']) .esc-menu-item { color: #a29db0 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-menu-item:hover { background: rgba(255, 255, 255, 0.05); color: #fff !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-menu-on { color: #fff !important; background: #221c33; box-shadow: inset 2px 0 0 #a98bf0; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-menu-on { color: #fff !important; background: #3a2d58; box-shadow: inset 2px 0 0 #a98bf0; }
 html[data-brand='escalon']:not([data-theme='light']) aside img[src*='panel-logo-img'] { filter: invert(1) brightness(1.5); }
 html[data-brand='escalon']:not([data-theme='light']) .esc-logo .font-display { -webkit-text-fill-color: #ecebf2; }
 
@@ -256,11 +256,11 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-title { color: #ecebf2
 html[data-brand='escalon']:not([data-theme='light']) .panel-content h1:not(.flex)::after,
 html[data-brand='escalon']:not([data-theme='light']) .esc-title::after { background: #a98bf0; }
 html[data-brand='escalon']:not([data-theme='light']) .panel-content h2:not(.flex):not(.esc-band-title):not(.esc-plain):not(.sr-only) {
-  background: #1f1b2b; border-top-color: #a98bf0; color: #ecebf2 !important; -webkit-text-fill-color: #ecebf2;
+  background: #30264a; border-top-color: #a98bf0; color: #ecebf2 !important; -webkit-text-fill-color: #ecebf2;
 }
 html[data-brand='escalon']:not([data-theme='light']) .esc-h1,
 html[data-brand='escalon']:not([data-theme='light']) .esc-kpi-v { -webkit-text-fill-color: #ecebf2; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-kpi { border-left-color: #2a2535 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-kpi { border-left-color: #3b3152 !important; }
 html[data-brand='escalon']:not([data-theme='light']) a.esc-kpi:hover .esc-kpi-v { color: #a98bf0 !important; -webkit-text-fill-color: #a98bf0; }
 
 /* Buttons and pills. */
@@ -272,17 +272,17 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-seg { background: rgba
 html[data-brand='escalon']:not([data-theme='light']) .esc-seg > button { color: #c9b6ff !important; -webkit-text-fill-color: #c9b6ff; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-seg > button:hover { background: rgba(255, 255, 255, 0.06) !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-seg > .esc-seg-on { background: #2a2140 !important; box-shadow: none; color: #fff !important; -webkit-text-fill-color: #fff; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-block { background: #221c33 !important; color: #c9b6ff !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-block { background: #3a2d58 !important; color: #c9b6ff !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-block:hover { background: #2c2442 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-menu-btn { border-color: rgba(169, 139, 240, 0.35) !important; background: rgba(169, 139, 240, 0.12) !important; color: #c9b6ff !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-choice { border-color: #2a2535 !important; color: #a29db0 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-choice-on { border-color: #a98bf0 !important; background: #221c33 !important; color: #c9b6ff !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-pick { background: #221c33 !important; border-color: rgba(169, 139, 240, 0.35) !important; color: #ecebf2 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-choice { border-color: #3b3152 !important; color: #a29db0 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-choice-on { border-color: #a98bf0 !important; background: #3a2d58 !important; color: #c9b6ff !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-pick { background: #3a2d58 !important; border-color: rgba(169, 139, 240, 0.35) !important; color: #ecebf2 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-pick b { color: #c9b6ff; }
 
 /* Calendar. */
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal,
-html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #2a2535 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line { border-color: #3b3152 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal .border-line\/60 { border-color: #221e2c !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-today,
 html[data-brand='escalon']:not([data-theme='light']) .esc-today * { color: #c9b6ff !important; -webkit-text-fill-color: #c9b6ff; }
@@ -290,7 +290,7 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-today { background: #2
 html[data-brand='escalon']:not([data-theme='light']) .esc-price { color: #b9a8e4 !important; -webkit-text-fill-color: #b9a8e4; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-price::placeholder { color: rgba(185, 168, 228, 0.4) !important; -webkit-text-fill-color: rgba(185, 168, 228, 0.4); }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar {
-  background: #3a2f57 !important; outline-color: #4a3d6b; color: #e5dcfb !important; -webkit-text-fill-color: #e5dcfb;
+  background: #4a3a73 !important; outline-color: #4a3d6b; color: #e5dcfb !important; -webkit-text-fill-color: #e5dcfb;
 }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='booking_com'] { box-shadow: inset 3px 0 0 #5b8fe0 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='airbnb'] { box-shadow: inset 3px 0 0 #ee6f84 !important; }
@@ -298,7 +298,7 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='exped
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-source='direct'] { box-shadow: inset 3px 0 0 #a98bf0 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar:is([data-source='walk_in'], [data-source='phone']) { box-shadow: inset 3px 0 0 #8a8597 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_in'] {
-  background: #a98bf0 !important; color: #121019 !important; -webkit-text-fill-color: #121019; box-shadow: inset 3px 0 0 #7c5cc4 !important;
+  background: #a98bf0 !important; color: #1d1730 !important; -webkit-text-fill-color: #1d1730; box-shadow: inset 3px 0 0 #7c5cc4 !important;
 }
 html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='checked_out'] {
   background: transparent !important; color: #8a8597 !important; -webkit-text-fill-color: #8a8597; box-shadow: inset 0 0 0 1.5px #3a3448 !important;
@@ -307,8 +307,8 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-bar[data-status='pendi
 html[data-brand='escalon']:not([data-theme='light']) .esc-cal-scroll .grid > :first-child { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.06); }
 
 /* Reservation → Online check-in box. */
-html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell { background: #1f1b2b !important; border-color: #2a2535 !important; }
-html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell :is(button, a)[class*='border'] { background: #1a1723 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell { background: #30264a !important; border-color: #3b3152 !important; }
+html[data-brand='escalon']:not([data-theme='light']) .esc-checkin-cell :is(button, a)[class*='border'] { background: #272039 !important; }
 
 /* Form fields on the dark pages. */
 html[data-brand='escalon']:not([data-theme='light']) .panel-content :is(input, select, textarea):not([type='checkbox']):not([type='radio']) { color-scheme: dark; }
@@ -317,15 +317,15 @@ html[data-brand='escalon']:not([data-theme='light']) .panel-content :is(input, s
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark a { color: #b9a8e4; }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark [style*='border: 1px solid'],
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark [style*='border-radius: 8'] {
-  background-color: #1a1723;
-  border-color: #2a2535 !important;
+  background-color: #272039;
+  border-color: #3b3152 !important;
 }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input:not([type='checkbox']):not([type='radio']),
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark textarea,
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark select {
-  background: #121019 !important;
+  background: #1d1730 !important;
   color: #ecebf2 !important;
-  border-color: #2a2535 !important;
+  border-color: #3b3152 !important;
 }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input:focus,
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark textarea:focus,
@@ -333,9 +333,9 @@ html[data-brand='escalon']:not([data-theme='light']) .legacy-dark select:focus {
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input[type='checkbox'],
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark input[type='radio'] { accent-color: #a98bf0; }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark button {
-  background: #221c33;
+  background: #3a2d58;
   color: #ecebf2;
-  border-color: #3a3150;
+  border-color: #4b3d6e;
 }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark button:hover:not(:disabled) {
   background: #8b6ad6;
@@ -343,6 +343,6 @@ html[data-brand='escalon']:not([data-theme='light']) .legacy-dark button:hover:n
   color: #fff;
 }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark th,
-html[data-brand='escalon']:not([data-theme='light']) .legacy-dark td { border-bottom-color: #2a2535; }
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark td { border-bottom-color: #3b3152; }
 html[data-brand='escalon']:not([data-theme='light']) .legacy-dark pre,
-html[data-brand='escalon']:not([data-theme='light']) .legacy-dark code { background: #121019; color: #ecebf2; }
+html[data-brand='escalon']:not([data-theme='light']) .legacy-dark code { background: #1d1730; color: #ecebf2; }
