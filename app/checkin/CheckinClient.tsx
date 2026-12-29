@@ -28,7 +28,7 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
   initialLang: Lang
   state: CheckinState['state']
   stay: CheckinStay | null
-  /** Booked on Airbnb: email and phone are optional, and questions go to the Airbnb chat instead of WhatsApp. */
+  /** Booked on Airbnb: questions go to the Airbnb chat instead of WhatsApp. */
   airbnb: boolean
   text: Record<Lang, StayText> | null
   countries: Record<Lang, Country[]>
@@ -45,7 +45,6 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
   const inHouse = Boolean(stay?.inHouse)
   /** The fields this guest gets. */
   const asked = (k: Field) => !(k === 'time' && inHouse)
-  const optional = (k: Field) => airbnb && (k === 'email' || k === 'phone')
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   // Moving between the form and the confirmation starts at its heading, for eyes and screen readers.
@@ -74,7 +73,7 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
       country: !v.country,
       time: !v.time,
     }
-    for (const k of Object.keys(wrong) as Field[]) if (!asked(k) || (optional(k) && !v[k].trim())) wrong[k] = false
+    for (const k of Object.keys(wrong) as Field[]) if (!asked(k)) wrong[k] = false
     setBad(wrong)
     const first = (['name', 'email', 'phone', 'country', 'time'] as Field[]).find((k) => wrong[k])
     if (first) { document.getElementById(`ck-${first}`)?.focus(); return }
@@ -97,10 +96,10 @@ export default function CheckinClient({ hotel, token, initialLang, state, stay, 
   const times = v.time && v.time !== VERY_LATE && !HOURS.includes(v.time) ? [...HOURS, v.time].sort() : HOURS
   const err = (k: Field) => bad[k] && <p className="ck-error" id={`ck-${k}-error`}>{t.errors[k]}</p>
   // Whatever the reservation doesn't have yet is marked in red (and in words) until it is filled in.
-  const missing = (k: Field) => asked(k) && !optional(k) && !v[k].trim()
+  const missing = (k: Field) => asked(k) && !v[k].trim()
   const anyMissing = (Object.keys(v) as Field[]).some(missing)
   const box = (k: Field, extra = '') => `ck-field${extra}${missing(k) ? ' ck-missing' : ''}`
-  const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}{optional(k) && <span className="ck-tag ck-opt">{t.optional}</span>}</label>
+  const label = (k: Field, name: string) => <label htmlFor={`ck-${k}`}>{name}{missing(k) && <span className="ck-tag">{t.missing}</span>}</label>
   const aria = (k: Field) => ({ id: `ck-${k}`, 'aria-invalid': bad[k] || undefined, 'aria-describedby': bad[k] ? `ck-${k}-error` : undefined })
   // Opens the chat with Lana: the WhatsApp app on a phone, WhatsApp Web or the desktop app on a laptop.
   const chat = { href: `https://wa.me/${CHECKIN_HOTELS[hotel].whatsapp}?text=${encodeURIComponent(stay?.code ? t.helloAirbnb(stay.code) : t.hello)}`, target: '_blank', rel: 'noopener noreferrer' }
