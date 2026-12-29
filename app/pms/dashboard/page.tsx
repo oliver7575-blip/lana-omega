@@ -23,37 +23,47 @@ interface Dash {
 interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
 
-const VIOLET = 'var(--e-5e3d8f)', MAROON = 'var(--e-7b2333)', INK = 'var(--e-2a2333)', MUTE = 'var(--e-6b6478)', LINE = 'var(--e-e6dff0)', LAV = 'var(--e-ece6f5)', LAV_M = 'var(--e-f5e6e9)', LAV_RULE = 'var(--e-d6c9ea)'
-const CHAN: Record<string, string> = { booking_com: 'var(--e-2f5fb5)', airbnb: 'var(--e-c94f5a)', expedia: 'var(--e-b8860b)', direct: 'var(--e-5e3d8f)', walk_in: 'var(--e-7d8a3c)', phone: 'var(--e-7d8a3c)', other: 'var(--e-8a8295)' }
-// Sections, their width in the 4-column grid, and the default order.
-const DEFAULT_ORDER = ['numbers', 'needs', 'money', 'rooms', 'arrivals', 'checkin', 'guests', 'nights', 'activity', 'channels', 'coming', 'weather']
-const SPAN: Record<string, 'full' | 'half' | 'quarter'> = { numbers: 'full', rooms: 'full', arrivals: 'half', checkin: 'half', needs: 'half', money: 'half', guests: 'half', nights: 'half', activity: 'quarter', channels: 'quarter', coming: 'quarter', weather: 'quarter' }
+// Escalón's dashboard: the 8 rooms are the main thing (B · "room board first"), the to-dos and numbers sit beside them.
+const C = {
+  page: '#1d1730', panel: '#272039', line: '#3b3152', text: '#ecebf2', mute: '#8a8597', soft: '#a29db0', faint: '#c9c3d6',
+  yellow: '#f2c94c', violet: '#7867ad', lilac: '#b9a8e4',
+}
+const SERIF = { fontFamily: "var(--font-esc-display, Georgia, 'Times New Roman', serif)" }
+const STATE: Record<string, { bg: string; label: string; dashed?: boolean }> = {
+  arriving: { bg: '#2f5a48', label: 'Arriving' }, occupied: { bg: '#3a2f57', label: 'In house' }, checked_in: { bg: '#4a2f86', label: 'Checked in' },
+  departing: { bg: '#5a4320', label: 'Leaving' }, turnover: { bg: '#5a3a20', label: 'Out + in' }, blocked: { bg: '#34303d', label: 'Blocked' },
+  free: { bg: '#262037', label: 'Free', dashed: true },
+}
+const CHAN: Record<string, string> = { booking_com: '#6f9cf0', airbnb: '#f07a90', expedia: '#e6b84f', direct: '#5fbf95', walk_in: '#b0a6d8', phone: '#b0a6d8', other: '#8a8597' }
 // Money actually taken: OTA-collected and Pro Bono lines are not cash in hand.
 const sum = (o?: Record<string, number>) => Object.entries(o ?? {}).filter(([k]) => k !== 'ota' && k !== 'pro_bono').reduce((s, [, n]) => s + Number(n || 0), 0)
 
-function Card({ title, sub, children, accent, right }: { title: string; sub?: string; children: React.ReactNode; accent?: string; right?: React.ReactNode }) {
+function Panel({ title, accent, right, children }: { title: string; accent?: string; right?: React.ReactNode; children: React.ReactNode }) {
   return (
-    // Editorial "lavender band": a soft violet title strip with a violet top rule (maroon for Needs you now), open body below.
-    <section className="esc-dash-card min-w-0">
-      <div className="esc-dash-head mb-1 flex min-h-[34px] items-center justify-between gap-2 px-2.5 py-1.5" style={{ background: accent === MAROON ? LAV_M : LAV, borderTop: `2px solid ${accent === MAROON ? MAROON : VIOLET}` }}>
-        <h2 className="esc-band-title text-[15px]" style={{ color: INK }}>{title}</h2>
-        {right ?? (sub && <span className="truncate text-[11.5px]" style={{ color: MUTE }}>{sub}</span>)}
+    <section className="min-w-0 rounded p-2.5" style={{ background: C.panel, boxShadow: accent ? `inset 0 2px 0 ${accent}` : undefined }}>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <h2 className="text-[10.5px] font-medium uppercase tracking-[0.15em]" style={{ color: accent ?? C.mute }}>{title}</h2>
+        {right}
       </div>
-      <div className="px-2.5 pb-2">{children}</div>
+      {children}
     </section>
   )
 }
+function Row({ children, onClick, href }: { children: React.ReactNode; onClick?: () => void; href?: string }) {
+  const cls = 'flex w-full items-center justify-between gap-2 py-1.5 text-left text-[12.5px] no-underline'
+  const st = { borderTop: `1px solid ${C.line}`, color: C.text }
+  if (href) return <Link href={href} className={`${cls} hover:opacity-80 first:!border-t-0`} style={st}>{children}</Link>
+  if (onClick) return <button onClick={onClick} className={`${cls} hover:opacity-80 first:!border-t-0`} style={st}>{children}</button>
+  return <div className={`${cls} first:!border-t-0`} style={st}>{children}</div>
+}
 
-/** Dashboard: what needs you now and today's money (B), with the overview of Soirée's dashboard (A). */
 export default function DashboardPage() {
   const [d, setD] = useState<Dash | null>(null)
   const [cash, setCash] = useState<Cash | null>(null)
   const [canMoney, setCanMoney] = useState(true)
   const [role, setRole] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [tab, setTab] = useState<'arrivals' | 'departures' | 'stayovers'>('arrivals')
   const [wx, setWx] = useState<Weather | null>(null)
-  const [wxErr, setWxErr] = useState(false)
   const [note, setNote] = useState<Record<string, string>>({})
   async function askEta(id: string) {
     setNote((n) => ({ ...n, [id]: 'Asking…' }))
@@ -67,7 +77,7 @@ export default function DashboardPage() {
     const j = await r.json().catch(() => ({}))
     setNote((n) => ({ ...n, [`ck-${id}`]: r.ok ? 'Link emailed ✓' : j.error ?? 'Could not send' }))
   }
-  useEffect(() => { fetch('/api/weather').then((r) => (r.ok ? r.json() : null)).then((j) => (j ? setWx(j) : setWxErr(true))).catch(() => setWxErr(true)) }, [])
+  useEffect(() => { fetch('/api/weather').then((r) => (r.ok ? r.json() : null)).then((j) => (j ? setWx(j) : null)).catch(() => {}) }, [])
 
   const load = useCallback(async () => {
     try {
@@ -81,273 +91,188 @@ export default function DashboardPage() {
   useEffect(() => { load() }, [load]) // then LiveRefresh keeps it fresh (changes + every 30 s while visible)
   useEffect(() => { fetch('/api/shell').then((r) => r.json()).then((j) => setRole(j.role ?? null)).catch(() => {}) }, [])
 
-  if (err) return <p className="text-sm text-red-600">{err}</p>
-  if (!d) return <p className="text-sm" style={{ color: MUTE }}>Loading…</p>
+  // A room or booking opens as a popup (the same one as on the calendar); an action in it saves and closes it.
+  const [popupId, setPopupId] = useState<string | null>(null)
+  const [popNote, setPopNote] = useState<string | null>(null)
+  useEffect(() => {
+    function onMsg(e: MessageEvent) {
+      if (e.origin !== window.location.origin || (e.data as { type?: string })?.type !== 'esc-res-done') return
+      setPopupId(null); load()
+      setPopNote(String((e.data as { note?: string }).note ?? 'Saved'))
+    }
+    window.addEventListener('message', onMsg)
+    return () => window.removeEventListener('message', onMsg)
+  }, [load])
+  useEffect(() => { if (!popNote) return; const t = setTimeout(() => setPopNote(null), 6000); return () => clearTimeout(t) }, [popNote])
+  useEffect(() => {
+    if (!popupId) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPopupId(null); load() } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [popupId, load])
+
+  if (err) return <p className="text-sm text-red-400">{err}</p>
+  if (!d) return <p className="text-sm" style={{ color: C.mute }}>Loading…</p>
 
   const emp = role === 'employee'
-  const needs = [
-    { n: d.needs.emails, label: 'Emails needing attention', icon: '✉', href: '/email' },
-    { n: d.needs.escalations, label: 'Escalations', icon: '⚠', href: '/escalations' },
-    { n: d.needs.payments, label: 'Payments to check', icon: '💳', href: '/payments' },
-    { n: d.needs.balancesDue, label: 'Arrivals with a balance due', icon: '$', onClick: () => setTab('arrivals') },
-    { n: d.needs.roomsNotReady, label: 'Arrival rooms not cleaned yet', icon: '✦', href: emp ? undefined : '/cleaning' },
-    { n: d.needs.urgentMaintenance, label: 'Urgent maintenance', icon: '🛠', href: emp ? undefined : '/maintenance' },
+  const all = [...d.guests.arrivals, ...d.guests.departures, ...d.guests.stayovers]
+  const byRes = new Map(all.map((g) => [g.id, g]))
+  const long = new Date(`${d.today}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+  const short = (x: string) => fmtDate(x, { weekday: 'short', day: 'numeric' })
+
+  // ── To do: everything that needs a person, one line each ──
+  type Todo = { key: string; label: React.ReactNode; right?: React.ReactNode; onClick?: () => void; href?: string }
+  const todo: Todo[] = []
+  for (const g of d.guests.arrivals) {
+    if (g.balance > 0.004) todo.push({ key: `bal-${g.id}`, label: <>Collect balance · {g.room}</>, right: <span style={{ color: C.yellow }}>{money(g.balance)}</span>, onClick: () => setPopupId(g.id) })
+  }
+  for (const g of d.guests.arrivals) {
+    if (!g.eta && g.status !== 'checked_in') todo.push({ key: `eta-${g.id}`, label: <>Ask arrival time · {g.room}</>, right: note[g.id] ? <span style={{ color: C.mute }}>{note[g.id]}</span> : <span style={{ color: C.lilac }}>Ask →</span>, onClick: note[g.id] ? undefined : () => askEta(g.id) })
+  }
+  for (const c of d.checkins) {
+    if (c.checkedIn || c.status === 'done') continue
+    const k = `ck-${c.id}`
+    todo.push({ key: k, label: <>{c.status === 'not_sent' ? 'Send' : 'Resend'} check-in link · {c.name.split(' ')[0]}{c.checkIn === d.today ? '' : ' (tmrw)'}</>, right: note[k] ? <span style={{ color: C.mute }}>{note[k]}</span> : <span style={{ color: C.lilac }}>Send →</span>, onClick: note[k] ? undefined : () => sendCheckin(c.id) })
+  }
+  const counts: [number, string, string | undefined][] = [
+    [d.needs.roomsNotReady, 'Arrival rooms not cleaned yet', emp ? undefined : '/cleaning'],
+    [d.needs.escalations, 'Escalations', '/escalations'],
+    [d.needs.emails, 'Emails needing attention', '/email'],
+    [d.needs.payments, 'Payments to check', '/payments'],
+    [d.needs.urgentMaintenance, 'Urgent maintenance', emp ? undefined : '/maintenance'],
   ]
-  const needTotal = needs.reduce((s, x) => s + x.n, 0)
+  for (const [n, label, href] of counts) if (n > 0) todo.push({ key: label, label, right: <b style={{ color: C.yellow }}>{n}</b>, href })
+
   const roomsToday = sum(cash?.totals.room)
   const barToday = sum(cash?.totals.bar)
-  const tiles: { n: string | number; label: string; color: string; href?: string }[] = [
-    { n: d.totals.arrivals, label: 'Arrivals', color: 'var(--e-2f7d4f)' },
-    { n: d.totals.departures, label: 'Departures', color: 'var(--e-a8721a)' },
-    { n: d.totals.stayovers, label: 'Stayovers', color: VIOLET },
-    { n: `${d.totals.occupied}/${d.totals.rooms}`, label: `Occupied tonight · ${d.totals.pct}%`, color: INK },
-    { n: d.totals.free, label: 'Free tonight', color: 'var(--e-2f7fb5)' },
-  ]
-  const list = d.guests[tab]
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
-  const long = new Date(`${d.today}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+  const nextFor = (room: string) => d.coming.find((c) => c.room === room)
 
-  const arrivalsByEta = [...d.guests.arrivals].sort((a, b) => (a.eta ?? '99:99').localeCompare(b.eta ?? '99:99'))
-  const BOARD: Record<string, { bg: string; fg: string; label: string }> = {
-    occupied: { bg: 'var(--e-ece6f5)', fg: VIOLET, label: 'In house' }, arriving: { bg: 'var(--e-e6f3ea)', fg: 'var(--e-27603d)', label: 'Arriving' },
-    departing: { bg: 'var(--e-faf0dc)', fg: 'var(--e-7a5410)', label: 'Departing' }, turnover: { bg: 'var(--e-fdeedd)', fg: 'var(--e-8a4b12)', label: 'Out + in' },
-    blocked: { bg: 'var(--e-efefef)', fg: '#555', label: 'Blocked' }, free: { bg: 'var(--e-f6f8f3)', fg: 'var(--e-4a5a22)', label: 'Free' },
-  }
-  const CK: Record<string, { bg: string; fg: string; label: string }> = {
-    done: { bg: 'var(--e-e6f3ea)', fg: 'var(--e-27603d)', label: '✓ Done online' }, opened: { bg: 'var(--e-faf0dc)', fg: 'var(--e-7a5410)', label: 'Opened, not finished' },
-    sent: { bg: 'var(--e-e8f0fb)', fg: 'var(--e-1f4f86)', label: 'Link sent' }, not_sent: { bg: 'var(--e-fbe9e9)', fg: 'var(--e-8f2a2f)', label: 'Not sent' },
-  }
-  const blocks: Record<string, React.ReactNode> = {
-    rooms: (
-      <Card title="Rooms today" right={<span className="text-[11.5px]" style={{ color: MUTE }}>{Object.entries(BOARD).map(([, v]) => v.label).join(' · ')}</span>}>
-        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8">
-          {d.board.map((b, i) => {
-            const st = BOARD[b.state]
-            const inner = (
-              <div className="h-full px-2 py-2" style={{ borderLeft: i % 8 === 0 ? 'none' : `1px solid ${LINE}`, borderBottom: `1px solid ${LINE}` }}>
-                <div className="flex items-center justify-between gap-1">
-                  <b className="truncate text-[13px]" style={{ color: INK }}>{b.name}</b>
-                  {b.clean && <span title={`Cleaning: ${b.clean}`} className="text-[10.5px] font-medium" style={{ color: b.clean === 'clean' ? 'var(--e-27603d)' : b.clean === 'cleaning' ? 'var(--e-1f4f86)' : 'var(--e-8f2a2f)' }}>{b.clean === 'clean' ? '✓ clean' : b.clean === 'cleaning' ? '◐ cleaning' : '● dirty'}</span>}
-                </div>
-                <p className="mt-0.5 text-[11.5px] font-semibold" style={{ color: st.fg }}>{st.label}</p>
-                <p className="truncate text-[11.5px]" style={{ color: MUTE }}>{b.guest ?? '—'}</p>
-              </div>
-            )
-            return b.reservationId ? <Link key={b.id} href={`/pms/reservations/${b.reservationId}`} className="no-underline hover:opacity-90">{inner}</Link> : <div key={b.id}>{inner}</div>
-          })}
+  // ── One tile per room ──
+  function tile(b: Dash['board'][number]) {
+    const g = b.reservationId ? byRes.get(b.reservationId) : undefined
+    const state = b.state === 'occupied' && g?.status === 'checked_in' ? 'checked_in' : b.state
+    const st = STATE[state] ?? STATE.free
+    let line2 = ''
+    const tags: { text: string; bg: string; fg: string }[] = []
+    if (b.state === 'arriving' && g) line2 = `${g.nights} n · ${SOURCES[g.source] ?? g.source}${g.eta ? ` · ${g.eta}` : ''}`
+    else if (b.state === 'occupied' && g) line2 = `out ${short(g.checkOut)}`
+    else if (b.state === 'departing') line2 = 'leaves today'
+    else if (b.state === 'turnover') line2 = 'leaves · new guest in today'
+    else if (b.state === 'free') { const n = nextFor(b.name); line2 = n ? `next: ${n.name.split(' ')[0]} ${short(n.checkIn)}` : 'ready' }
+    else if (b.state === 'blocked') line2 = 'not for sale'
+    if (g && g.balance > 0.004 && (b.state === 'arriving' || b.state === 'turnover')) tags.push({ text: 'balance due', bg: C.yellow, fg: '#3a2a00' })
+    if (b.clean && b.clean !== 'clean' && b.state !== 'free') tags.push({ text: b.clean === 'cleaning' ? 'cleaning' : 'needs cleaning', bg: '#2a2242', fg: C.faint })
+    if (b.state === 'arriving' && g && !g.eta) tags.push({ text: 'time?', bg: '#2a2242', fg: C.faint })
+    const inner = (
+      <div className="flex h-full min-h-[96px] flex-col rounded p-2.5 text-left" style={{ background: st.bg, border: st.dashed ? `1px dashed ${C.line}` : undefined }}>
+        <div className="flex items-start justify-between gap-1">
+          <span className="text-[22px] leading-none" style={SERIF}>{b.name.replace(/^Room\s*/i, '')}</span>
+          <span className="text-[10.5px]" style={{ color: C.faint }}>{st.label}</span>
         </div>
-      </Card>
-    ),
-    arrivals: (
-      <Card title="Arrival times · today" sub={`${arrivalsByEta.filter((a) => !a.eta).length} without a time`}>
-        {arrivalsByEta.length === 0 ? <p className="py-1 text-[13px]" style={{ color: MUTE }}>No arrivals today.</p> : (
-          <ul>
-            {arrivalsByEta.map((g) => (
-              <li key={g.id} className="flex items-center justify-between gap-2 py-1.5 text-[13px]" style={{ borderTop: `1px solid ${LINE}` }}>
-                <span className="w-14 shrink-0 font-semibold" style={{ color: g.eta ? INK : 'var(--e-a8721a)' }}>{g.eta ?? '— : —'}</span>
-                <Link href={`/pms/reservations/${g.id}`} className="min-w-0 flex-1 truncate no-underline hover:opacity-80" style={{ color: INK }}>{g.name} <span style={{ color: MUTE }}>· {g.room}</span></Link>
-                {g.status === 'checked_in' ? <Pill bg="var(--e-e6f3ea)" fg="var(--e-27603d)">checked in</Pill>
-                  : g.eta ? null
-                  : note[g.id] ? <span className="text-[11.5px]" style={{ color: MUTE }}>{note[g.id]}</span>
-                  : <button onClick={() => askEta(g.id)} className="shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium text-white" style={{ background: VIOLET }}>Ask time</button>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-    ),
-    checkin: (
-      <Card title="Online check-in" sub="today and tomorrow">
-        {d.checkins.length === 0 ? <p className="py-1 text-[13px]" style={{ color: MUTE }}>No arrivals today or tomorrow.</p> : (
-          <ul>
-            {d.checkins.map((c) => {
-              const st = CK[c.status]
-              return (
-                <li key={c.id} className="flex items-center justify-between gap-2 py-1.5 text-[13px]" style={{ borderTop: `1px solid ${LINE}` }}>
-                  <span className="w-12 shrink-0 text-[11.5px]" style={{ color: MUTE }}>{c.checkIn === d.today ? 'Today' : 'Tmrw'}</span>
-                  <Link href={`/pms/reservations/${c.id}`} className="min-w-0 flex-1 truncate no-underline hover:opacity-80" style={{ color: INK }}>{c.name} <span style={{ color: MUTE }}>· {c.room}</span></Link>
-                  <Pill bg={st.bg} fg={st.fg}>{c.checkedIn ? 'checked in' : st.label}</Pill>
-                  {!c.checkedIn && c.status !== 'done' && (note[`ck-${c.id}`]
-                    ? <span className="text-[11.5px]" style={{ color: MUTE }}>{note[`ck-${c.id}`]}</span>
-                    : <button onClick={() => sendCheckin(c.id)} className="shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px]" style={{ border: `1px solid ${LINE}`, color: VIOLET }}>{c.status === 'not_sent' ? 'Send link' : 'Resend'}</button>)}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </Card>
-    ),
-    numbers: (
-      // Phone: one slim strip that scrolls sideways, so today's guests and the to-dos stay the main thing.
-      <div className="esc-dash-card esc-dash-strip flex overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:overflow-visible xl:grid-cols-5" style={{ background: LAV, borderTop: `2px solid ${VIOLET}` }}>
-        {tiles.map((x, i) => {
-          const body = (
-            <div className="h-full min-w-[92px] shrink-0 px-3 py-2 md:min-w-0 md:px-4 md:py-3" style={{ borderLeft: i === 0 ? 'none' : `1px solid ${LAV_RULE}` }}>
-              <p className="esc-figure text-[19px] leading-none md:text-[30px]" style={{ color: x.color }}>{x.n}</p>
-              <p className="mt-1 truncate text-[10.5px] md:mt-1.5 md:text-[12px]" style={{ color: MUTE }}>{x.label}{x.href ? ' →' : ''}</p>
-            </div>
-          )
-          return x.href ? <Link key={x.label} href={x.href} className="no-underline hover:opacity-90">{body}</Link> : <div key={x.label}>{body}</div>
-        })}
+        <p className="mt-1.5 truncate text-[12.5px] font-medium">{b.guest ?? '\u00a0'}</p>
+        <p className="truncate text-[11px]" style={{ color: C.soft }}>{line2}</p>
+        {tags.length > 0 && <div className="mt-auto flex flex-wrap gap-1 pt-1.5">{tags.map((t) => <span key={t.text} className="rounded px-1.5 text-[10px]" style={{ background: t.bg, color: t.fg }}>{t.text}</span>)}</div>}
       </div>
-    ),
-    needs: (
-        <Card title="Needs you now" accent={MAROON} right={<span className="rounded-full px-2 text-[12px] font-semibold" style={{ background: needTotal ? 'var(--e-f5e6e9)' : 'var(--e-e9f4ec)', color: needTotal ? MAROON : 'var(--e-27603d)' }}>{needTotal || 'All clear ✓'}</span>}>
-          <ul>
-            {needs.map((x) => {
-              const inner = (
-                <>
-                  <span className="flex items-center gap-2"><span aria-hidden className="w-4 text-center" style={{ color: x.n ? MAROON : 'var(--e-b3acbd)' }}>{x.icon}</span>{x.label}</span>
-                  <b style={{ color: x.n ? MAROON : 'var(--e-b3acbd)' }}>{x.n}</b>
-                </>
-              )
-              const cls = 'flex items-center justify-between py-1.5 text-[13px]'
-              return (
-                <li key={x.label} style={{ borderTop: `1px solid ${LINE}` }} className="first:border-t-0">
-                  {x.href ? <Link href={x.href} className={`${cls} no-underline hover:opacity-80`} style={{ color: x.n ? INK : MUTE }}>{inner}</Link>
-                    : x.onClick ? <button onClick={x.onClick} className={`${cls} w-full text-left`} style={{ color: x.n ? INK : MUTE }}>{inner}</button>
-                    : <div className={cls} style={{ color: x.n ? INK : MUTE }}>{inner}</div>}
-                </li>
-              )
-            })}
-          </ul>
-        </Card>
-    ),
-    money: (
-        <Card title="Money today">
-          <ul>
-            {/* Roles without Reports can't see room takings: a dash instead of a misleading $0. */}
-            <Tile label="Rooms · paid today" value={canMoney ? money(roomsToday) : '—'} />
-            <Tile label="Bar · paid today" value={money(canMoney ? barToday : d.bar.paidToday)} />
-            <Tile label="Total paid today" value={canMoney ? money(roomsToday + barToday) : '—'} />
-            <Tile label="Open bar tabs" value={String(d.bar.openTabs)} href="/pos" />
-          </ul>
-        </Card>
-    ),
-    guests: (
-        <Card title="Today's guests" right={
-          <div className="flex rounded-full p-0.5 text-[12px]" style={{ border: `1px solid ${LINE}` }}>
-            {(['arrivals', 'departures', 'stayovers'] as const).map((k) => (
-              <button key={k} onClick={() => setTab(k)} className="rounded-full px-2.5 py-0.5 capitalize" style={tab === k ? { background: VIOLET, color: '#fff' } : { color: MUTE }}>{k} {d.guests[k].length}</button>
-            ))}
-          </div>
-        }>
-          {list.length === 0 ? <p className="py-2 text-[13px]" style={{ color: MUTE }}>No {tab} today.</p> : (
-            <ul>
-              {list.map((g) => (
-                <li key={g.id} style={{ borderTop: `1px solid ${LINE}` }} className="first:border-t-0">
-                  <Link href={`/pms/reservations/${g.id}`} className="flex items-center justify-between gap-2 py-1.5 text-[13px] no-underline hover:opacity-80" style={{ color: INK }}>
-                    <span className="min-w-0 truncate"><b className="font-medium">{g.name}</b> <span style={{ color: MUTE }}>· {g.room} · {g.nights} n · {SOURCES[g.source] ?? g.source}</span></span>
-                    <span className="flex shrink-0 gap-1">
-                      {g.kind === 'arrival' && g.eta && <Pill bg="var(--e-e6f3ea)" fg="var(--e-27603d)">{g.status === 'checked_in' ? 'checked in' : `ETA ${g.eta}`}</Pill>}
-                      {g.kind === 'arrival' && g.roomReady === false && <Pill bg="var(--e-fbe9e9)" fg="var(--e-8f2a2f)">room not ready</Pill>}
-                      {g.kind === 'departure' && <Pill bg="var(--e-faf0dc)" fg="var(--e-7a5410)">{g.status === 'checked_out' ? 'checked out' : 'departs'}</Pill>}
-                      {g.balance > 0 && <Pill bg="var(--e-fbe9e9)" fg="var(--e-8f2a2f)">due {money(g.balance)}</Pill>}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-    ),
-    nights: (
-        <Card title="Next 14 nights" sub={`${d.totals.rooms} rooms${d.avgRate ? ` · avg ${money(d.avgRate)} / night` : ''}`}>
-          <div className="flex h-[110px] items-end gap-1">
-            {d.next14.map((n) => (
-              <div key={n.night} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${fmtDate(n.night, { weekday: 'short', day: 'numeric', month: 'short' })}: ${n.occ}/${d.totals.rooms} rooms${n.blocked ? `, ${n.blocked} blocked` : ''} (${n.pct}%)`}>
-                <span className="text-[9.5px]" style={{ color: MUTE }}>{n.pct}%</span>
-                <div className="w-full rounded-t" style={{ height: `${Math.max(3, n.pct)}%`, background: n.pct >= 100 ? MAROON : VIOLET, opacity: n.pct ? 1 : 0.25 }} />
-                <span className="text-[9.5px]" style={{ color: MUTE }}>{Number(n.night.slice(8))}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-    ),
-    activity: (
-        <Card title="Today's activity">
-          <dl className="grid grid-cols-2 gap-y-1 text-[13px]">
-            <dt style={{ color: MUTE }}>Booked today</dt><dd className="text-right font-medium">{d.activity.booked}</dd>
-            <dt style={{ color: MUTE }}>Cancelled today</dt><dd className="text-right font-medium">{d.activity.cancelled}</dd>
-            <dt style={{ color: MUTE }}>Room nights</dt><dd className="text-right font-medium">{d.activity.roomNights}</dd>
-            {canMoney && <><dt style={{ color: MUTE }}>Booking value</dt><dd className="text-right font-medium">{money(d.activity.revenue)}</dd></>}
-          </dl>
-        </Card>
-    ),
-    channels: (
-        <Card title="Where bookings come from" sub="next 30 days">
-          {chanTotal === 0 ? <p className="text-[13px]" style={{ color: MUTE }}>No stays yet.</p> : (
-            <>
-              <div className="flex h-2.5 overflow-hidden rounded-full">
-                {Object.entries(d.channels).map(([k, n]) => <div key={k} style={{ width: `${(n / chanTotal) * 100}%`, background: CHAN[k] ?? CHAN.other }} />)}
-              </div>
-              <ul className="mt-2 space-y-0.5 text-[12.5px]">
-                {Object.entries(d.channels).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
-                  <li key={k} className="flex items-center justify-between"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: CHAN[k] ?? CHAN.other }} />{SOURCES[k] ?? k}</span><span style={{ color: MUTE }}>{n} · {Math.round((n / chanTotal) * 100)}%</span></li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Card>
-    ),
-    coming: (
-        <Card title="Coming up" sub="next 14 days">
-          {d.coming.length === 0 ? <p className="text-[13px]" style={{ color: MUTE }}>No arrivals.</p> : (
-            <ul className="text-[12.5px]">
-              {d.coming.slice(0, 7).map((c) => (
-                <li key={c.id} style={{ borderTop: `1px solid ${LINE}` }} className="first:border-t-0">
-                  <Link href={`/pms/reservations/${c.id}`} className="flex items-center justify-between gap-2 py-1 no-underline hover:opacity-80" style={{ color: INK }}>
-                    <span className="min-w-0 truncate"><span style={{ color: MUTE }}>{fmtDate(c.checkIn, { weekday: 'short', day: 'numeric' })}</span> · {c.name} · {c.nights} n</span>
-                    {c.due && <span title="Balance due" className="h-2 w-2 shrink-0 rounded-full" style={{ background: '#d6343b' }} />}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-    ),
-    weather: (
-        <Card title="Weather" sub={wx?.place ? wx.place : undefined}>
-          {!wx ? <p className="text-[13px]" style={{ color: MUTE }}>{wxErr ? 'Weather is unavailable right now.' : 'Loading…'}</p> : (
-            <>
-              <div className="flex items-center gap-2">
-                <span className="text-[26px] leading-none" aria-hidden>{sky(wx.now.code).icon}</span>
-                <span><b className="text-[20px] font-semibold">{Math.round(wx.now.temp)}°</b> <span className="text-[12.5px]" style={{ color: MUTE }}>now · {sky(wx.now.code).text}</span></span>
-              </div>
-              <ul className="mt-2 text-[12.5px]">
-                {wx.days.slice(1, 4).map((w) => (
-                  <li key={w.date} className="flex items-center justify-between py-1" style={{ borderTop: `1px solid ${LINE}` }}>
-                    <span className="w-20" style={{ color: MUTE }}>{fmtDate(w.date, { weekday: 'short', day: 'numeric' })}</span>
-                    <span aria-hidden>{sky(w.code).icon}</span>
-                    <span>{Math.round(w.max)}° <span style={{ color: MUTE }}>/ {Math.round(w.min)}°</span></span>
-                    <span className="w-12 text-right" style={{ color: w.rain >= 40 ? 'var(--e-2f7fb5)' : MUTE }}>{w.rain}% 💧</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Card>
-    ),
+    )
+    return b.reservationId
+      ? <button key={b.id} onClick={() => setPopupId(b.reservationId)} className="block h-full w-full hover:brightness-110" title={`Open ${b.guest ?? b.name}`}>{inner}</button>
+      : <div key={b.id}>{inner}</div>
   }
-  // One layout for every role and every user: the same sections in the same order.
-  const ids = DEFAULT_ORDER
 
   return (
-    <div className="w-full" style={{ color: INK }}>
+    <div className="w-full" style={{ color: C.text }}>
       <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'room_cleaning', 'escalations', 'pms_checkins']} onChange={load} pollMs={30000} />
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="esc-title">Dashboard</h1>
-          <p className="mt-2 text-[13px]" style={{ color: MUTE }}>{long}</p>
+          <p className="mt-2 text-[13px]" style={{ color: C.mute }}>
+            {long}{wx && <> · {wx.place ? `${wx.place} ` : ''}{sky(wx.now.code).icon} {Math.round(wx.now.temp)}°</>}
+          </p>
         </div>
-        <button onClick={load} className="rounded-full px-3 py-1 text-[12.5px]" style={{ border: `1px solid ${LAV_RULE}`, background: LAV, color: VIOLET }}>↻ Refresh</button>
+        <div className="flex items-end gap-5 text-right">
+          {[[d.totals.arrivals, 'arriving'], [d.totals.departures, 'leaving'], [d.totals.stayovers, 'staying']].map(([n, l]) => (
+            <div key={String(l)}><div className="text-[24px] leading-none" style={SERIF}>{n}</div><div className="mt-1 text-[11.5px]" style={{ color: C.mute }}>{l}</div></div>
+          ))}
+          <button onClick={load} className="rounded px-2.5 py-1 text-[12px]" style={{ border: `1px solid ${C.line}`, color: C.lilac }}>↻</button>
+        </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {ids.map((id) => (
-          <Block key={id} id={id} span={SPAN[id]}>{blocks[id]}</Block>
-        ))}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(260px,1.25fr)]">
+        {/* Rooms: the main thing */}
+        <div className="min-w-0 max-xl:order-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{d.board.map(tile)}</div>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]" style={{ color: C.mute }}>
+            {['arriving', 'occupied', 'checked_in', 'departing', 'turnover', 'free'].map((k) => (
+              <span key={k} className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: STATE[k].bg, border: STATE[k].dashed ? `1px dashed ${C.line}` : undefined }} />{STATE[k].label}</span>
+            ))}
+          </div>
+        </div>
+
+        {/* Beside the rooms: to do, tonight, money */}
+        <div className="flex min-w-0 flex-col gap-2.5 max-xl:order-1">
+          <Panel title={`To do${todo.length ? ` · ${todo.length}` : ''}`} accent={C.yellow}>
+            {todo.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>All clear ✓</p>
+              : <div>{todo.map((t) => <Row key={t.key} onClick={t.onClick} href={t.href}><span className="min-w-0 truncate">{t.label}</span>{t.right}</Row>)}</div>}
+          </Panel>
+          <Panel title="Tonight">
+            <p className="text-[26px] leading-none" style={SERIF}>{d.totals.occupied}/{d.totals.rooms} <span className="text-[12px]" style={{ color: C.mute, fontFamily: 'inherit' }}>{d.totals.pct}% · {d.totals.free} free</span></p>
+            <div className="mt-2.5 flex h-9 items-end gap-[3px]">
+              {d.next14.map((n) => (
+                <div key={n.night} className="flex-1 rounded-sm" title={`${short(n.night)}: ${n.occ}/${d.totals.rooms} rooms (${n.pct}%)`}
+                  style={{ height: `${Math.max(8, n.pct)}%`, background: n.pct ? C.violet : C.line }} />
+              ))}
+            </div>
+            <p className="mt-1 text-[10.5px]" style={{ color: C.mute }}>next 14 nights{d.avgRate ? ` · avg ${money(d.avgRate)} / night` : ''}</p>
+          </Panel>
+          <Panel title="Money today">
+            <Row><span>Rooms</span><span className="text-[15px]" style={SERIF}>{canMoney ? money(roomsToday) : '—'}</span></Row>
+            <Row><span>Bar</span><span className="text-[15px]" style={SERIF}>{money(canMoney ? barToday : d.bar.paidToday)}</span></Row>
+            <Row href="/pos"><span>Open bar tabs →</span><span className="text-[15px]" style={SERIF}>{d.bar.openTabs}</span></Row>
+          </Panel>
+        </div>
       </div>
+
+      {/* Below: the rest */}
+      <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+        <Panel title="Coming up" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 14 days</span>}>
+          {d.coming.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No arrivals.</p>
+            : d.coming.slice(0, 6).map((c) => (
+              <Row key={c.id} onClick={() => setPopupId(c.id)}>
+                <span className="min-w-0 truncate"><span style={{ color: C.mute }}>{short(c.checkIn)}</span> · {c.name} · {c.nights} n</span>
+                {c.due && <span className="text-[11px]" style={{ color: C.yellow }}>due</span>}
+              </Row>
+            ))}
+        </Panel>
+        <Panel title="Where bookings come from" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 30 days</span>}>
+          {chanTotal === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No stays yet.</p>
+            : Object.entries(d.channels).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
+              <Row key={k}>
+                <span className="flex items-center gap-1.5"><i className="inline-block h-2 w-2 rounded-sm" style={{ background: CHAN[k] ?? CHAN.other }} />{SOURCES[k] ?? k}</span>
+                <span style={{ color: C.mute }}>{n} · {Math.round((n / chanTotal) * 100)}%</span>
+              </Row>
+            ))}
+        </Panel>
+        <Panel title="Today's activity">
+          <Row><span>Booked today</span><span>{d.activity.booked}</span></Row>
+          <Row><span>Cancelled</span><span>{d.activity.cancelled}</span></Row>
+          <Row><span>Room nights</span><span>{d.activity.roomNights}</span></Row>
+          {canMoney && <Row><span>Booking value</span><span>{money(d.activity.revenue)}</span></Row>}
+        </Panel>
+      </div>
+
+      {popupId && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 md:p-6" onClick={() => { setPopupId(null); load() }}>
+          <div className="relative flex h-[88vh] w-full max-w-[980px] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-[12px]">
+              <a href={`/pms/reservations/${popupId}`} className="text-navy/60 no-underline hover:text-navy">Open full page ↗</a>
+              <button onClick={() => { setPopupId(null); load() }} className="rounded px-2 py-0.5 text-[16px] leading-none text-navy/70 hover:bg-white/10" aria-label="Close">×</button>
+            </div>
+            <iframe src={`/pms/reservations/${popupId}/popup`} title="Reservation" className="min-h-0 w-full flex-1 border-0" />
+          </div>
+        </div>
+      )}
+      {popNote && <div className="fixed bottom-5 left-1/2 z-[95] -translate-x-1/2 rounded-md border border-line bg-surface px-4 py-2 text-[13px] text-navy shadow-lg">✓ {popNote}</div>}
     </div>
   )
 }
@@ -365,22 +290,3 @@ function sky(code: number): { icon: string; text: string } {
   return { icon: '🌤️', text: 'Fair' }
 }
 
-/** A dashboard section in the fixed grid. */
-function Block({ id, span, children }: { id: string; span: 'full' | 'half' | 'quarter'; children: React.ReactNode }) {
-  const cols = span === 'full' ? 'md:col-span-2 xl:col-span-4' : span === 'half' ? 'md:col-span-2 xl:col-span-2' : ''
-  // On a phone, today's guests and the to-do list come first, above the numbers strip.
-  return <div className={`min-w-0 ${cols} ${id === 'guests' || id === 'needs' ? 'max-md:-order-1' : ''} [&>section]:h-full`}>{children}</div>
-}
-
-function Tile({ label, value, href }: { label: string; value: string; href?: string }) {
-  const body = (
-    <span className="flex items-center justify-between py-1.5 text-[13px]" style={{ color: INK }}>
-      <span>{label}{href ? ' →' : ''}</span><span className="esc-figure text-[18px]">{value}</span>
-    </span>
-  )
-  return <li style={{ borderTop: `1px solid ${LINE}` }} className="first:border-t-0">{href ? <Link href={href} className="block no-underline hover:opacity-80">{body}</Link> : body}</li>
-}
-
-function Pill({ bg, fg, children }: { bg: string; fg: string; children: React.ReactNode }) {
-  return <span className="rounded-full px-2 py-px text-[11px] font-medium" style={{ background: bg, color: fg }}>{children}</span>
-}
