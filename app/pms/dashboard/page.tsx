@@ -42,7 +42,7 @@ function Panel({ title, accent, right, children }: { title: string; accent?: str
   return (
     <section className="min-w-0 rounded p-2.5" style={{ background: C.panel, boxShadow: accent ? `inset 0 2px 0 ${accent}` : undefined }}>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h2 className="text-[10.5px] font-medium uppercase tracking-[0.15em]" style={{ color: accent ?? C.mute }}>{title}</h2>
+        <p role="heading" aria-level={2} className="text-[10.5px] font-medium uppercase tracking-[0.15em]" style={{ color: accent ?? C.mute }}>{title}</p>
         {right}
       </div>
       {children}
@@ -158,19 +158,19 @@ export default function DashboardPage() {
     if (b.state === 'arriving' && g) line2 = `${g.nights} n · ${SOURCES[g.source] ?? g.source}${g.eta ? ` · ${g.eta}` : ''}`
     else if (b.state === 'occupied' && g) line2 = `out ${short(g.checkOut)}`
     else if (b.state === 'departing') line2 = 'leaves today'
-    else if (b.state === 'turnover') line2 = 'leaves · new guest in today'
+    else if (b.state === 'turnover') { const out = d!.guests.departures.find((x) => x.room === b.name); line2 = out ? `${out.name.split(' ')[0]} out → ${(g?.name ?? b.guest ?? '').split(' ')[0]} in` : 'out + in today' }
     else if (b.state === 'free') { const n = nextFor(b.name); line2 = n ? `next: ${n.name.split(' ')[0]} ${short(n.checkIn)}` : 'ready' }
     else if (b.state === 'blocked') line2 = 'not for sale'
     if (g && g.balance > 0.004 && (b.state === 'arriving' || b.state === 'turnover')) tags.push({ text: 'balance due', bg: C.yellow, fg: '#3a2a00' })
     if (b.clean && b.clean !== 'clean' && b.state !== 'free') tags.push({ text: b.clean === 'cleaning' ? 'cleaning' : 'needs cleaning', bg: '#2a2242', fg: C.faint })
     if (b.state === 'arriving' && g && !g.eta) tags.push({ text: 'time?', bg: '#2a2242', fg: C.faint })
     const inner = (
-      <div className="flex h-full min-h-[96px] flex-col rounded p-2.5 text-left" style={{ background: st.bg, border: st.dashed ? `1px dashed ${C.line}` : undefined }}>
+      <div className="flex h-full min-h-[96px] flex-col rounded p-3 text-left xl:min-h-[132px]" style={{ background: st.bg, border: st.dashed ? `1px dashed ${C.line}` : undefined }}>
         <div className="flex items-start justify-between gap-1">
-          <span className="text-[22px] leading-none" style={SERIF}>{b.name.replace(/^Room\s*/i, '')}</span>
+          <span className="text-[26px] leading-none" style={SERIF}>{b.name.replace(/^Room\s*/i, '')}</span>
           <span className="text-[10.5px]" style={{ color: C.faint }}>{st.label}</span>
         </div>
-        <p className="mt-1.5 truncate text-[12.5px] font-medium">{b.guest ?? '\u00a0'}</p>
+        <p className="mt-2 truncate text-[13.5px] font-medium">{b.guest ?? '\u00a0'}</p>
         <p className="truncate text-[11px]" style={{ color: C.soft }}>{line2}</p>
         {tags.length > 0 && <div className="mt-auto flex flex-wrap gap-1 pt-1.5">{tags.map((t) => <span key={t.text} className="rounded px-1.5 text-[10px]" style={{ background: t.bg, color: t.fg }}>{t.text}</span>)}</div>}
       </div>
