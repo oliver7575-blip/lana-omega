@@ -106,6 +106,17 @@ export async function GET() {
   const mix: Record<string, number> = {}
   for (const r of live.filter((x) => x.check_out > today)) mix[r.source] = (mix[r.source] ?? 0) + 1
 
+  // Tomorrow at a glance: who comes and goes, which rooms to get ready, what's still missing.
+  const tmr = add(today, 1)
+  const tmrArr = live.filter((r) => r.check_in === tmr && r.status !== 'checked_in')
+  const tmrDep = live.filter((r) => r.check_out === tmr && r.status !== 'checked_out')
+  const tomorrow = {
+    date: tmr,
+    occ: next14[1]?.occ ?? 0, pct: next14[1]?.pct ?? 0,
+    arrivals: tmrArr.map((r) => ({ id: r.id, name: r.guest_name, room: roomsOf(r), nights: nightsBetween(r.check_in, r.check_out), source: r.source, eta: etaOf(r), balance: balance(r), checkin: checkinOf(r) })),
+    departures: tmrDep.map((r) => ({ id: r.id, name: r.guest_name, room: roomsOf(r), balance: balance(r) })),
+  }
+
   const coming = live.filter((r) => r.check_in > today && r.check_in <= end14).sort((a, b) => a.check_in.localeCompare(b.check_in)).slice(0, 12)
     .map((r) => ({ id: r.id, code: r.code, name: r.guest_name, checkIn: r.check_in, nights: nightsBetween(r.check_in, r.check_out), room: roomsOf(r), source: r.source, due: balance(r) > 0 }))
 
@@ -146,6 +157,7 @@ export async function GET() {
     activity: { booked: bookedToday.length, cancelled: cancelledToday, roomNights: bookedToday.reduce((s, r) => s + nightsBetween(r.check_in, r.check_out) * r.pms_reservation_rooms.length, 0), revenue: bookedToday.reduce((s, r) => s + Number(r.total ?? 0), 0) },
     next14, avgRate: soldNights ? Math.round(roomRevenue / soldNights) : null,
     channels: mix, coming,
+    tomorrow,
     bar: {
       openTabs, paidToday: Math.round(barPaidToday * 100) / 100,
       // The open tabs themselves, for the overview beside the rooms (biggest first).

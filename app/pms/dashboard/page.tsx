@@ -16,10 +16,14 @@ interface Dash {
   avgRate: number | null
   channels: Record<string, number>
   coming: { id: string; code: string; name: string; checkIn: string; nights: number; room: string; source: string; due: boolean }[]
+  tomorrow?: { date: string; occ: number; pct: number; arrivals: TmrArr[]; departures: { id: string; name: string; room: string; balance: number }[] }
   bar: { openTabs: number; paidToday: number; tabs?: { id: string; kind: 'table' | 'room'; slot: number; guest: string | null; label: string | null; openedAt: string | null; items: number; total: number }[] }
   checkins: { id: string; code: string; name: string; checkIn: string; room: string; status: 'done' | 'opened' | 'sent' | 'not_sent'; checkedIn: boolean }[]
   board: { id: string; name: string; state: 'occupied' | 'arriving' | 'departing' | 'turnover' | 'blocked' | 'free'; guest: string | null; reservationId: string | null; clean: string | null }[]
 }
+interface TmrArr { id: string; name: string; room: string; nights: number; source: string; eta: string | null; balance: number; checkin: string }
+interface Waiting { id: string; channel: string; name: string; preview: string; since: string; reason: 'escalation' | 'handed_over' }
+interface CleanRoom { id: string; name: string; need: 'checkout' | 'full' | 'half' | 'none'; doneToday: boolean; declinedToday: boolean; clean: boolean; occupancy: string; arrival: unknown; cleaners: string[]; requests: { id: string; summary: string }[] }
 interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
 
@@ -65,6 +69,8 @@ export default function DashboardPage() {
   const [err, setErr] = useState<string | null>(null)
   const [wx, setWx] = useState<Weather | null>(null)
   const [note, setNote] = useState<Record<string, string>>({})
+  const [waiting, setWaiting] = useState<{ list: Waiting[]; total: number } | null>(null)
+  const [cleaning, setCleaning] = useState<CleanRoom[] | null>(null)
   async function askEta(id: string) {
     setNote((n) => ({ ...n, [id]: 'Asking…' }))
     const r = await fetch('/api/pms/dashboard/ask-eta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reservationId: id }) })
@@ -86,6 +92,8 @@ export default function DashboardPage() {
       // Money comes from the cash-up report — not for roles without Reports (Employee).
       const r = await fetch(`/api/pms/reports/payments?from=${dash.today}&to=${dash.today}&bar=1`)
       if (r.ok) { setCash(await r.json()); setCanMoney(true) } else setCanMoney(false)
+      fetch('/api/pms/dashboard/messages').then((x) => (x.ok ? x.json() : null)).then((j) => setWaiting(j ? { list: j.waiting ?? [], total: j.total ?? 0 } : null)).catch(() => {})
+      fetch('/api/cleaning').then((x) => (x.ok ? x.json() : null)).then((j) => setCleaning(j?.rooms ?? null)).catch(() => {})
     } catch (e) { setErr((e as Error).message) }
   }, [])
   useEffect(() => { load() }, [load]) // then LiveRefresh keeps it fresh (changes + every 30 s while visible)
@@ -150,6 +158,19 @@ export default function DashboardPage() {
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
   const nextFor = (room: string) => d.coming.find((c) => c.room === room)
 
+  // ── Cleaning today: every room with work today (check-out, stay-over clean, guest request) ──
+  const NEED: Record<string, string> = { checkout: '🛏 full · check-out', full: '🛏 full clean', half: '🧽 half clean' }
+  const cleanItems = (cleaning ?? []).flatMap((r) => {
+    const out: { key: string; room: string; what: string; who: string; done: boolean }[] = []
+    if (r.need !== 'none') out.push({ key: r.id, room: r.name, what: NEED[r.need] + (r.arrival && r.need === 'checkout' ? ' · arrival' : ''), who: r.cleaners[0] ?? '—', done: r.doneToday || r.declinedToday })
+    for (const q of r.requests) out.push({ key: q.id, room: r.name, what: q.summary, who: r.cleaners[0] ?? '—', done: false })
+    return out
+  })
+  const cleanDone = cleanItems.filter((x) => x.done).length
+  const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}` : `${Math.floor(m / 1440)} d` }
+  const CHN: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', email: 'Email', widget: 'Website', messenger: 'Messenger' }
+  const tm = d.tomorrow
+
   // ── One tile per room ──
   function tile(b: Dash['board'][number]) {
     const g = b.reservationId ? byRes.get(b.reservationId) : undefined
@@ -184,7 +205,7 @@ export default function DashboardPage() {
 
   return (
     <div className="w-full" style={{ color: C.text }}>
-      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'room_cleaning', 'escalations', 'pms_checkins']} onChange={load} pollMs={30000} />
+      <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'room_cleaning', 'escalations', 'pms_checkins', 'conversations', 'cleaning_tasks']} onChange={load} pollMs={30000} />
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="esc-title">Dashboard</h1>
@@ -209,6 +230,58 @@ export default function DashboardPage() {
               <span key={k} className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: STATE[k].bg, border: STATE[k].dashed ? `1px dashed ${C.line}` : undefined }} />{STATE[k].label}</span>
             ))}
           </div>
+          {/* Under the rooms: messages, cleaning, tomorrow */}
+          <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+            <Panel title={`Guest messages waiting${waiting?.total ? ` · ${waiting.total}` : ''}`} right={<Link href="/inbox" className="text-[10.5px] no-underline" style={{ color: C.lilac }}>Inbox →</Link>}>
+              {!waiting ? <p className="text-[12.5px]" style={{ color: C.mute }}>Loading…</p>
+                : waiting.list.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>Nobody waiting ✓</p>
+                : waiting.list.map((m) => (
+                  <Link key={m.id} href={`/inbox?c=${m.id}`} className="block py-1.5 no-underline hover:opacity-80 [&:not(:first-child)]:border-t" style={{ borderColor: C.line, color: C.text }}>
+                    <span className="flex items-center justify-between gap-2 text-[12.5px]">
+                      <span className="min-w-0 truncate"><b className="font-medium">{m.name}</b> <span style={{ color: C.mute }}>· {CHN[m.channel] ?? m.channel}</span></span>
+                      <span className="shrink-0 text-[11.5px]" style={{ color: Date.now() - Date.parse(m.since) > 3600_000 ? C.yellow : C.mute }}>{ago(m.since)}</span>
+                    </span>
+                    <span className="block truncate text-[11.5px]" style={{ color: C.faint }}>{m.preview || '—'}</span>
+                    <span className="block text-[10.5px]" style={{ color: C.mute }}>{m.reason === 'escalation' ? 'escalated to staff' : 'Leo handed over'}</span>
+                  </Link>
+                ))}
+            </Panel>
+            <Panel title={`Cleaning today${cleanItems.length ? ` · ${cleanDone} / ${cleanItems.length} done` : ''}`} right={emp ? undefined : <Link href="/cleaning" className="text-[10.5px] no-underline" style={{ color: C.lilac }}>Cleaning →</Link>}>
+              {cleaning === null ? <p className="text-[12.5px]" style={{ color: C.mute }}>Not available.</p>
+                : cleanItems.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>Nothing to clean today ✓</p>
+                : <>
+                  <div className="mb-1 h-1 rounded-full" style={{ background: C.line }}><div className="h-1 rounded-full" style={{ width: `${Math.round((cleanDone / cleanItems.length) * 100)}%`, background: '#5fbf95' }} /></div>
+                  {cleanItems.map((x) => (
+                    <Row key={x.key}>
+                      <span className="min-w-0 truncate"><b className="font-medium">{x.room.replace(/^Room\s*/i, 'Rm ')}</b> <span style={{ color: C.soft }}>{x.what}</span></span>
+                      <span className="flex shrink-0 items-center gap-1.5"><span className="text-[11px]" style={{ color: C.mute }}>{x.who}</span>
+                        <span className="rounded px-1.5 text-[10px]" style={x.done ? { background: '#1f3a2e', color: '#7fd1ad' } : { background: '#3a2a20', color: '#f2b37a' }}>{x.done ? 'done' : 'to do'}</span></span>
+                    </Row>
+                  ))}
+                </>}
+            </Panel>
+            <Panel title={tm ? `Tomorrow · ${fmtDate(tm.date, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Tomorrow'} right={tm ? <span className="text-[10.5px]" style={{ color: C.mute }}>{tm.occ}/{d.totals.rooms} · {tm.pct}%</span> : undefined}>
+              {!tm ? null : tm.arrivals.length === 0 && tm.departures.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No arrivals or departures.</p> : <>
+                {tm.arrivals.map((a) => (
+                  <Row key={`a-${a.id}`} onClick={() => setPopupId(a.id)}>
+                    <span className="min-w-0 truncate"><span className="mr-1.5 text-[10.5px]" style={{ color: '#7fd1ad' }}>IN</span>{a.name} <span style={{ color: C.mute }}>· {a.room} · {a.nights} n · {SOURCES[a.source] ?? a.source}</span></span>
+                    <span className="flex shrink-0 gap-1 text-[10px]">
+                      {!a.eta && <span className="rounded px-1" style={{ background: '#2a2242', color: C.faint }}>time?</span>}
+                      {a.checkin !== 'done' && <span className="rounded px-1" style={{ background: '#2a2242', color: C.faint }}>check-in</span>}
+                      {a.balance > 0.004 && <span className="rounded px-1" style={{ background: C.yellow, color: '#3a2a00' }}>{money(a.balance)}</span>}
+                    </span>
+                  </Row>
+                ))}
+                {tm.departures.map((x) => (
+                  <Row key={`d-${x.id}`} onClick={() => setPopupId(x.id)}>
+                    <span className="min-w-0 truncate"><span className="mr-1.5 text-[10.5px]" style={{ color: '#f2b37a' }}>OUT</span>{x.name} <span style={{ color: C.mute }}>· {x.room}</span></span>
+                    {x.balance > 0.004 && <span className="rounded px-1 text-[10px]" style={{ background: C.yellow, color: '#3a2a00' }}>{money(x.balance)}</span>}
+                  </Row>
+                ))}
+                {tm.arrivals.length > 0 && <p className="pt-1 text-[10.5px]" style={{ color: C.mute }}>Prepare: {tm.arrivals.map((a) => a.room).join(', ')}</p>}
+              </>}
+            </Panel>
+          </div>
           {/* Below the rooms: the rest */}
           <div className="mt-3 grid gap-2.5 md:grid-cols-2 2xl:grid-cols-4">
             <Panel title="Coming up" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 14 days</span>}>
@@ -219,6 +292,21 @@ export default function DashboardPage() {
                     {c.due && <span className="text-[11px]" style={{ color: C.yellow }}>due</span>}
                   </Row>
                 ))}
+            </Panel>
+            <Panel title="Where bookings come from" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 30 days</span>}>
+              {chanTotal === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No stays yet.</p>
+                : Object.entries(d.channels).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
+                  <Row key={k}>
+                    <span className="flex items-center gap-1.5"><i className="inline-block h-2 w-2 rounded-sm" style={{ background: CHAN[k] ?? CHAN.other }} />{SOURCES[k] ?? k}</span>
+                    <span style={{ color: C.mute }}>{n} · {Math.round((n / chanTotal) * 100)}%</span>
+                  </Row>
+                ))}
+            </Panel>
+            <Panel title="Today's activity">
+              <Row><span>Booked today</span><span>{d.activity.booked}</span></Row>
+              <Row><span>Cancelled</span><span>{d.activity.cancelled}</span></Row>
+              <Row><span>Room nights</span><span>{d.activity.roomNights}</span></Row>
+              {canMoney && <Row><span>Booking value</span><span>{money(d.activity.revenue)}</span></Row>}
             </Panel>
             <Panel title="Weather" right={wx?.place ? <span className="text-[10.5px]" style={{ color: C.mute }}>{wx.place}</span> : undefined}>
               {!wx ? <p className="text-[12.5px]" style={{ color: C.mute }}>Loading…</p> : (
@@ -237,21 +325,6 @@ export default function DashboardPage() {
                   ))}
                 </>
               )}
-            </Panel>
-            <Panel title="Where bookings come from" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 30 days</span>}>
-              {chanTotal === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No stays yet.</p>
-                : Object.entries(d.channels).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
-                  <Row key={k}>
-                    <span className="flex items-center gap-1.5"><i className="inline-block h-2 w-2 rounded-sm" style={{ background: CHAN[k] ?? CHAN.other }} />{SOURCES[k] ?? k}</span>
-                    <span style={{ color: C.mute }}>{n} · {Math.round((n / chanTotal) * 100)}%</span>
-                  </Row>
-                ))}
-            </Panel>
-            <Panel title="Today's activity">
-              <Row><span>Booked today</span><span>{d.activity.booked}</span></Row>
-              <Row><span>Cancelled</span><span>{d.activity.cancelled}</span></Row>
-              <Row><span>Room nights</span><span>{d.activity.roomNights}</span></Row>
-              {canMoney && <Row><span>Booking value</span><span>{money(d.activity.revenue)}</span></Row>}
             </Panel>
           </div>
         </div>
