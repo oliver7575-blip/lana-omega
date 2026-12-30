@@ -160,8 +160,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // A table's tab dragged onto another table: its items join that table's tab (one is opened if it has none).
   if (b.action === 'move_table') {
     const toSlot = Number(b.toSlot)
-    if (tab.kind !== 'table') return NextResponse.json({ error: 'Only a table tab can move to another table.' }, { status: 400 })
-    if (!Number.isInteger(toSlot) || toSlot === tab.slot) return NextResponse.json({ error: 'Pick another table.' }, { status: 400 })
+    // A table's tab, or a room's open tab dragged back onto a table.
+    if (tab.kind !== 'table' && tab.kind !== 'room') return NextResponse.json({ error: 'Only a table or room tab can move to a table.' }, { status: 400 })
+    if (!Number.isInteger(toSlot) || (tab.kind === 'table' && toSlot === tab.slot)) return NextResponse.json({ error: 'Pick another table.' }, { status: 400 })
     const tables = await getTables(c.db, c.tenantId)
     const target = tables.find((t) => t.slot === toSlot)
     if (!target) return NextResponse.json({ error: 'That table does not exist.' }, { status: 400 })
