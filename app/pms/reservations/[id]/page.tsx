@@ -3,6 +3,7 @@
 import FacturaLinkPanel from '@/components/pms/FacturaLinkPanel'
 import { Fragment, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import QRCode from 'qrcode'
 import InvoicesPanel from '@/components/pms/InvoicesPanel'
 import OnlineCheckinPanel from '@/components/pms/OnlineCheckinPanel'
 import ExtendStay from '@/components/pms/ExtendStay'
@@ -27,8 +28,9 @@ interface Detail {
 
 type FolioLine = Detail['folio'][number]
 
-const PAY_METHODS = [['cash', 'Cash'], ['card', 'Credit Card'], ['booking_com', 'Booking.com'], ['airbnb', 'Airbnb'], ['pro_bono', 'Pro Bono']] as const
-const METHOD_NAME: Record<string, string> = { ...Object.fromEntries(PAY_METHODS), transfer: 'Transfer', stripe: 'Stripe' }
+// Stripe = a card payment link (deposit / balance / any amount) sent to the guest, not a line typed in by hand.
+const PAY_METHODS = [['cash', 'Cash'], ['stripe', 'Stripe'], ['booking_com', 'Booking.com'], ['airbnb', 'Airbnb'], ['pro_bono', 'Pro Bono']] as const
+const METHOD_NAME: Record<string, string> = { ...Object.fromEntries(PAY_METHODS), card: 'Credit Card', transfer: 'Transfer', stripe: 'Stripe' }
 /** Bill rows in order; the lines of one bar bill (same POS charge) come together under one "Bar" row. */
 function billRows(folio: FolioLine[]): ({ type: 'line'; line: FolioLine } | { type: 'bar'; key: string; lines: FolioLine[] })[] {
   const out: ({ type: 'line'; line: FolioLine } | { type: 'bar'; key: string; lines: FolioLine[] })[] = []
@@ -79,11 +81,19 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   }, [])
   useEffect(() => { if (d?.reservation.code) loadLinks(d.reservation.code) }, [d, loadLinks])
 
-  async function makeLink(kind: 'deposit' | 'balance', amount?: number) {
+  // QR code of a payment link, for the guest to scan at the desk (like the bar POS).
+  const [qr, setQr] = useState<{ url: string; img: string; amount: number } | null>(null)
+  async function makeLink(kind: 'deposit' | 'balance', amount?: number, show: 'send' | 'qr' = 'send') {
     if (!d) return
     setBusy(true); setError(null); setLinkMsg(null)
     try {
       const r = await api<{ request: { id: string; link_url: string; amount: number }; reused: boolean }>('/api/payments', { method: 'POST', body: JSON.stringify({ reservationId: d.reservation.code, kind, ...(amount !== undefined ? { amount } : {}) }) })
+      if (show === 'qr') {
+        const img = await QRCode.toDataURL(r.request.link_url, { width: 560, margin: 2, errorCorrectionLevel: 'M' })
+        setQr({ url: r.request.link_url, img, amount: r.request.amount })
+        loadLinks(d.reservation.code)
+        return
+      }
       const made = `${r.reused ? 'Existing' : 'New'} ${amount !== undefined ? 'payment' : kind} link for ${money(r.request.amount)}`
       setLinkMsg(`${made} — sending it to the guest…`)
       // Send it straight away to the email and WhatsApp on file.
@@ -435,7 +445,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               <div className="mb-2.5 flex flex-wrap items-center gap-3">
                 <div className="inline-flex overflow-hidden rounded-full border border-[var(--e-d6c9ea)] bg-[var(--e-card)]">
                   {([['payment', 'Payment'], ['extra', 'Extra charge'], ['refund', 'Refund'], ['adjustment', 'Adjustment']] as const).map(([k, label]) => (
-                    <button key={k} type="button" onClick={() => { presetFor.current = ''; setLine({ ...line, kind: k, amount: '' }) }}
+                    <button key={k} type="button" onClick={() => { presetFor.current = ''; setLine({ ...line, kind: k, amount: '', method: k !== 'payment' && line.method === 'stripe' ? 'cash' : line.method }) }}
                       className={`px-3.5 py-1.5 text-[13px] ${line.kind === k ? 'bg-[var(--e-5e3d8f)] text-white' : 'text-[var(--e-5b5466)] hover:bg-[var(--e-ece6f5)]'}`}>{label}</button>
                   ))}
                 </div>
@@ -450,21 +460,40 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                   <span className="text-[11px] text-[var(--e-9a93a3)]">MXN</span>
                 </label>
                 {(line.kind === 'payment' || line.kind === 'refund') && (
-                  <select aria-label="Method of payment" value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value })}
+                  <select aria-label="Method of payment" value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value, ...(e.target.value === 'stripe' ? { amount: Math.max(0, Math.round(d.totals.balance * 100) / 100).toFixed(2) } : {}) })}
                     className="rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px] text-[var(--e-2a2333)] outline-none focus:border-[var(--e-5e3d8f)]">
-                    {PAY_METHODS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                    {PAY_METHODS.filter(([v]) => v !== 'stripe' || (line.kind === 'payment' && r.source === 'direct')).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                   </select>
                 )}
                 {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
                 <input className="min-w-[160px] flex-1 rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px] outline-none" placeholder="Note (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
                 <button className="rounded bg-[var(--e-5e3d8f)] px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
-                  onClick={async () => { await act({ action: 'add_line', ...line, amount: Number(line.amount) }); presetFor.current = ''; setLine({ ...line, amount: '', description: '' }) }}>
-                  {line.kind === 'payment' ? 'Add payment' : line.kind === 'extra' ? 'Add charge' : line.kind === 'refund' ? 'Add refund' : 'Add adjustment'}
+                  onClick={async () => {
+                    // Stripe: send the guest a card payment link for this amount (like "Other amount…"); the payment lands on the bill once paid.
+                    if (line.kind === 'payment' && line.method === 'stripe') { await makeLink('balance', Math.round(Number(line.amount) * 100) / 100); return }
+                    await act({ action: 'add_line', ...line, amount: Number(line.amount) }); presetFor.current = ''; setLine({ ...line, amount: '', description: '' })
+                  }}>
+                  {line.kind === 'payment' && line.method === 'stripe' ? 'Create & send link' : line.kind === 'payment' ? 'Add payment' : line.kind === 'extra' ? 'Add charge' : line.kind === 'refund' ? 'Add refund' : 'Add adjustment'}
                 </button>
               </div>
             </div>
           )}
         </section>
+
+        {qr && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" onClick={() => setQr(null)}>
+            <div className="w-full max-w-[340px] rounded-lg bg-white p-5 text-center text-[#1d2014] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[11px] uppercase tracking-[0.25em] text-[#6b6a58]">Scan to pay</p>
+              <p className="mt-1 text-[22px] font-semibold">{money(qr.amount)} <span className="text-[12px] font-normal text-[#6b6a58]">MXN</span></p>
+              <img src={qr.img} alt="QR code to pay by card" width={260} height={260} className="mx-auto my-3 block h-[260px] w-[260px]" style={{ imageRendering: 'pixelated' }} />
+              <p className="text-[12px] text-[#6b6a58]">The guest scans this with their phone camera and pays by card. The payment appears on the bill by itself.</p>
+              <div className="mt-3 flex justify-center gap-2">
+                <button className="rounded border border-[#c9c3b0] px-3 py-1.5 text-[13px]" onClick={() => { navigator.clipboard?.writeText(qr.url).catch(() => {}) }}>Copy link</button>
+                <button className="rounded bg-[#1d2014] px-4 py-1.5 text-[13px] text-white" onClick={() => setQr(null)}>Done</button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {r.source === 'direct' && (
           <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
@@ -475,6 +504,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                 <button className={btnGhost} disabled={busy} onClick={() => makeLink('balance')}>Balance link ({money(d.totals.balance)})</button>
                 <button className={`${btnGhost} ${customLink !== null ? 'border-[var(--e-5e3d8f)] text-[var(--e-5e3d8f)]' : ''}`} disabled={busy}
                   onClick={() => setCustomLink(customLink === null ? (due && due.amount > 0 ? due.amount : d.totals.balance).toFixed(2) : null)}>Other amount…</button>
+                <button className={btnGhost} disabled={busy} title="Show a QR code the guest scans with their phone to pay"
+                  onClick={() => makeLink('balance', customLink !== null && Number(customLink) > 0 ? Math.round(Number(customLink) * 100) / 100 : Math.round(d.totals.balance * 100) / 100, 'qr')}>▦ QR code{customLink !== null && Number(customLink) > 0 ? ` (${money(Number(customLink))})` : ` (${money(d.totals.balance)})`}</button>
               </>)}
             </div>
             {open && d.totals.balance > 0 && customLink !== null && (
