@@ -250,7 +250,15 @@ export default function DashboardPage() {
   const who = (x?: string | null) => (x ? x.split('@')[0].split(' ')[0] : '')
   const arrByRoom = new Map(d.guests.arrivals.map((a) => [a.room, a]))
   const depByRoom = new Map(d.guests.departures.map((a) => [a.room, a]))
-  const cRooms = cleaning ?? []
+  // Until the full cleaning board arrives (it can take a few seconds), the tiles show straight away from the dashboard's own room states.
+  const cRooms: CleanRoom[] = cleaning ?? d.board.map((b) => {
+    const dirty = b.clean ? b.clean !== 'clean' : b.state === 'departing' || b.state === 'turnover'
+    return {
+      id: b.id, name: b.name, stay: b.guest ? { guestName: b.guest } : null, statusAt: null, statusBy: null,
+      need: dirty ? (b.state === 'occupied' ? 'half' : 'checkout') : 'none', doneToday: false, declinedToday: false, clean: !dirty,
+      occupancy: b.state, arrival: null, cleaners: [], requests: [],
+    }
+  })
   const cReady = cRooms.filter((r) => cleanColor(r) === 'green').length
   const cFull = cRooms.filter((r) => cleanColor(r) === 'red').length
   const cHalf = cRooms.filter((r) => cleanColor(r) === 'yellow').length
@@ -286,8 +294,7 @@ export default function DashboardPage() {
   }
   const cleanLeft = (
     <>
-      {cleaning === null ? <p className="text-[13px]" style={{ color: C.mute }}>Loading rooms…</p>
-        : <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{cRooms.map(cleanTile)}</div>}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{cRooms.map(cleanTile)}</div>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]" style={{ color: C.mute }}>
         {Object.values(CL).map((c) => <span key={c.label} className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c.edge }} />{c.label}</span>)}
         <span>· Click a room to mark it ready</span>
