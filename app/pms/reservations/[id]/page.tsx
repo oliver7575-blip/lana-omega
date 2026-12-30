@@ -71,6 +71,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   const [edit, setEdit] = useState<Record<string, string> | null>(null)
   const [freeRooms, setFreeRooms] = useState<{ id: string; name: string }[]>([])
   const [customLink, setCustomLink] = useState<string | null>(null)
+  // The amount row is for a link sent to the guest ('send') or a QR code shown on screen ('qr').
+  const [customMode, setCustomMode] = useState<'send' | 'qr'>('send')
   const [line, setLine] = useState({ kind: 'payment', amount: '', method: 'cash', description: '' })
   // Extra charge: which taxes go on top (IVA on by default, except walk-ins; ISH off).
   const [tax, setTax] = useState<{ iva: boolean; ish: boolean } | null>(null)
@@ -522,10 +524,10 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                   return left > 0.004 ? <button className={btnGhost} disabled={busy} onClick={() => makeLink('deposit')}>Deposit link ({money(left)})</button> : null
                 })()}
                 <button className={btnGhost} disabled={busy} onClick={() => makeLink('balance')}>Balance link ({money(d.totals.balance)})</button>
-                <button className={`${btnGhost} ${customLink !== null ? 'border-[var(--e-5e3d8f)] text-[var(--e-5e3d8f)]' : ''}`} disabled={busy}
-                  onClick={() => setCustomLink(customLink === null ? (due && due.amount > 0 ? due.amount : d.totals.balance).toFixed(2) : null)}>Other amount…</button>
-                <button className={btnGhost} disabled={busy} title="Show a QR code the guest scans with their phone to pay"
-                  onClick={() => makeLink('balance', customLink !== null && Number(customLink) > 0 ? Math.round(Number(customLink) * 100) / 100 : Math.round(d.totals.balance * 100) / 100, 'qr')}>▦ QR code{customLink !== null && Number(customLink) > 0 ? ` (${money(Number(customLink))})` : ` (${money(d.totals.balance)})`}</button>
+                <button className={`${btnGhost} ${customLink !== null && customMode === 'send' ? 'border-[var(--e-5e3d8f)] text-[var(--e-5e3d8f)]' : ''}`} disabled={busy}
+                  onClick={() => { if (customLink !== null && customMode === 'send') setCustomLink(null); else { setCustomMode('send'); setCustomLink((due && due.amount > 0 ? due.amount : d.totals.balance).toFixed(2)) } }}>Other amount…</button>
+                <button className={`${btnGhost} ${customLink !== null && customMode === 'qr' ? 'border-[var(--e-5e3d8f)] text-[var(--e-5e3d8f)]' : ''}`} disabled={busy} title="Choose an amount, then show a QR code the guest scans with their phone to pay"
+                  onClick={() => { if (customLink !== null && customMode === 'qr') setCustomLink(null); else { setCustomMode('qr'); setCustomLink((due && due.amount > 0 ? due.amount : d.totals.balance).toFixed(2)) } }}>▦ QR code…</button>
               </>)}
             </div>
             {open && d.totals.balance > 0 && customLink !== null && (
@@ -538,8 +540,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                 </label>
                 <button className="rounded bg-[var(--e-5e3d8f)] px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-50"
                   disabled={busy || !(Number(customLink) > 0) || Number(customLink) > d.totals.balance + 0.005}
-                  onClick={async () => { await makeLink('balance', Math.round(Number(customLink) * 100) / 100); setCustomLink(null) }}>Create &amp; send link</button>
-                <span className="text-[12px] text-navy/55">Up to the balance of {money(d.totals.balance)}. The link is sent to the guest by email and WhatsApp.</span>
+                  onClick={async () => { await makeLink('balance', Math.round(Number(customLink) * 100) / 100, customMode); setCustomLink(null) }}>{customMode === 'qr' ? '▦ Show QR code' : <>Create &amp; send link</>}</button>
+                <span className="text-[12px] text-navy/55">Up to the balance of {money(d.totals.balance)}. {customMode === 'qr' ? 'The guest scans the code with their phone and pays by card.' : 'The link is sent to the guest by email and WhatsApp.'}</span>
               </div>
             )}
             {r.stripe_payment_method && (
