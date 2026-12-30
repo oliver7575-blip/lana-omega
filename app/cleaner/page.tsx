@@ -82,6 +82,8 @@ const OCC: Record<string, string> = {
 /** A cleaner's own page: clock in / out, today's rooms and the guest requests sent to them. Spanish, phone-first. */
 export default function CleanerPage() {
   const router = useRouter()
+  // Escalón has no «Mis tareas»: everything is on Hotel hoy.
+  useEffect(() => { if (document.documentElement.dataset.brand === 'escalon') router.replace('/cleaner/hotel') }, [router])
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -214,7 +216,7 @@ export default function CleanerPage() {
 
   if (!data) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0b1633] p-6 text-center text-[#cfdcff]">
+      <main className="cleaner-app flex min-h-screen items-center justify-center bg-[#0b1633] p-6 text-center text-[#cfdcff]">
         <div>
           <p>{error ?? 'Cargando…'}</p>
           {error && <button onClick={signOut} className="mt-4 underline">Cerrar sesión</button>}
@@ -229,7 +231,7 @@ export default function CleanerPage() {
     const done = (data.maintTasks ?? []).filter((t) => t.completed_at || t.status === 'done')
     const STATUS: Record<string, string> = { scheduled: 'Pendiente', waiting: 'Esperando respuesta', in_progress: 'En proceso' }
     return (
-      <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+      <main className="cleaner-app min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
         {confirmDialog}
         <div className="mx-auto max-w-md">
           <div className="flex items-center justify-between">
@@ -372,7 +374,7 @@ export default function CleanerPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+    <main className="cleaner-app min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-md">
         <div className="flex items-center justify-between">
           <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data.hotelLabel ?? data.hotel} · Limpieza · {data.staff.name.split(' ')[0]}</p>

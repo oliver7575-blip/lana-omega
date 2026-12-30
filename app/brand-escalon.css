@@ -415,3 +415,37 @@ html[data-brand='escalon'] .panel-content h1.esc-on-dark {
   color: #f3eefb !important;
   -webkit-text-fill-color: #f3eefb;
 }
+
+/* Cleaner app on Escalón: the navy palette becomes Escalón's violet (generated from the class list). */
+html[data-brand='escalon'] .cleaner-app .bg-\[\#0b1633\]{background-color:rgb(29 23 48 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#0d1424\]{background-color:rgb(39 32 57 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#0e1b3d\]{background-color:rgb(39 32 57 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#0f1c40\]{background-color:rgb(39 32 57 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#0f1f47\]{background-color:rgb(39 32 57 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#13234d\]{background-color:rgb(39 32 57 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#16285c\]{background-color:rgb(47 39 72 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#16285c\]\/40{background-color:rgb(47 39 72 / 0.4)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#16285c\]\/60{background-color:rgb(47 39 72 / 0.6)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#16285c\]\/70{background-color:rgb(47 39 72 / 0.7)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#4a7fe0\]{background-color:rgb(123 95 208 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#4a7fe0\]\/85{background-color:rgb(123 95 208 / 0.85)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#5b95f5\]{background-color:rgb(123 95 208 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#5b95f5\]\/25{background-color:rgb(123 95 208 / 0.25)!important}
+html[data-brand='escalon'] .cleaner-app .bg-\[\#8b6cf0\]{background-color:rgb(155 127 240 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#8fb4ff\]\/10{border-color:rgb(155 127 240 / 0.1)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#8fb4ff\]\/20{border-color:rgb(155 127 240 / 0.2)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#8fb4ff\]\/25{border-color:rgb(155 127 240 / 0.25)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#8fb4ff\]\/30{border-color:rgb(155 127 240 / 0.3)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#8fb4ff\]\/35{border-color:rgb(155 127 240 / 0.35)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#8fb4ff\]\/40{border-color:rgb(155 127 240 / 0.4)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#8fb4ff\]\/\[0\.07\]{border-color:rgb(155 127 240 / 0.07)!important}
+html[data-brand='escalon'] .cleaner-app .border-\[\#a9c6ff\]\/50{border-color:rgb(201 184 255 / 0.5)!important}
+html[data-brand='escalon'] .cleaner-app .divide-\[\#8fb4ff\]\/15 > :not([hidden]) ~ :not([hidden]){border-color:rgb(155 127 240 / 0.15)!important}
+html[data-brand='escalon'] .cleaner-app .text-\[\#0b1633\]{color:rgb(29 23 48 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .text-\[\#6f84b3\]{color:rgb(138 133 151 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .text-\[\#8ea3cf\]{color:rgb(138 133 151 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .text-\[\#9fb3dc\]{color:rgb(162 157 176 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .text-\[\#a9c6ff\]{color:rgb(201 184 255 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .text-\[\#cfdcff\]{color:rgb(201 195 214 / 1)!important}
+html[data-brand='escalon'] .cleaner-app .text-\[\#eaf0fb\]{color:rgb(236 235 242 / 1)!important}
+html[data-brand='escalon'] .cleaner-app{background:#1d1730!important}

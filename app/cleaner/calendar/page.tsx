@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { swrClear, swrFetch, swrGet } from '@/lib/cleaner-cache'
 import CleanerTabs from '@/components/cleaning/CleanerTabs'
+import { useEscalon } from '@/components/cleaning/useEscalon'
 
 interface Booking { reservationID: string; guestName: string; status: string; roomID: string; start: string; end: string }
 interface Cal {
@@ -65,8 +66,9 @@ export default function CleanerCalendarPage() {
   }
 
   const hotels = meta?.hotels ?? []
+  const esc = useEscalon()
   return (
-    <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+    <main className="cleaner-app min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-3xl">
         <div className="flex items-center justify-between">
           <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{meta?.header ?? 'Calendario'}</p>
@@ -75,10 +77,12 @@ export default function CleanerCalendarPage() {
         <h1 className="mt-1 text-[26px] font-bold text-white">Calendario</h1>
         <div className="mx-auto max-w-md"><CleanerTabs active="calendar" /></div>
         {/* Every hotel she works at gets its own calendar, one under the other. */}
+        {esc ? <UpcomingList onMeta={(h) => setMeta((p) => (p?.header === h ? p : { header: h, hotels: [] }))} /> : <>
         <HotelCalendar hotelId={null} multi={hotels.length > 1} onMeta={(m) => setMeta((prev) => (prev && prev.header === m.header && prev.hotels.length === m.hotels.length ? prev : m))} />
         {hotels.slice(1).map((h) => (
           <HotelCalendar key={h.id} hotelId={h.id} multi />
         ))}
+        </>}
       </div>
     </main>
   )
@@ -323,5 +327,54 @@ function HotelCalendar({ hotelId, multi, onMeta }: { hotelId: string | null; mul
         </div>
       )}
     </section>
+  )
+}
+
+/** Escalón: a simple list of the coming stays, day by day (who arrives, which room, how long). */
+function UpcomingList({ onMeta }: { onMeta: (header?: string) => void }) {
+  const url = '/api/cleaner/calendar?days=30'
+  const [cal, setCal] = useState<Cal | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const cached = swrGet<Cal>(url); if (cached) setCal(cached)
+    swrFetch<Cal>(url).then((c) => { setCal(c); onMeta(c.header); setError(null) }).catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const roomName = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const t of cal?.roomTypes ?? []) for (const r of t.rooms) m.set(r.id, r.name)
+    return m
+  }, [cal])
+  const typeName = useMemo(() => new Map((cal?.roomTypes ?? []).map((t) => [t.id, t.name])), [cal])
+  if (error) return <p className="mt-4 rounded-xl bg-red-500/15 px-4 py-2 text-[14px] text-red-200">{error}</p>
+  if (!cal) return <p className="mt-6 text-center text-[#cfdcff]">Cargando…</p>
+  const nights = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000)
+  const stays = [
+    ...cal.bookings.map((b) => ({ id: b.reservationID + b.roomID, guest: b.guestName, room: `#${roomName.get(b.roomID) ?? '?'}`, start: b.start, end: b.end, status: b.status })),
+    ...cal.unassigned.map((u) => ({ id: u.reservationID, guest: u.guestName, room: typeName.get(u.roomTypeID) ?? 'Sin habitación', start: u.start, end: u.end, status: u.status })),
+  ].filter((x) => x.start >= cal.today && x.status !== 'checked_out').sort((a, b) => a.start.localeCompare(b.start) || a.room.localeCompare(b.room))
+  const days = [...new Set(stays.map((x) => x.start))]
+  return (
+    <div className="mx-auto mt-5 max-w-md">
+      {days.length === 0 && <p className="text-[14px] text-[#9fb3dc]">No hay llegadas en los próximos 30 días.</p>}
+      {days.map((d) => (
+        <section key={d} className="mb-4">
+          <h2 className="mb-1.5 text-[15px] font-semibold capitalize text-white">
+            {d === cal.today ? 'Hoy' : d === addDays(cal.today, 1) ? 'Mañana' : fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}
+          </h2>
+          <div className="divide-y divide-[#8fb4ff]/15 rounded-2xl border border-[#8fb4ff]/20 bg-[#16285c]/40">
+            {stays.filter((x) => x.start === d).map((x) => (
+              <div key={x.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] text-white">{x.guest}</p>
+                  <p className="text-[13px] text-[#9fb3dc]">{nights(x.start, x.end)} noche{nights(x.start, x.end) === 1 ? '' : 's'} · sale {fmt(x.end, { weekday: 'short', day: 'numeric' })}</p>
+                </div>
+                <span className="shrink-0 text-[16px] font-bold text-[#ff6b6b]">{x.room}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
   )
 }

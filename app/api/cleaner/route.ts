@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ...(await maintenanceFeed(db, staff, allowed.map((h) => h.id))), ...header })
   }
   const [{ data: tenant }, { data: reqs }] = await Promise.all([
-    db.from('tenants').select('name, timezone').eq('id', staff.tenant_id).single(),
+    db.from('tenants').select('name, timezone, slug').eq('id', staff.tenant_id).single(),
     // Open requests (anyone working can take them) + the ones she accepted. Taken by someone else → gone.
     db
       .from('cleaning_requests')
@@ -51,6 +51,7 @@ export async function GET(request: Request) {
       .order('created_at'),
   ])
   const tz = (tenant?.timezone as string) || 'America/Mexico_City'
+  const simple = isSimple(tenant?.slug as string | undefined)
   const start = dayStartIso(tz)
   // Her tasks (+ Tareas): open, waiting for another cleaner's OK, and today's finished / declined ones.
   // Units recorded by marking a room clean are not listed here (they show on the room).
@@ -112,7 +113,10 @@ export async function GET(request: Request) {
           role: s.role,
           ...header,
           // Maintenance staff see the rooms but can't pick or assign them.
-          canPick: s.role === 'cleaner',
+          // Escalón (simple mode): no picking — any staff taps any room; no clocking in; guest requests on Hotel hoy.
+          canPick: s.role === 'cleaner' && !simple,
+          simple,
+          ...(simple ? { requests: (reqs ?? []).map(({ assigned_staff_id: _a, ...q }) => q) } : {}),
           houses: sisters.houses,
           ...own,
           arrivals,
@@ -188,7 +192,8 @@ export async function POST(request: Request) {
   if ((body.action === 'clean' || body.action === 'notify' || body.action === 'declined') && body.roomId) {
     // Soirée room or a Lalo house (hotelTenantId).
     const c = await hotelCtx(db, staff, body.hotelTenantId)
-    if ((await roomsForCleaner(db, c.as, c.tz)).has(body.roomId)) {
+    const anyRoom = c.tenantId === staff.tenant_id && (await simpleTenant(db, staff.tenant_id))
+    if (anyRoom || (await roomsForCleaner(db, c.as, c.tz)).has(body.roomId)) {
       if (!c.src) return NextResponse.json({ error: 'El sistema de reservas no está conectado' }, { status: 400 })
       const r = await updateRoom({ db, tenantId: c.tenantId, cb: c.src, tz: c.tz, roomId: body.roomId, action: body.action === 'notify' ? 'notify' : body.action === 'declined' ? 'declined' : 'clean', by: staff.name, staff: { id: staff.id, name: staff.name } })
       if (!r.ok) return NextResponse.json({ error: r.error === 'Room not found' ? 'Habitación no encontrada' : 'No se pudo guardar. Intenta de nuevo.' }, { status: 400 })
@@ -329,7 +334,7 @@ export async function POST(request: Request) {
     if (!data) return NextResponse.json({ error: 'Solicitud no encontrada' }, { status: 404 })
     const req = data as RequestRow
     if (body.action === 'accept') {
-      if (!staff.clocked_in && !req.info_only) return NextResponse.json({ error: 'Registra tu entrada («Bienvenida a Soiree») para aceptar solicitudes.' }, { status: 409 })
+      if (!staff.clocked_in && !req.info_only && !(await simpleTenant(db, staff.tenant_id))) return NextResponse.json({ error: 'Registra tu entrada («Bienvenida a Soiree») para aceptar solicitudes.' }, { status: 409 })
       const r = await acceptRequest(db, req, { id: staff.id, name: staff.name })
       if (!r.ok) return NextResponse.json({ error: alreadyTakenText(r, req.code), taken: true }, { status: 409 })
       return NextResponse.json({ ok: true })
@@ -591,4 +596,13 @@ function roomButtons(board: Awaited<ReturnType<typeof cleaningBoard>>, mine: Set
     guest: r.stay?.guestName ?? r.arrival?.guestName ?? r.departure?.guestName ?? null,
     ...(hotelTenantId ? { hotelTenantId } : {}),
   }))
+}
+
+/** Escalón runs the simple cleaner app: every room open to every staff member, no clocking in. */
+function isSimple(slug: string | null | undefined) {
+  return slug === 'escalon'
+}
+async function simpleTenant(db: SupabaseClient, tenantId: string) {
+  const { data } = await db.from('tenants').select('slug').eq('id', tenantId).maybeSingle()
+  return isSimple(data?.slug as string | undefined)
 }

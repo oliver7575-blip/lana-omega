@@ -44,6 +44,9 @@ interface Data {
   departures: { today: Departure[]; tomorrow: Departure[] }
   rooms: RoomBtn[]
   onShift: string[]
+  simple?: boolean
+  checklists?: { checkout: string[]; full: string[]; half: string[] }
+  requests?: { id: string; code: string; room_name: string | null; summary: string; status: string; info_only: boolean }[]
 }
 
 const OCC: Record<string, string> = {
@@ -66,6 +69,28 @@ export default function CleanerHotelPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmDialog, ask] = useConfirm()
   const [flash, setFlash] = useState<string | null>(null)
+  // Simple mode (Escalón): tap any room → its cleaning list → «Limpia y lista».
+  const [openRoom, setOpenRoom] = useState<RoomBtn | null>(null)
+  const [ticked, setTicked] = useState<Set<number>>(new Set())
+  const simple = !!data?.simple
+  const checklistFor = (r: RoomBtn): string[] => {
+    const c = data?.checklists
+    if (!c || r.hotelTenantId) return []
+    return r.need === 'checkout' ? c.checkout : r.need === 'full' ? c.full : r.need === 'half' ? c.half : r.occupancy === 'occupied' ? c.half : c.checkout
+  }
+  async function post(body: Record<string, unknown>, ok: string) {
+    setBusy(String(body.action) + (body.roomId ?? body.requestId ?? ''))
+    setFlash(null)
+    try {
+      const res = await fetch('/api/cleaner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const json = await res.json().catch(() => ({}))
+      setFlash(res.ok ? ok : json.error ?? 'No se pudo guardar')
+    } catch {
+      setFlash('Sin conexión')
+    }
+    setBusy(null)
+    load()
+  }
 
   // The room shows "Guardando…" for a short moment (at least ~0.5 s, so the tap visibly registers),
   // then changes once the server has saved it.
@@ -212,8 +237,8 @@ export default function CleanerHotelPage() {
       <button
         key={r.id}
         disabled={busy !== null}
-        onClick={() => (data?.canPick === false ? undefined : pickRoom(r))}
-        className={`relative rounded-xl border-2 px-3 py-2.5 text-left ${data?.canPick === false ? 'cursor-default' : 'active:scale-[.98]'} ${COLOR[c].box} ${r.mine ? '!border-white ring-2 ring-white/60' : taken ? 'border-dashed opacity-80' : ''}`}
+        onClick={() => (simple ? (setTicked(new Set()), setOpenRoom(r)) : data?.canPick === false ? undefined : pickRoom(r))}
+        className={`relative rounded-xl border-2 px-3 py-2.5 text-left ${data?.canPick === false && !simple ? 'cursor-default' : 'active:scale-[.98]'} ${COLOR[c].box} ${r.mine ? '!border-white ring-2 ring-white/60' : taken ? 'border-dashed opacity-80' : ''}`}
       >
         <div className="flex items-center justify-between">
           <p className={`font-bold text-white ${r.hotelTenantId ? 'text-[15px] leading-tight' : 'text-[20px]'}`}>{r.hotelTenantId ? r.name : `#${r.name}`}</p>
@@ -221,7 +246,10 @@ export default function CleanerHotelPage() {
         </div>
         <p className="text-[12px] text-[#eaf0fb]">{COLOR[c].label}</p>
         <p className="text-[11.5px] text-[#cfdcff]">{OCC[r.occupancy] ?? r.occupancy}</p>
-        {busy === 'pick' + r.id ? (
+        {simple ? (
+          busy === 'clean' + r.id ? <p className="mt-1.5 text-center text-[12px] font-semibold text-white">Guardando…</p>
+            : <p className="mt-1.5 text-center text-[11.5px] text-[#9fb3dc]">{c === 'green' ? 'Lista ✓' : 'Toca al terminar'}</p>
+        ) : busy === 'pick' + r.id ? (
           <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-md bg-black/40 px-2 py-0.5 text-center text-[12px] font-semibold text-white">
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Guardando…
           </p>
@@ -237,7 +265,7 @@ export default function CleanerHotelPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+    <main className="cleaner-app min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-md">
         <div className="flex items-center justify-between">
           <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data?.hotelLabel ?? data?.hotel ?? ''} · {data?.roleLabel ?? (data?.canPick === false ? 'Mantenimiento' : 'Limpieza')}{data ? ` · ${data.staff.name.split(' ')[0]}` : ''}</p>
@@ -259,9 +287,30 @@ export default function CleanerHotelPage() {
               {card('Huéspedes', data.counts.inHouse, '#8fb4ff')}
               {card('Por limpiar', data.counts.toClean, '#f0b548')}
               {card('Limpias', `${data.counts.clean}/${data.counts.total}`, '#3ccf8a')}
-              {card('En turno', data.onShift.length, '#7be8b4')}
+              {!simple && card('En turno', data.onShift.length, '#7be8b4')}
             </div>
-            {data.onShift.length > 0 && <p className="mt-2 text-[13px] text-[#9fb3dc]">En turno: {data.onShift.join(', ')}</p>}
+            {!simple && data.onShift.length > 0 && <p className="mt-2 text-[13px] text-[#9fb3dc]">En turno: {data.onShift.join(', ')}</p>}
+
+            {simple && (data.requests ?? []).length > 0 && (
+              <section className="mt-6">
+                <h2 className="mb-2 text-[17px] font-semibold text-white">Solicitudes de huéspedes</h2>
+                <div className="space-y-2">
+                  {(data.requests ?? []).map((q) => (
+                    <div key={q.id} className={`rounded-2xl border p-4 ${q.status === 'accepted' ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-amber-400/40 bg-amber-500/10'}`}>
+                      <p className={`text-[13px] ${q.status === 'accepted' ? 'text-emerald-200/90' : 'text-amber-200/80'}`}>
+                        {q.info_only ? 'Aviso' : q.status === 'accepted' ? '✓ Tuya' : 'Nueva'}{q.room_name ? <> · <span className="font-bold text-[#ff6b6b]">#{q.room_name}</span></> : ''}
+                      </p>
+                      <p className="mt-1 text-[16px] text-white">{q.summary}</p>
+                      {q.status === 'notified' ? (
+                        <button disabled={busy !== null} onClick={() => post({ action: 'accept', requestId: q.id }, '✓ Solicitud aceptada.')} className="mt-3 w-full rounded-xl bg-[#5b95f5] py-3 text-[16px] font-bold text-white disabled:opacity-50">{q.info_only ? 'OK' : 'Acepto'}</button>
+                      ) : (
+                        <button disabled={busy !== null} onClick={() => post({ action: 'done', requestId: q.id }, '✓ Listo. Avisamos al huésped.')} className="mt-3 w-full rounded-xl bg-emerald-500 py-3 text-[16px] font-bold text-white disabled:opacity-50">Listo - avisar al huésped</button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <section className="mt-6">
               <div className="mb-2 flex items-center justify-between">
@@ -332,7 +381,8 @@ export default function CleanerHotelPage() {
             {data.rooms.length > 0 && (
             <section className="mt-6">
               <h2 className="text-[17px] font-semibold text-white">Habitaciones · {data.hotel}</h2>
-              {data.canPick !== false && <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una habitación para añadirla a tus tareas.</p>}
+              {simple ? <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una habitación cuando la termines de limpiar.</p>
+                : data.canPick !== false && <p className="mb-2 text-[12.5px] text-[#9fb3dc]">Toca una habitación para añadirla a tus tareas.</p>}
               <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#cfdcff]">
                 <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-red-400" />Completa</span>
                 <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-amber-300" />Media</span>
@@ -355,6 +405,46 @@ export default function CleanerHotelPage() {
           </>
         )}
       </div>
+      {openRoom && (() => {
+        const r = openRoom
+        const list = checklistFor(r)
+        const done = roomColor(r) === 'green'
+        const all = ticked.size === list.length
+        return (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center" onClick={() => setOpenRoom(null)}>
+            <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-[#0d1424] p-4" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[13px] text-[#9fb3dc]">{COLOR[roomColor(r)].label} · {OCC[r.occupancy] ?? r.occupancy}</p>
+              <p className="mt-1 text-[20px] font-bold text-white">Habitación {r.name}</p>
+              {r.guest && <p className="text-[14px] text-[#cfdcff]">{r.guest}</p>}
+              {done ? (
+                <p className="mt-3 rounded-xl bg-emerald-500/15 px-3 py-3 text-[15px] text-emerald-200">✓ Ya está limpia y lista.</p>
+              ) : (
+                <>
+                  {list.length > 0 && (
+                    <ul className="mt-3 space-y-2">
+                      {list.map((item, i) => (
+                        <li key={i}>
+                          <button onClick={() => { const n = new Set(ticked); if (n.has(i)) n.delete(i); else n.add(i); setTicked(n) }}
+                            className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left text-[16px] ${ticked.has(i) ? 'border-emerald-400/50 bg-emerald-500/15 text-white' : 'border-white/15 bg-white/5 text-[#eaf0fb]'}`}>
+                            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${ticked.has(i) ? 'border-emerald-300 bg-emerald-500 text-white' : 'border-white/30'}`}>{ticked.has(i) ? '✓' : ''}</span>
+                            {item}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button disabled={!all || busy !== null}
+                    onClick={() => { setOpenRoom(null); post({ action: 'clean', roomId: r.id, ...(list.length ? { checklist: `${list.length}/${list.length} ✓ ${list.join(' · ')}` } : {}) }, `✓ Habitación ${r.name} limpia y lista.`) }}
+                    className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-[17px] font-bold text-white disabled:opacity-40">
+                    {all ? '✓ Limpia y lista' : `Faltan ${list.length - ticked.size}`}
+                  </button>
+                </>
+              )}
+              <button onClick={() => setOpenRoom(null)} className="mt-2 w-full py-2 text-[14px] text-[#9fb3dc]">Cerrar</button>
+            </div>
+          </div>
+        )
+      })()}
       {confirmDialog}
     </main>
   )
