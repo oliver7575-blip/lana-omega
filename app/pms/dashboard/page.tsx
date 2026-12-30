@@ -2,7 +2,7 @@
 
 import LiveRefresh from '@/components/LiveRefresh'
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { SOURCES, api, fmtDate, money } from '@/components/pms/shared'
 
 interface Guest { id: string; code: string; kind: 'arrival' | 'departure' | 'stayover'; name: string; room: string; source: string; status: string; checkIn: string; checkOut: string; nights: number; eta: string | null; balance: number; roomReady: boolean | null }
@@ -10,6 +10,7 @@ interface Dash {
   hotel: string; today: string
   totals: { arrivals: number; departures: number; stayovers: number; rooms: number; occupied: number; blocked: number; free: number; pct: number }
   guests: { arrivals: Guest[]; departures: Guest[]; stayovers: Guest[] }
+  escalations?: { id: string; conversationId: string | null; category: string; urgency: string; summary: string; room: string | null; createdAt: string }[]
   needs: { emails: number; escalations: number; payments: number; balancesDue: number; roomsNotReady: number; urgentMaintenance: number }
   activity: { booked: number; cancelled: number; roomNights: number; revenue: number }
   next14: { night: string; occ: number; blocked: number; pct: number }[]
@@ -71,6 +72,9 @@ export default function DashboardPage() {
   const [note, setNote] = useState<Record<string, string>>({})
   const [waiting, setWaiting] = useState<{ list: Waiting[]; total: number } | null>(null)
   const [cleaning, setCleaning] = useState<CleanRoom[] | null>(null)
+  // Escalations: a reminder popup once each time the Dashboard opens (not on every live refresh).
+  const [escPop, setEscPop] = useState(false)
+  const escShown = useRef(false)
   async function askEta(id: string) {
     setNote((n) => ({ ...n, [id]: 'Asking…' }))
     const r = await fetch('/api/pms/dashboard/ask-eta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reservationId: id }) })
@@ -89,6 +93,7 @@ export default function DashboardPage() {
     try {
       const dash = await api<Dash>('/api/pms/dashboard')
       setD(dash); setErr(null)
+      if (!escShown.current) { escShown.current = true; if ((dash.escalations ?? []).length > 0) setEscPop(true) }
       // Money comes from the cash-up report — not for roles without Reports (Employee).
       const r = await fetch(`/api/pms/reports/payments?from=${dash.today}&to=${dash.today}&bar=1`)
       if (r.ok) { setCash(await r.json()); setCanMoney(true) } else setCanMoney(false)
@@ -128,9 +133,17 @@ export default function DashboardPage() {
   const long = new Date(`${d.today}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
   const short = (x: string) => fmtDate(x, { weekday: 'short', day: 'numeric' })
 
+  const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}` : `${Math.floor(m / 1440)} d` }
+
   // ── To do: everything that needs a person, one line each ──
   type Todo = { key: string; label: React.ReactNode; right?: React.ReactNode; onClick?: () => void; href?: string }
   const todo: Todo[] = []
+  const escs = d.escalations ?? []
+  const escHref = (e: { conversationId: string | null }) => (e.conversationId ? `/inbox?c=${e.conversationId}` : '/escalations')
+  for (const e of escs.slice(0, 5)) {
+    todo.push({ key: `esc-${e.id}`, label: <><span className="mr-1.5 rounded px-1 text-[10px] font-semibold" style={{ background: '#ef4d3f', color: '#fff' }}>!</span>{e.room ? `${e.room} · ` : ''}{e.summary}</>, right: <span style={{ color: '#ff8a7a' }}>{ago(e.createdAt)}</span>, href: escHref(e) })
+  }
+  if (escs.length > 5) todo.push({ key: 'esc-more', label: `${escs.length - 5} more escalations`, right: <b style={{ color: C.yellow }}>{escs.length - 5}</b>, href: role === 'observer' ? undefined : '/escalations' })
   for (const g of d.guests.arrivals) {
     if (g.balance > 0.004) todo.push({ key: `bal-${g.id}`, label: <>Collect balance · {g.room}</>, right: <span style={{ color: C.yellow }}>{money(g.balance)}</span>, onClick: () => setPopupId(g.id) })
   }
@@ -144,7 +157,6 @@ export default function DashboardPage() {
   }
   const counts: [number, string, string | undefined][] = [
     [d.needs.roomsNotReady, 'Arrival rooms not cleaned yet', emp ? undefined : '/cleaning'],
-    [d.needs.escalations, 'Escalations', '/escalations'],
     [d.needs.emails, 'Emails needing attention', '/email'],
     [d.needs.payments, 'Payments to check', '/payments'],
     [d.needs.urgentMaintenance, 'Urgent maintenance', emp ? undefined : '/maintenance'],
@@ -167,7 +179,6 @@ export default function DashboardPage() {
     return out
   })
   const cleanDone = cleanItems.filter((x) => x.done).length
-  const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}` : `${Math.floor(m / 1440)} d` }
   const CHN: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', email: 'Email', widget: 'Website', messenger: 'Messenger' }
   const tm = d.tomorrow
 
@@ -357,6 +368,31 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {escPop && escs.length > 0 && (
+        <div className="fixed inset-0 z-[95] flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={() => setEscPop(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Escalations waiting" className="w-full max-w-[440px] rounded p-4 shadow-2xl" style={{ background: C.panel, border: '1px solid #ef4d3f', color: C.text }} onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-[15px] font-semibold"><span className="mr-2 inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1.5 text-[11px] text-white" style={{ background: '#ef4d3f' }}>{escs.length}</span>{escs.length === 1 ? 'An escalation is waiting' : 'Escalations are waiting'}</p>
+              <button type="button" aria-label="Close" onClick={() => setEscPop(false)} className="px-1 text-[18px] leading-none" style={{ color: C.mute }}>×</button>
+            </div>
+            <div className="max-h-[50vh] overflow-y-auto">
+              {escs.map((e) => (
+                <Link key={e.id} href={escHref(e)} className="block rounded px-2 py-2 no-underline hover:bg-white/[0.05] [&:not(:first-child)]:border-t" style={{ borderColor: C.line, color: C.text }}>
+                  <span className="flex items-center justify-between gap-2 text-[11px]" style={{ color: C.mute }}>
+                    <span>{e.room ? `${e.room} · ` : ''}{e.category}{e.urgency === 'high' || e.urgency === 'urgent' ? <span className="ml-1.5 rounded px-1" style={{ background: '#ef4d3f', color: '#fff' }}>urgent</span> : null}</span>
+                    <span>{ago(e.createdAt)} ago</span>
+                  </span>
+                  <span className="mt-0.5 block text-[13px] leading-snug">{e.summary}</span>
+                </Link>
+              ))}
+            </div>
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setEscPop(false)} className="rounded px-3 py-1.5 text-[12.5px]" style={{ border: `1px solid ${C.line}`, color: C.soft }}>Dismiss</button>
+              {role !== 'observer' && <Link href="/escalations" className="rounded px-3 py-1.5 text-[12.5px] font-semibold no-underline" style={{ background: C.yellow, color: '#2a1f00' }}>All escalations →</Link>}
+            </div>
+          </div>
+        </div>
+      )}
       {popupId && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 md:p-6" onClick={() => { setPopupId(null); load() }}>
           <div className="relative flex h-[88vh] w-full max-w-[980px] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-2xl" onClick={(e) => e.stopPropagation()}>

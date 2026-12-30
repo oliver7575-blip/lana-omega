@@ -32,7 +32,7 @@ export async function GET() {
     db.from('pms_reservations').select('id, cancelled_at').eq('tenant_id', tenantId).eq('status', 'cancelled').gte('cancelled_at', add(today, -1)),
     db.from('room_cleaning').select('room_id, status').eq('tenant_id', tenantId),
     db.from('inbound_emails').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('folder', 'inbox').eq('status', 'new').not('category', 'in', '(automated,review)'),
-    db.from('escalations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'new'),
+    db.from('escalations').select('id, conversation_id, category, urgency, summary, room, created_at', { count: 'exact' }).eq('tenant_id', tenantId).eq('status', 'new').is('handled_at', null).order('created_at', { ascending: false }).limit(20),
     db.from('payment_requests').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['needs_review', 'paid_unverified']),
     db.from('maintenance_tasks').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('priority', 'urgent').not('status', 'in', '(done,cancelled)'),
     db.from('pos_tabs').select('id, kind, slot, guest_name, room_label, opened_at, items, status, paid_amount, closed_at, refunds').eq('tenant_id', tenantId).or(`status.eq.open,and(status.eq.paid,closed_at.gte.${add(today, -2)})`),
@@ -148,7 +148,10 @@ export async function GET() {
     return { id: rm.id, name: rm.name as string, state, guest: g?.guest_name ?? null, reservationId: g?.id ?? null, clean: cleanByRoom.get(String(rm.id)) ?? null }
   })
 
+  const escalations = ((escQ.data ?? []) as { id: string; conversation_id: string | null; category: string; urgency: string; summary: string; room: string | null; created_at: string }[])
+    .map((e) => ({ id: e.id, conversationId: e.conversation_id, category: e.category, urgency: e.urgency, summary: e.summary, room: e.room, createdAt: e.created_at }))
   return NextResponse.json({
+    escalations,
     checkins, board,
     hotel: t?.name ?? '', today, tz,
     totals: { arrivals: arrivals.length, departures: departures.length, stayovers: stayovers.length, rooms: totalRooms, occupied: tonight.occ, blocked: tonight.blocked, free: Math.max(0, totalRooms - tonight.occ - tonight.blocked), pct: tonight.pct },
