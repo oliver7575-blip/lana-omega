@@ -402,3 +402,5 @@ html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card {
 html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card .esc-dash-head { background: #c3b7d0 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card.esc-dash-strip { background: #d0c3a8 !important; }
 html[data-brand='escalon']:not([data-theme='light']) .esc-dash-card .esc-band-title { color: #2a2333 !important; }
+/* The guest's name on a reservation: Escalón yellow, like the side panel's group lines. */
+html[data-brand='escalon'] .esc-guest-name, html[data-brand='escalon'] .esc-guest-name a { color: #f2c94c !important; -webkit-text-fill-color: #f2c94c; }
