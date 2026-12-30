@@ -72,6 +72,8 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
   const [freeRooms, setFreeRooms] = useState<{ id: string; name: string }[]>([])
   const [customLink, setCustomLink] = useState<string | null>(null)
   const [line, setLine] = useState({ kind: 'payment', amount: '', method: 'cash', description: '' })
+  // Extra charge: which taxes go on top (IVA on by default, except walk-ins; ISH off).
+  const [tax, setTax] = useState<{ iva: boolean; ish: boolean } | null>(null)
   const [links, setLinks] = useState<{ id: string; kind: string; amount: number; status: string; link_url: string | null; created_at: string; error: string | null }[]>([])
   const [linkMsg, setLinkMsg] = useState<string | null>(null)
 
@@ -456,7 +458,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex w-44 items-center gap-1 rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px]">
                   <span className="text-[var(--e-2a2333)]">$</span>
-                  <input type="number" min={0} step="0.01" className="w-full bg-transparent tabular-nums outline-none" placeholder={line.kind === 'extra' && r.source !== 'walk_in' ? 'Before IVA' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
+                  <input type="number" min={0} step="0.01" className="w-full bg-transparent tabular-nums outline-none" placeholder={line.kind === 'extra' && (tax?.iva ?? r.source !== 'walk_in') || (line.kind === 'extra' && tax?.ish) ? 'Before tax' : 'Amount'} value={line.amount} onChange={(e) => setLine({ ...line, amount: e.target.value })} />
                   <span className="text-[11px] text-[var(--e-9a93a3)]">MXN</span>
                 </label>
                 {(line.kind === 'payment' || line.kind === 'refund') && (
@@ -465,13 +467,25 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                     {PAY_METHODS.filter(([v]) => v !== 'stripe' || (line.kind === 'payment' && !r.ota_collects)).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                   </select>
                 )}
-                {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
+                {line.kind === 'extra' && (() => {
+                  const t = tax ?? { iva: r.source !== 'walk_in', ish: false }
+                  const a = Number(line.amount) || 0
+                  const total = Math.round(a * (100 + (t.iva ? taxPct.iva : 0) + (t.ish ? taxPct.ish : 0))) / 100
+                  return (
+                    <span className="flex items-center gap-3 text-[12.5px] text-[var(--e-2a2333)]">
+                      <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={t.iva} onChange={(e) => setTax({ ...t, iva: e.target.checked })} />+ IVA {taxPct.iva}%</label>
+                      <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" checked={t.ish} onChange={(e) => setTax({ ...t, ish: e.target.checked })} />+ ISH {taxPct.ish}%</label>
+                      {a > 0 && (t.iva || t.ish) && <span className="text-[11.5px] text-navy/60">= {money(total)}</span>}
+                    </span>
+                  )
+                })()}
                 <input className="min-w-[160px] flex-1 rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px] outline-none" placeholder="Note (optional)" value={line.description} onChange={(e) => setLine({ ...line, description: e.target.value })} />
                 <button className="rounded bg-[var(--e-5e3d8f)] px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50" disabled={busy || !(Number(line.amount) > 0)}
                   onClick={async () => {
                     // Stripe: send the guest a card payment link for this amount (like "Other amount…"); the payment lands on the bill once paid.
                     if (line.kind === 'payment' && line.method === 'stripe') { await makeLink('balance', Math.round(Number(line.amount) * 100) / 100); return }
-                    await act({ action: 'add_line', ...line, amount: Number(line.amount) }); presetFor.current = ''; setLine({ ...line, amount: '', description: '' })
+                    const t = tax ?? { iva: r.source !== 'walk_in', ish: false }
+                    await act({ action: 'add_line', ...line, amount: Number(line.amount), ...(line.kind === 'extra' ? t : {}) }); presetFor.current = ''; setLine({ ...line, amount: '', description: '' }); setTax(null)
                   }}>
                   {line.kind === 'payment' && line.method === 'stripe' ? 'Create & send link' : line.kind === 'payment' ? 'Add payment' : line.kind === 'extra' ? 'Add charge' : line.kind === 'refund' ? 'Add refund' : 'Add adjustment'}
                 </button>

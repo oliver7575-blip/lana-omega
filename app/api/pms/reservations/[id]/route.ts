@@ -230,12 +230,23 @@ export async function PATCH(req: Request, ctx: Ctx) {
       const METHOD_LABEL: Record<string, string> = { cash: 'Cash', card: 'Credit Card', booking_com: 'Booking.com', airbnb: 'Airbnb', pro_bono: 'Pro Bono', transfer: 'Transfer', stripe: 'Stripe' }
       const mLabel = METHOD_LABEL[String(b.method ?? 'cash')] ?? String(b.method ?? 'cash')
       const description = String(b.description ?? '').trim() || (kind === 'payment' ? `Payment · ${mLabel}` : kind === 'refund' ? `Refund · ${mLabel}` : kind)
+      // An extra charge with IVA / ISH chosen by staff: taxes are added here (the tax trigger leaves it alone).
+      let taxes: Record<string, unknown> = {}
+      let gross = signed
+      if (kind === 'extra' && (typeof b.iva === 'boolean' || typeof b.ish === 'boolean')) {
+        const { data: t } = await c.db.from('tenants').select('booking_config').eq('id', c.tenantId).single()
+        const cfg = (t?.booking_config ?? {}) as { tax_iva_pct?: number; tax_ish_pct?: number }
+        const iva = b.iva ? Math.round(amount * Number(cfg.tax_iva_pct ?? 16)) / 100 : 0
+        const ish = b.ish ? Math.round(amount * Number(cfg.tax_ish_pct ?? 3)) / 100 : 0
+        gross = Math.round((amount + iva + ish) * 100) / 100
+        taxes = { iva_amount: iva, ish_amount: ish, tax_amount: Math.round((iva + ish) * 100) / 100, tax_manual: true }
+      }
       const { error } = await c.db.from('pms_folio_lines').insert({
-        tenant_id: c.tenantId, reservation_id: id, kind, description, amount: signed,
+        tenant_id: c.tenantId, reservation_id: id, kind, description, amount: gross, ...taxes,
         method: kind === 'payment' || kind === 'refund' ? String(b.method ?? 'cash') : null, created_by: c.who,
       })
       if (error) return dbError(error)
-      await event('folio', `${kind} ${signed.toFixed(2)}`)
+      await event('folio', `${kind} ${gross.toFixed(2)}`)
       break
     }
     case 'stripe_refund': {
