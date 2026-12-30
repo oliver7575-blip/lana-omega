@@ -141,7 +141,14 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
       return NextResponse.redirect(url)
     }
     const setupWrite = under('/api/pms/setup') && !['GET', 'HEAD'].includes(request.method)
-    if (setupWrite || apis.some(under)) {
+    // The Dashboard is the same for every role: it may read today's cleaning board and today's takings.
+    const isGet = request.method === 'GET'
+    const q = request.nextUrl.searchParams
+    const mxToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
+    const mxYesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date(Date.now() - 86400000))
+    const dashRead = isGet && (path === '/api/cleaning'
+      || (path === '/api/pms/reports/payments' && q.get('from') === q.get('to') && [mxToday, mxYesterday].includes(q.get('from') ?? '')))
+    if (!dashRead && (setupWrite || apis.some(under))) {
       return NextResponse.json({ error: 'Not available for Employee accounts.' }, { status: 403 })
     }
   }
