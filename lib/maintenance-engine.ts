@@ -24,7 +24,8 @@ import {
   sendMaintenanceTemplate,
   type TemplateChoice,
 } from './maintenance-template'
-import { onGuestTaskAccepted, onGuestTaskCompleted } from './guest-maintenance'
+import { nextHoursStart, onGuestTaskAccepted, onGuestTaskCompleted, onGuestTaskDeclined } from './guest-maintenance'
+import { isSimpleHotel } from './simple-hotel'
 import { addLocalDays, addLocalMonths, fromZoned, hhmmToMinutes, localDate, zonedParts } from './tz'
 
 type DB = ReturnType<typeof createServiceClient>
@@ -715,7 +716,10 @@ export async function processReminder(
         ].join('\n'),
         [
           { id: `mt:${task.id}:accept`, title: 'Acepto' },
-          { id: `mt:${task.id}:help`, title: 'Necesito ayuda' },
+          // Escalón: a guest's request can be turned down (the guest is told: first thing in the morning).
+          (task as TaskRow & { conversation_id?: string | null }).conversation_id && (await isSimpleHotel(ctx.db as never, ctx.tenantId))
+            ? { id: `mt:${task.id}:decline`, title: 'No puedo' }
+            : { id: `mt:${task.id}:help`, title: 'Necesito ayuda' },
           { id: `mt:${task.id}:done`, title: 'Terminado' },
         ]
       )
@@ -1272,7 +1276,7 @@ export async function runTenantTick(tenantId: string) {
 // Staff WhatsApp replies
 // ---------------------------------------------------------------------------
 
-type Action = 'accept' | 'done' | 'help' | 'still'
+type Action = 'accept' | 'done' | 'help' | 'still' | 'decline'
 const WORDS: Record<string, Action> = {
   ACEPTO: 'accept',
   ACEPTAR: 'accept',
@@ -1280,6 +1284,8 @@ const WORDS: Record<string, Action> = {
   LISTO: 'done',
   HECHO: 'done',
   AYUDA: 'help',
+  'NO PUEDO': 'decline',
+  'NO PUEDO IR': 'decline',
   'NECESITO AYUDA': 'help',
   'SÍ, SIGO': 'still',
   'SI, SIGO': 'still',
@@ -1289,7 +1295,7 @@ const WORDS: Record<string, Action> = {
 }
 
 export function parseStaffReply(text: string): { taskId?: string; code?: string; action: Action } | null {
-  const payload = /^mt:([0-9a-f-]{36}):(accept|help|done|still)$/i.exec(text.trim())
+  const payload = /^mt:([0-9a-f-]{36}):(accept|help|done|still|decline)$/i.exec(text.trim())
   if (payload) return { taskId: payload[1], action: payload[2].toLowerCase() as Action }
   const clean = text.trim().toUpperCase().replace(/\s+/g, ' ').replace(/[.!]+$/, '')
   const withCode = /^#?([0-9A-F]{6}) (.+)$/.exec(clean)
@@ -1341,6 +1347,21 @@ export async function handleStaffReply(ctx: EngineContext, staff: StaffRow, text
   if (task.assigned_to && task.assigned_to !== staff.id) {
     await sendStaffText(ctx, staff, task.id, 'Esa tarea ya fue aceptada por otra persona. Gracias.')
     return true
+  }
+  // "No puedo": on an Escalón guest request it moves to first thing in the morning and the guest is told; elsewhere it means help.
+  if (parsed.action === 'decline') {
+    const guestConv = (task as TaskRow & { conversation_id?: string | null }).conversation_id
+    if (guestConv && (await isSimpleHotel(ctx.db as never, ctx.tenantId))) {
+      await logEvent(ctx, task.id, 'reply_declined', `${staff.name}: NO PUEDO`)
+      await cancelPendingReminders(ctx, task.id)
+      const due = nextHoursStart('08:00', ctx.tz)
+      await ctx.db.from('maintenance_tasks').update({ status: 'scheduled', due_at: due.toISOString(), reminder_count: 0, last_reminded_at: null, updated_at: new Date().toISOString() }).eq('id', task.id)
+      await scheduleReminder(ctx, task.id, due)
+      await onGuestTaskDeclined(ctx, task)
+      await sendStaffText(ctx, staff, task.id, `Entendido ${staff.name.split(' ')[0]}. La tarea #${task.task_code} queda para mañana a primera hora; le aviso al huésped.`)
+      return true
+    }
+    parsed.action = 'help'
   }
   // A help request from cleaning that nobody has taken yet: the first "Acepto" gets it.
   if (!task.assigned_to) {

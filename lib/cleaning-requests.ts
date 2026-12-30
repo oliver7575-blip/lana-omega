@@ -25,6 +25,8 @@ import { allRoomsByType } from './cloudbeds-ops'
 import { roomKey } from './cleaning'
 import { guessGuestLang } from './guest-maintenance'
 import type { EncryptedPayload } from './crypto'
+import { CLEANING_HOURS, MORNING_START, isSimpleHotel } from './simple-hotel'
+import { nextHoursStart } from './guest-maintenance'
 
 const ACCEPT_MINUTES = 10
 
@@ -313,6 +315,21 @@ export async function routeRequest(
     return { outcome: 'notified' as const, kind, name: sent.join(', '), count: sent.length }
   }
 
+  // Escalón: by the clock — cleaning crew 10:00–16:00 (no clocking in), maintenance after hours.
+  if (await isSimpleHotel(db, req.tenant_id)) {
+    const m = minutesNow(tz)
+    const inHours = m >= hhmmToMinutes(CLEANING_HOURS.start)! && m < hhmmToMinutes(CLEANING_HOURS.end)!
+    if (inHours) {
+      const crew = (await loadCleaners(db, req.tenant_id)).filter((s) => s.active && !offToday(s, tz) && !skip.has(s.id))
+      const rc = crew.length ? await broadcast(crew, 'cleaning') : null
+      if (rc) return rc
+    }
+    const maint = (await loadMaint(db, req.tenant_id)).filter((s) => s.active && !offToday(s, tz) && !skip.has(s.id))
+    const rm = maint.length ? await broadcast(maint, 'maintenance') : null
+    if (rm) return rm
+    return holdForMorning(db, req, tellGuestIfHeld, tz)
+  }
+
   const cleaners = (await loadCleaners(db, req.tenant_id)).filter((s) => cleanerAvailable(s) && !skip.has(s.id))
   const r = cleaners.length ? await broadcast(cleaners, 'cleaning') : null
   if (r) return r
@@ -332,6 +349,19 @@ export async function routeRequest(
     if (tellGuestIfHeld) await updateGuest(db, req, night ? 'morning' : 'wait')
   }
   return { outcome: 'held', night }
+}
+
+/** Escalón: nobody can do it now → it goes to the cleaning crew at 10:00 and the guest hears "first thing in the morning". */
+async function holdForMorning(db: SupabaseClient, req: RequestRow, tellGuest: boolean, tz: string): Promise<{ outcome: 'held'; night: true }> {
+  const wasHeld = req.status === 'held'
+  const patch = { status: 'held', assigned_kind: null, assigned_staff_id: null, assigned_name: null, due_at: nextHoursStart(MORNING_START, tz).toISOString(), tried_staff_ids: [] }
+  Object.assign(req, patch)
+  await addLog(db, req, 'Nadie disponible; se enviará al equipo de limpieza a primera hora (10:00)', patch)
+  if (!wasHeld) {
+    await alertContact(db, req, `#${req.code}: ${req.summary}\nNadie puede atenderla ahora; se enviará a limpieza a primera hora.`)
+    if (tellGuest) await updateGuest(db, req, 'morning')
+  }
+  return { outcome: 'held', night: true }
 }
 
 /** Matches a room the guest named ("3", "Habitación 3") to a PMS room. */
@@ -372,7 +402,7 @@ export async function createCleaningRequest(a: {
 }): Promise<{ success: true; note: string; held?: boolean } | null> {
   const db = a.db
   const cleaners = (await loadCleaners(db, a.tenantId)).filter((s) => s.active)
-  if (cleaners.length === 0) return null
+  if (cleaners.length === 0 && !((await isSimpleHotel(db, a.tenantId)) && (await loadMaint(db, a.tenantId)).some((m) => m.active))) return null
 
   // The same guest repeating a request within 2 hours does not create a second one.
   const { data: dupe } = await db
@@ -468,6 +498,10 @@ export async function createCleaningRequest(a: {
 export async function runCleaningTick(tenantId: string, db: SupabaseClient = createServiceClient()) {
   const { data } = await db.from('cleaning_requests').select('*').eq('tenant_id', tenantId).in('status', ['notified', 'held', 'pending'])
   let moved = 0
+  const simple = await isSimpleHotel(db, tenantId)
+  const tzT = simple ? await tenantTz(db, tenantId) : ''
+  const nowM = simple ? minutesNow(tzT) : 0
+  const outOfHours = simple && (nowM < hhmmToMinutes(CLEANING_HOURS.start)! || nowM >= hhmmToMinutes(CLEANING_HOURS.end)!)
   for (const req of (data ?? []) as RequestRow[]) {
     const waited = req.notified_at ? Date.now() - Date.parse(req.notified_at) : 0
     if (req.info_only && req.status === 'notified') continue
@@ -477,7 +511,12 @@ export async function runCleaningTick(tenantId: string, db: SupabaseClient = cre
         await alertContact(db, req, `#${req.code}${req.room_name ? ` · Hab. ${req.room_name}` : ''}: ${req.summary}\nNadie ha aceptado esta solicitud todavía.`)
         moved++
       }
-    } else if (req.status === 'held' && req.due_at && Date.parse(req.due_at) <= Date.now() && (await loadCleaners(db, tenantId)).some(cleanerAvailable)) {
+    } else if (simple && req.status === 'notified' && req.assigned_kind === 'cleaning' && !req.info_only && outOfHours) {
+      // Escalón: the crew finished at 16:00 without taking it → maintenance.
+      await addLog(db, req, 'Fin del horario de limpieza sin aceptar; se envía a mantenimiento')
+      await routeRequest(db, req, true)
+      moved++
+    } else if (req.status === 'held' && req.due_at && Date.parse(req.due_at) <= Date.now() && (simple || (await loadCleaners(db, tenantId)).some(cleanerAvailable))) {
       req.tried_staff_ids = []
       await routeRequest(db, req, false)
       moved++
@@ -633,13 +672,35 @@ export async function processCleaningStaffReply(
 
   const code = text.match(/#?\b(L[0-9A-F]{3})\b/i)?.[1]?.toUpperCase()
   const action = DECLINE.test(text) ? 'decline' : DONE.test(text) ? 'done' : ACCEPT.test(text) ? 'accept' : null
-  if (!action) return { handled: false }
+
 
   const first = meName.split(/\s+/)[0]
   const reply = (t: string) => sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, t)
   const open = sentToMe.filter((r) => r.status === 'notified')
   const mineAccepted = sentToMe.filter((r) => r.status === 'accepted' && me.includes(r.assigned_staff_id ?? ''))
   const byCode = code ? sentToMe.find((r) => r.code === code) : undefined
+
+  if (!action) {
+    // Free text about a request she has (or was just sent): noted, and the guest hears what they need to.
+    const live = sentToMe.filter((r) => ['notified', 'accepted'].includes(r.status) && Date.now() - Date.parse(r.notified_at ?? r.log?.[0]?.at ?? '') < 6 * 3600_000)
+    const isMaint = maint.some((m) => me.includes(m.id))
+    if (!live.length || text.trim().length < 4) return { handled: false }
+    if (isMaint) {
+      // Maintenance staff with their own guest tasks open: their free text is about those (handled further on).
+      const { count } = await db.from('maintenance_tasks').select('id', { count: 'exact', head: true }).in('assigned_to', me).in('status', ['waiting', 'in_progress']).not('conversation_id', 'is', null)
+      if (count) return { handled: false }
+    }
+    const req = byCode ?? live[0]
+    await addLog(db, req, `${meName}: ${text.slice(0, 300)}`)
+    if (req.escalation_id) await db.from('escalations').update({ staff_reply: text.slice(0, 1000), replied_at: new Date().toISOString(), replied_by: meName }).eq('id', req.escalation_id)
+    let told = false
+    if (req.conversation_id) {
+      const { relayStaffNoteToGuest } = await import('./escalation-replies')
+      told = await relayStaffNoteToGuest(db, tenantId, req.conversation_id, meName, text)
+    }
+    await reply(told ? `Gracias ${first}, se lo paso al huésped.` : `Gracias ${first}, anotado.`)
+    return { handled: true }
+  }
 
   if (action === 'accept') {
     const req = byCode ?? open[0]
@@ -660,7 +721,31 @@ export async function processCleaningStaffReply(
   if (action === 'decline') {
     const req = byCode ?? open[0]
     if (!req) return { handled: false }
-    await addLog(db, req, `${meName} no puede`)
+    await addLog(db, req, `${meName} no puede [${me.join(',')}]`)
+    if (await isSimpleHotel(db, tenantId)) {
+      // Escalón: once everyone it went to has said no — maintenance → first thing in the morning (guest told);
+      // cleaning crew → maintenance.
+      const declined = new Set((req.log ?? []).flatMap((l) => /no puede \[(.+)\]$/.exec(l.text)?.[1].split(',') ?? []))
+      const asked = req.tried_staff_ids ?? []
+      if (asked.length && asked.every((id) => declined.has(id))) {
+        const tz = await tenantTz(db, tenantId)
+        if (req.assigned_kind === 'maintenance') {
+          await holdForMorning(db, req, true, tz)
+          await reply(`Entendido ${first}. Queda para el equipo de limpieza a primera hora; le aviso al huésped.`)
+        } else {
+          await addLog(db, req, 'Limpieza no puede; se envía a mantenimiento', { status: 'pending' })
+          req.status = 'pending'
+          const maint = (await loadMaint(db, tenantId)).filter((s) => s.active && !offToday(s, tz))
+          if (maint.length) {
+            const people = maint.map((s) => ({ id: s.id, name: s.name, phone: s.phone }))
+            for (const p of people) await alertStaff(db, req, p.phone, 'maintenance')
+            await addLog(db, req, `Enviada a mantenimiento: ${people.map((p) => p.name).join(', ')}`, { status: 'notified', assigned_kind: 'maintenance', notified_at: new Date().toISOString(), tried_staff_ids: people.map((p) => p.id) })
+          } else await holdForMorning(db, req, true, tz)
+          await reply(`Entendido ${first}. Se la paso a mantenimiento.`)
+        }
+        return { handled: true }
+      }
+    }
     await reply(`Entendido ${first}. Queda para otra persona del equipo.`)
     return { handled: true }
   }

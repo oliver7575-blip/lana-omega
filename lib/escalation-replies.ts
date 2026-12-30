@@ -450,3 +450,42 @@ ${text.slice(0, 1000)}
   await sendWhatsAppMessage(wa.phoneNumberId, wa.credentials, fromPhone, str(r.reply, 400) ?? fallback)
   return { handled: true }
 }
+
+/**
+ * A staff member (cleaning or maintenance) wrote free text about a guest's request. The assistant passes on what the
+ * guest needs to hear, in the guest's language, and keeps the rest to herself (costs, materials, staff matters stay
+ * internal). The message is noted on the conversation for the front desk either way. Returns true when the guest
+ * was written to. Never throws.
+ */
+export async function relayStaffNoteToGuest(
+  db: SupabaseClient,
+  tenantId: string,
+  conversationId: string,
+  staffName: string,
+  text: string
+): Promise<boolean> {
+  try {
+    const { data: conv } = await db.from('conversations').select('id, channel, status, notes, guest_id').eq('id', conversationId).maybeSingle()
+    if (!conv) return false
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+    await db.from('conversations').update({ notes: [conv.notes, `[${stamp} UTC] ${staffName}: ${text.slice(0, 400)}`].filter(Boolean).join('\n') }).eq('id', conversationId)
+    if (conv.channel !== 'whatsapp' || conv.status === 'closed' || !conv.guest_id) return false
+    const { data: tenant } = await db.from('tenants').select('ai_persona_prompt, knowledge_base').eq('id', tenantId).single()
+    const { data: guest } = await db.from('guests').select('phone').eq('id', conv.guest_id).maybeSingle()
+    const phone = String(guest?.phone ?? '')
+    if (!tenant || !/^\d{8,}$/.test(phone)) return false
+    const msg = await composeGuestMessage(db, tenantId, conversationId,
+      `${text}\n\n(If this is only internal — costs, materials, staff matters — or nothing the guest needs to hear, output exactly SKIP.)`, tenant)
+    if (!msg || /^SKIP\b/i.test(msg.trim())) return false
+    const { loadMessagingContext } = await import('./guest-messages')
+    const ctx = await loadMessagingContext(tenantId)
+    if (!ctx?.whatsapp) return false
+    const sent = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, msg)
+    if (!sent.success) return false
+    await db.from('messages').insert({ tenant_id: tenantId, conversation_id: conversationId, sender_type: 'lana', content: msg })
+    await db.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', conversationId)
+    return true
+  } catch {
+    return false
+  }
+}

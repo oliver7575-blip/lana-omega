@@ -219,3 +219,31 @@ export async function onGuestTaskAccepted(homeCtx: EngineContext, task: TaskRow 
     // The guest update is a courtesy; the task itself must carry on.
   }
 }
+
+/** Escalón: maintenance can't do it now → the guest is told it will be taken care of first thing in the morning. Never throws. */
+export async function onGuestTaskDeclined(homeCtx: EngineContext, task: TaskRow) {
+  try {
+    const ctx = await guestHotelCtx(homeCtx, task)
+    const t = task as TaskRow & { conversation_id?: string | null; guest_lang?: string | null }
+    if (!t.conversation_id) return
+    const { data: conv } = await ctx.db.from('conversations').select('channel, guest_id, status').eq('id', t.conversation_id).maybeSingle()
+    const es = t.guest_lang === 'es'
+    const text = es
+      ? 'Lo sentimos, en este momento nuestro equipo no puede atender tu solicitud. Nos encargaremos a primera hora de la mañana. ¡Gracias por tu paciencia! 🙏'
+      : "We're sorry, our team can't see to your request right now. We'll take care of it first thing in the morning. Thank you for your patience! 🙏"
+    if (conv?.channel === 'email') {
+      if (await emailGuestUpdate(ctx, task, "The team can't see to the request right now; it will be taken care of first thing in the morning.")) await logEvent(homeCtx, task.id, 'guest_informed_morning', 'Se avisó al huésped por correo: a primera hora de la mañana')
+      return
+    }
+    if (!ctx.whatsapp || !conv || conv.channel !== 'whatsapp' || !conv.guest_id) return
+    const { data: guest } = await ctx.db.from('guests').select('phone').eq('id', conv.guest_id).maybeSingle()
+    const phone = String(guest?.phone ?? '')
+    if (!/^\d{8,}$/.test(phone)) return
+    const sent = await sendWhatsAppMessage(ctx.whatsapp.phoneNumberId, ctx.whatsapp.credentials, phone, text)
+    if (!sent.success) return
+    await ctx.db.from('messages').insert({ tenant_id: ctx.tenantId, conversation_id: t.conversation_id, sender_type: 'lana', content: text })
+    await logEvent(homeCtx, task.id, 'guest_informed_morning', 'Se avisó al huésped: a primera hora de la mañana')
+  } catch {
+    // Courtesy message only.
+  }
+}

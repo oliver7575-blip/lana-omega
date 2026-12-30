@@ -7,6 +7,7 @@ import type { EscalationContact } from './escalation-contacts'
 import { hhmmToMinutes, zonedParts } from './tz'
 import { createGuestMaintenanceTask, nextHoursStart } from './guest-maintenance'
 import { createCleaningRequest, isCleaningKey } from './cleaning-requests'
+import { isSimpleHotel } from './simple-hotel'
 
 export interface EscalationInput {
   category: string
@@ -107,6 +108,8 @@ export async function dispatchEscalation(a: DispatchArgs): Promise<EscalationRes
     const tz = (data?.timezone as string) || 'America/Mexico_City'
     held = !isWithinHours(a.contact.hours, tz)
   }
+  // Escalón: maintenance problems always go straight to maintenance (they can say "No puedo" → guest hears "first thing in the morning").
+  if (held && a.contact.key === 'maintenance' && (await isSimpleHotel(a.db, a.tenantId))) held = false
   // A guest's cleaning request goes through the cleaning team (room's own cleaner first, then anyone free, then
   // maintenance, then first thing in the morning) when the hotel has cleaning staff set up in the Cleaning panel.
   if (isCleaningKey(a.contact.key) && a.conversationId) {

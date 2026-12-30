@@ -224,6 +224,13 @@ export async function handleFreeTextReply(ctx: EngineContext, staff: StaffRow, t
   } else {
     await logEvent(ctx, task.id, 'staff_note', detail, meta)
   }
+  // A guest's request: what the guest needs to hear is passed on (accept / done already tell them).
+  const guestConv = (task as TaskRow & { conversation_id?: string | null }).conversation_id
+  if (guestConv && !['done', 'accept'].includes(result.intent)) {
+    const { relayStaffNoteToGuest } = await import('./escalation-replies')
+    const src = (task as TaskRow & { source_tenant_id?: string | null }).source_tenant_id || ctx.tenantId
+    if (await relayStaffNoteToGuest(ctx.db as never, src, guestConv, staff.name, text)) await logEvent(ctx, task.id, 'guest_informed', 'Se pasó al huésped lo que escribió el equipo')
+  }
   if (result.permanent && result.fact) await addPermanentFact(ctx.db, ctx.tenantId, result.subject, result.fact, staff.name)
   await sendStaffText(ctx, staff, task.id, result.reply || `Anotado #${task.task_code}, gracias ${first}`)
   return true
