@@ -6,6 +6,7 @@ import { calendarLodgify } from '@/lib/lodgify-ops'
 import { pmsForTenant } from '@/lib/pms'
 import { allowedHotels, hotelGroup } from '@/lib/hotel-group'
 import { localDate } from '@/lib/tz'
+import { omegaCalendar, usesOmegaPmsDb } from '@/lib/cleaning-omega'
 
 export const maxDuration = 60
 
@@ -28,7 +29,9 @@ export async function GET(request: Request) {
   const own = hotel.id === s.staff.tenant_id
   try {
     let c
-    if (own) {
+    if (await usesOmegaPmsDb(s.db, hotel.id)) {
+      c = await omegaCalendar(s.db, hotel.id, start, days)
+    } else if (own) {
       const cb = await cloudbedsForTenant(s.db, hotel.id)
       if (!cb) return NextResponse.json({ error: 'Cloudbeds no está conectado' }, { status: 400 })
       c = await calendar(cb, start, days)

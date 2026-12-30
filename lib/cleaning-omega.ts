@@ -95,3 +95,33 @@ export async function omegaCleanerCheckIn(db: SupabaseClient, tenantId: string, 
   await db.from('pms_reservation_events').insert({ tenant_id: tenantId, reservation_id: reservationId, event_type: 'checked_in', detail: 'Cleaner app', by_whom: by })
   return null
 }
+
+/** Calendar for the staff app on Omega's own PMS: same shape as Cloudbeds' calendar() (no prices or sources). */
+export async function omegaCalendar(db: SupabaseClient, tenantId: string, start: string, days: number) {
+  const add = (d: string, n: number) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
+  const end = add(start, days)
+  const [{ data: types }, { data: rooms }, { data: res }, { data: blocks }] = await Promise.all([
+    db.from('pms_room_types').select('id, name, sort_order').eq('tenant_id', tenantId).order('sort_order'),
+    db.from('pms_rooms').select('id, name, room_type_id, sort_order').eq('tenant_id', tenantId).eq('active', true).order('sort_order'),
+    db.from('pms_reservations').select('id, guest_name, status, check_in, check_out, pms_reservation_rooms(room_id, room_type_id)')
+      .eq('tenant_id', tenantId).in('status', ['confirmed', 'checked_in', 'checked_out']).lt('check_in', end).gt('check_out', start).limit(3000),
+    db.from('pms_blocks').select('room_id, start_date, end_date, reason').eq('tenant_id', tenantId).lt('start_date', end).gt('end_date', start),
+  ])
+  const bookings: { reservationID: string; guestName: string; status: string; roomID: string; start: string; end: string }[] = []
+  const unassigned: { reservationID: string; guestName: string; roomTypeID: string; start: string; end: string; status: string }[] = []
+  for (const r of res ?? []) {
+    for (const rr of (r.pms_reservation_rooms ?? []) as { room_id: string | null; room_type_id: string }[]) {
+      const base = { reservationID: r.id as string, guestName: r.guest_name as string, status: r.status as string, start: r.check_in as string, end: r.check_out as string }
+      if (rr.room_id) bookings.push({ ...base, roomID: rr.room_id })
+      else unassigned.push({ ...base, roomTypeID: rr.room_type_id })
+    }
+  }
+  return {
+    start,
+    days: Array.from({ length: days }, (_, i) => add(start, i)),
+    roomTypes: (types ?? []).map((t) => ({ id: t.id as string, name: t.name as string, rooms: (rooms ?? []).filter((x) => x.room_type_id === t.id).map((x) => ({ id: x.id as string, name: x.name as string })) })),
+    bookings,
+    unassigned,
+    blocks: (blocks ?? []).map((b) => ({ roomID: b.room_id as string, start: b.start_date as string, end: b.end_date as string, reason: (b.reason as string) ?? '' })),
+  }
+}
