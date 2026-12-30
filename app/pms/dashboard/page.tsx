@@ -179,7 +179,7 @@ export default function DashboardPage() {
     let line2 = ''
     const tags: { text: string; bg: string; fg: string }[] = []
     if (b.state === 'arriving' && g) line2 = `${g.nights} n · ${SOURCES[g.source] ?? g.source}${g.eta ? ` · ${g.eta}` : ''}`
-    else if (b.state === 'occupied' && g) line2 = `out ${short(g.checkOut)}`
+    else if (b.state === 'occupied' && g) line2 = `→ ${short(g.checkOut)}`
     else if (b.state === 'departing') line2 = 'leaves today'
     else if (b.state === 'turnover') { const out = d!.guests.departures.find((x) => x.room === b.name); line2 = out ? `${out.name.split(' ')[0]} out → ${(g?.name ?? b.guest ?? '').split(' ')[0]} in` : 'out + in today' }
     else if (b.state === 'free') { const n = nextFor(b.name); line2 = n ? `next: ${n.name.split(' ')[0]} ${short(n.checkIn)}` : 'ready' }
