@@ -512,9 +512,15 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
         {!r.ota_collects && (
           <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <p className="font-semibold text-white">Card payment (Stripe)</p>
+              <p className="font-semibold text-white">Card payment</p>
               {open && d.totals.balance > 0 && (<>
-                {plan && !plan.prepay_full && <button className={btnGhost} disabled={busy} onClick={() => makeLink('deposit')}>Deposit link</button>}
+                {plan && !plan.prepay_full && (() => {
+                  // The deposit still owed: the first night(s) of the stay, less what has been paid.
+                  const nightsArr = d.folio.filter((l) => l.kind === 'room' && !l.voided).sort((a, b) => String(a.night).localeCompare(String(b.night)))
+                  const dep = nightsArr.slice(0, Math.max(1, Number(plan.deposit_nights ?? 1))).reduce((t, l) => t + Number(l.amount), 0)
+                  const left = Math.round(Math.max(0, Math.min(d.totals.balance, dep - d.totals.paid - d.totals.refunded)) * 100) / 100
+                  return left > 0.004 ? <button className={btnGhost} disabled={busy} onClick={() => makeLink('deposit')}>Deposit link ({money(left)})</button> : null
+                })()}
                 <button className={btnGhost} disabled={busy} onClick={() => makeLink('balance')}>Balance link ({money(d.totals.balance)})</button>
                 <button className={`${btnGhost} ${customLink !== null ? 'border-[var(--e-5e3d8f)] text-[var(--e-5e3d8f)]' : ''}`} disabled={busy}
                   onClick={() => setCustomLink(customLink === null ? (due && due.amount > 0 ? due.amount : d.totals.balance).toFixed(2) : null)}>Other amount…</button>
