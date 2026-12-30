@@ -189,7 +189,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="esc-title">Dashboard</h1>
           <p className="mt-2 text-[13px]" style={{ color: C.mute }}>
-            {long}{wx && <> · {wx.place ? `${wx.place} ` : ''}{sky(wx.now.code).icon} {Math.round(wx.now.temp)}°</>}
+            {long}
           </p>
         </div>
         <div className="flex items-end gap-5 text-right">
@@ -210,7 +210,7 @@ export default function DashboardPage() {
             ))}
           </div>
           {/* Below the rooms: the rest */}
-          <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+          <div className="mt-3 grid gap-2.5 md:grid-cols-2 2xl:grid-cols-4">
             <Panel title="Coming up" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 14 days</span>}>
               {d.coming.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No arrivals.</p>
                 : d.coming.slice(0, 6).map((c) => (
@@ -219,6 +219,24 @@ export default function DashboardPage() {
                     {c.due && <span className="text-[11px]" style={{ color: C.yellow }}>due</span>}
                   </Row>
                 ))}
+            </Panel>
+            <Panel title="Weather" right={wx?.place ? <span className="text-[10.5px]" style={{ color: C.mute }}>{wx.place}</span> : undefined}>
+              {!wx ? <p className="text-[12.5px]" style={{ color: C.mute }}>Loading…</p> : (
+                <>
+                  <div className="flex items-center gap-2 pb-1">
+                    <span className="text-[24px] leading-none" aria-hidden>{sky(wx.now.code).icon}</span>
+                    <span><span className="text-[20px]" style={SERIF}>{Math.round(wx.now.temp)}°</span> <span className="text-[12px]" style={{ color: C.mute }}>now · {sky(wx.now.code).text}</span></span>
+                  </div>
+                  {wx.days.slice(1, 4).map((w) => (
+                    <Row key={w.date}>
+                      <span className="w-16" style={{ color: C.mute }}>{short(w.date)}</span>
+                      <span aria-hidden>{sky(w.code).icon}</span>
+                      <span>{Math.round(w.max)}° <span style={{ color: C.mute }}>/ {Math.round(w.min)}°</span></span>
+                      <span className="w-12 text-right" style={{ color: w.rain >= 40 ? '#6f9cf0' : C.mute }}>{w.rain}% 💧</span>
+                    </Row>
+                  ))}
+                </>
+              )}
             </Panel>
             <Panel title="Where bookings come from" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 30 days</span>}>
               {chanTotal === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No stays yet.</p>
