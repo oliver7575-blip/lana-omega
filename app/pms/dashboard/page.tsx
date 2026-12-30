@@ -295,7 +295,7 @@ export default function DashboardPage() {
             </Panel>
           </div>
           {/* Below the rooms: the rest */}
-          <div className="mt-3 grid gap-2.5 md:grid-cols-2 2xl:grid-cols-4">
+          <div className={`mt-3 grid gap-2.5 md:grid-cols-2 ${emp ? '' : '2xl:grid-cols-4'}`}>
             <Panel title="Coming up" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 14 days</span>}>
               {d.coming.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No arrivals.</p>
                 : d.coming.slice(0, 6).map((c) => (
@@ -305,6 +305,8 @@ export default function DashboardPage() {
                   </Row>
                 ))}
             </Panel>
+            {/* Employee: no booking sources or activity — Weather takes their place beside Coming up. */}
+            {!emp && <>
             <Panel title="Where bookings come from" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 30 days</span>}>
               {chanTotal === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No stays yet.</p>
                 : Object.entries(d.channels).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
@@ -320,6 +322,7 @@ export default function DashboardPage() {
               <Row><span>Room nights</span><span>{d.activity.roomNights}</span></Row>
               {canMoney && <Row><span>Booking value</span><span>{money(d.activity.revenue)}</span></Row>}
             </Panel>
+            </>}
             <Panel title="Weather" right={wx?.place ? <span className="text-[10.5px]" style={{ color: C.mute }}>{wx.place}</span> : undefined}>
               {!wx ? <p className="text-[12.5px]" style={{ color: C.mute }}>Loading…</p> : (
                 <>
