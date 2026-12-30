@@ -1,5 +1,6 @@
 'use client'
 
+import ResPopupFrame from '@/components/pms/ResPopupFrame'
 import LiveRefresh from '@/components/LiveRefresh'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -556,7 +557,7 @@ export default function EscDashboard({ forceView }: { forceView?: 'cleaning' } =
               <a href={`/pms/reservations/${popupId}`} className="text-navy/60 no-underline hover:text-navy">Open full page ↗</a>
               <button onClick={() => { setPopupId(null); load() }} className="rounded px-2 py-0.5 text-[16px] leading-none text-navy/70 hover:bg-white/10" aria-label="Close">×</button>
             </div>
-            <iframe src={`/pms/reservations/${popupId}/popup`} title="Reservation" className="min-h-0 w-full flex-1 border-0" />
+            <ResPopupFrame key={popupId} id={popupId} />
           </div>
         </div>
       )}
