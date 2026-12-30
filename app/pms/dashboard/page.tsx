@@ -24,7 +24,7 @@ interface Dash {
 }
 interface TmrArr { id: string; name: string; room: string; nights: number; source: string; eta: string | null; balance: number; checkin: string }
 interface Waiting { id: string; channel: string; name: string; preview: string; since: string; reason: 'escalation' | 'handed_over' }
-interface CleanRoom { id: string; name: string; need: 'checkout' | 'full' | 'half' | 'none'; doneToday: boolean; declinedToday: boolean; clean: boolean; occupancy: string; arrival: unknown; cleaners: string[]; requests: { id: string; summary: string }[] }
+interface CleanRoom { statusAt?: string | null; statusBy?: string | null; stay?: { guestName: string } | null; id: string; name: string; need: 'checkout' | 'full' | 'half' | 'none'; doneToday: boolean; declinedToday: boolean; clean: boolean; occupancy: string; arrival: unknown; cleaners: string[]; requests: { id: string; summary: string }[] }
 interface Weather { now: { temp: number; code: number }; days: { date: string; code: number; max: number; min: number; rain: number }[]; place?: string }
 interface Cash { totals: { room: Record<string, number>; bar: Record<string, number>; ota: Record<string, number>; all: Record<string, number> } }
 
@@ -72,6 +72,13 @@ export default function DashboardPage() {
   const [note, setNote] = useState<Record<string, string>>({})
   const [waiting, setWaiting] = useState<{ list: Waiting[]; total: number } | null>(null)
   const [cleaning, setCleaning] = useState<CleanRoom[] | null>(null)
+  // Hotel / Cleaning switch (remembered per browser).
+  const [view, setViewState] = useState<'hotel' | 'cleaning'>('hotel')
+  useEffect(() => { try { if (localStorage.getItem('esc-dash-view') === 'cleaning') setViewState('cleaning') } catch {} }, [])
+  const setView = (v: 'hotel' | 'cleaning') => { setViewState(v); try { localStorage.setItem('esc-dash-view', v) } catch {} }
+  const [cleanExtra, setCleanExtra] = useState<{ events: { id: string; room_name: string | null; event_type: string; detail: string | null; created_at: string }[]; workToday: { name: string; room_check: number; half: number; full: number; request: number }[]; otherRequests: { id: string; summary: string; room_name?: string | null }[] } | null>(null)
+  const [markRoom, setMarkRoom] = useState<CleanRoom | null>(null)
+  const [marking, setMarking] = useState(false)
   // Escalations: a reminder popup once each time the Dashboard opens (not on every live refresh).
   const [escPop, setEscPop] = useState(false)
   const escShown = useRef(false)
@@ -98,7 +105,7 @@ export default function DashboardPage() {
       const r = await fetch(`/api/pms/reports/payments?from=${dash.today}&to=${dash.today}&bar=1`)
       if (r.ok) { setCash(await r.json()); setCanMoney(true) } else setCanMoney(false)
       fetch('/api/pms/dashboard/messages').then((x) => (x.ok ? x.json() : null)).then((j) => setWaiting(j ? { list: j.waiting ?? [], total: j.total ?? 0 } : null)).catch(() => {})
-      fetch('/api/cleaning').then((x) => (x.ok ? x.json() : null)).then((j) => setCleaning(j?.rooms ?? null)).catch(() => {})
+      fetch('/api/cleaning').then((x) => (x.ok ? x.json() : null)).then((j) => { setCleaning(j?.rooms ?? null); setCleanExtra(j ? { events: j.events ?? [], workToday: j.workToday ?? [], otherRequests: j.otherRequests ?? [] } : null) }).catch(() => {})
     } catch (e) { setErr((e as Error).message) }
   }, [])
   useEffect(() => { load() }, [load]) // then LiveRefresh keeps it fresh (changes + every 30 s while visible)
@@ -220,6 +227,109 @@ export default function DashboardPage() {
       : <div key={b.id}>{inner}</div>
   }
 
+  // ── Cleaning view: the same 8 rooms, coloured by cleaning state; click a room to mark it ready ──
+  async function markClean(r: CleanRoom, action: 'clean' | 'dirty') {
+    setMarking(true)
+    const res = await fetch(`/api/cleaning/rooms/${r.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })
+    const j = await res.json().catch(() => ({}))
+    setMarking(false); setMarkRoom(null)
+    setPopNote(res.ok ? (action === 'clean' ? `${r.name} is clean and ready` : `${r.name} needs cleaning`) : j.error ?? 'Could not save')
+    load()
+  }
+  const CL = {
+    red: { bg: '#4a2433', edge: '#f07a90', label: 'Full clean' },
+    yellow: { bg: '#4a3b1c', edge: '#e6b84f', label: 'Half clean' },
+    green: { bg: '#1f3a33', edge: '#5fbf95', label: 'Ready' },
+  }
+  const cleanColor = (r: CleanRoom): keyof typeof CL => {
+    const pending = !r.clean || (r.need !== 'none' && !r.doneToday)
+    if (!pending) return 'green'
+    return r.need === 'half' ? 'yellow' : 'red'
+  }
+  const hhmm = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' }) : '')
+  const who = (x?: string | null) => (x ? x.split('@')[0].split(' ')[0] : '')
+  const arrByRoom = new Map(d.guests.arrivals.map((a) => [a.room, a]))
+  const depByRoom = new Map(d.guests.departures.map((a) => [a.room, a]))
+  const cRooms = cleaning ?? []
+  const cReady = cRooms.filter((r) => cleanColor(r) === 'green').length
+  const cFull = cRooms.filter((r) => cleanColor(r) === 'red').length
+  const cHalf = cRooms.filter((r) => cleanColor(r) === 'yellow').length
+  const beforeArr = cRooms.filter((r) => arrByRoom.has(r.name) && arrByRoom.get(r.name)!.status !== 'checked_in' && cleanColor(r) !== 'green')
+    .sort((a, b) => (arrByRoom.get(a.name)!.eta ?? '99').localeCompare(arrByRoom.get(b.name)!.eta ?? '99'))
+  const reqs = [
+    ...cRooms.flatMap((r) => r.requests.map((q) => ({ id: q.id, summary: q.summary, room: r.name }))),
+    ...(cleanExtra?.otherRequests ?? []).map((q) => ({ id: q.id, summary: q.summary, room: q.room_name ?? '' })),
+  ]
+  const dayStartMs = Date.parse(`${d.today}T06:00:00Z`)
+  const events = (cleanExtra?.events ?? []).filter((e) => Date.parse(e.created_at) >= dayStartMs).slice(0, 8)
+  const work = (cleanExtra?.workToday ?? []).map((w) => ({ name: w.name, n: w.full + w.half + w.room_check, req: w.request })).filter((w) => w.n + w.req > 0)
+  const cleanTile = (r: CleanRoom) => {
+    const c = CL[cleanColor(r)]
+    const a = arrByRoom.get(r.name), dep = depByRoom.get(r.name)
+    const line = cleanColor(r) === 'green'
+      ? (r.statusAt && Date.parse(r.statusAt) >= dayStartMs ? `${who(r.statusBy)} · ${hhmm(r.statusAt)}` : 'Clean')
+      : dep ? (r.occupancy === 'checked_out' || r.occupancy === 'turnover' ? 'Checked out' : 'Leaves today') : r.stay ? 'Guest in house' : 'Empty'
+    return (
+      <button key={r.id} onClick={() => setMarkRoom(r)} className="flex min-h-[96px] flex-col rounded p-3 text-left hover:brightness-110 xl:min-h-[132px]" style={{ background: c.bg, borderLeft: `4px solid ${c.edge}` }}>
+        <span className="flex w-full items-start justify-between gap-1">
+          <span className="text-[26px] leading-none" style={SERIF}>{r.name.replace(/^Room\s*/i, '')}</span>
+          <span className="text-[10.5px]" style={{ color: C.faint }}>{c.label}</span>
+        </span>
+        <span className="mt-2 truncate text-[13px]">{r.stay?.guestName ?? (a ? a.name : '\u00a0')}</span>
+        <span className="truncate text-[11px]" style={{ color: C.soft }}>{line}</span>
+        <span className="mt-auto flex flex-wrap gap-1 pt-1.5">
+          {a && a.status !== 'checked_in' && <span className="rounded px-1.5 text-[10px]" style={{ background: C.yellow, color: '#3a2a00' }}>arrival {a.eta ?? 'today'}</span>}
+          {r.requests.length > 0 && <span className="rounded px-1.5 text-[10px]" style={{ background: '#2a2242', color: C.faint }}>request</span>}
+        </span>
+      </button>
+    )
+  }
+  const cleanLeft = (
+    <>
+      {cleaning === null ? <p className="text-[13px]" style={{ color: C.mute }}>Loading rooms…</p>
+        : <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{cRooms.map(cleanTile)}</div>}
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]" style={{ color: C.mute }}>
+        {Object.values(CL).map((c) => <span key={c.label} className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c.edge }} />{c.label}</span>)}
+        <span>· Click a room to mark it ready</span>
+      </div>
+      <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+        <Panel title={`Progress · ${cReady} / ${cRooms.length}`}>
+          <div className="my-1 h-1.5 rounded-full" style={{ background: C.line }}><div className="h-1.5 rounded-full" style={{ width: `${cRooms.length ? Math.round((cReady / cRooms.length) * 100) : 0}%`, background: '#5fbf95' }} /></div>
+          <p className="text-[12px]" style={{ color: C.soft }}>{cFull + cHalf === 0 ? 'Everything is ready ✓' : `${cFull} full · ${cHalf} half left`}</p>
+        </Panel>
+        <Panel title="Who cleaned today">
+          {work.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>Nothing yet.</p>
+            : work.map((w) => <Row key={w.name}><span>{w.name}</span><span style={{ color: C.mute }}>{w.n} room{w.n === 1 ? '' : 's'}{w.req ? ` · ${w.req} req` : ''}</span></Row>)}
+        </Panel>
+        <Panel title="Tomorrow">
+          {!tm ? null : <>
+            <Row><span>Arrivals</span><span>{tm.arrivals.length}</span></Row>
+            <Row><span>Check-outs</span><span>{tm.departures.length}</span></Row>
+            {tm.arrivals.length > 0 && <p className="pt-1 text-[10.5px]" style={{ color: C.mute }}>Prepare: {tm.arrivals.map((a) => a.room).join(', ')}</p>}
+          </>}
+        </Panel>
+      </div>
+    </>
+  )
+  const cleanRight = (
+    <>
+      <Panel title={`Before arrivals${beforeArr.length ? ` · ${beforeArr.length}` : ''}`} accent={beforeArr.length ? '#f07a90' : undefined}>
+        {beforeArr.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>Every arriving room is ready ✓</p>
+          : beforeArr.map((r) => { const a = arrByRoom.get(r.name)!; return (
+            <Row key={r.id} onClick={() => setMarkRoom(r)}><span className="min-w-0 truncate">{r.name} · {a.name}</span><span style={{ color: '#ff8a7a' }}>{a.eta ?? 'today'}</span></Row>
+          ) })}
+      </Panel>
+      <Panel title={`Guest requests${reqs.length ? ` · ${reqs.length}` : ''}`}>
+        {reqs.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>No open requests.</p>
+          : reqs.map((q) => <Row key={q.id}><span className="min-w-0 truncate">{q.room ? `${q.room} · ` : ''}{q.summary}</span></Row>)}
+      </Panel>
+      <Panel title="Today's cleaning">
+        {events.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>Nothing yet today.</p>
+          : events.map((e) => <Row key={e.id}><span className="min-w-0 truncate"><span style={{ color: C.mute }}>{hhmm(e.created_at)}</span> {e.room_name ? `${e.room_name} · ` : ''}{e.detail ?? e.event_type}</span></Row>)}
+      </Panel>
+    </>
+  )
+
   return (
     <div className="w-full" style={{ color: C.text }}>
       <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'room_cleaning', 'escalations', 'pms_checkins', 'conversations', 'cleaning_tasks']} onChange={load} pollMs={30000} />
@@ -231,6 +341,11 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="flex items-end gap-5 text-right">
+          <div role="group" aria-label="Dashboard view" className="flex self-center rounded p-0.5 text-[12px]" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+            {(['hotel', 'cleaning'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className="rounded px-2.5 py-0.5 font-medium" style={view === v ? { background: C.yellow, color: '#2a2000' } : { color: C.soft }}>{v === 'hotel' ? 'Hotel' : 'Cleaning'}</button>
+            ))}
+          </div>
           <Link href="/pos" className="self-center rounded px-2.5 py-1 text-[12px] font-medium no-underline hover:brightness-110" style={{ background: C.yellow, color: '#2a2000' }}>🍹 Bar POS</Link>
           {[[d.totals.arrivals, 'arriving'], [d.totals.departures, 'leaving'], [d.totals.stayovers, 'staying']].map(([n, l]) => (
             <div key={String(l)}><div className="text-[24px] leading-none" style={SERIF}>{n}</div><div className="mt-1 text-[11.5px]" style={{ color: C.mute }}>{l}</div></div>
@@ -241,7 +356,7 @@ export default function DashboardPage() {
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(260px,1.25fr)]">
         {/* Rooms: the main thing */}
-        <div className="min-w-0 max-xl:order-2">
+        <div className="min-w-0 max-xl:order-2">{view === 'cleaning' ? cleanLeft : <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{d.board.map(tile)}</div>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]" style={{ color: C.mute }}>
             {['arriving', 'occupied', 'checked_in', 'departing', 'turnover', 'free'].map((k) => (
@@ -348,12 +463,12 @@ export default function DashboardPage() {
               )}
             </Panel>
           </div>
-        </div>
+        </>}</div>
 
         {/* The whole right-hand column: open bar tabs and to do */}
         <div className="flex min-w-0 flex-col gap-2.5 max-xl:order-1">
           {/* Open bar tabs: the quick overview of the bar, with today's takings and a way into the POS. */}
-          <Panel title={`Open bar tabs${barTabs.length ? ` · ${barTabs.length}` : ''}`} accent={C.amber} right={barTabs.length ? <span className="text-[13px]" style={SERIF}>{money(barOpen)}</span> : undefined}>
+          {view === 'cleaning' ? cleanRight : <Panel title={`Open bar tabs${barTabs.length ? ` · ${barTabs.length}` : ''}`} accent={C.amber} right={barTabs.length ? <span className="text-[13px]" style={SERIF}>{money(barOpen)}</span> : undefined}>
             {barTabs.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>No open tabs.</p>
               : <div>{barTabs.slice(0, 12).map((t) => (
                 <Row key={t.id} href="/pos">
@@ -369,7 +484,7 @@ export default function DashboardPage() {
               <span style={{ color: C.mute }}>Paid today · rooms {canMoney ? money(roomsToday) : '—'} · bar {money(canMoney ? barToday : d.bar.paidToday)}</span>
               <Link href="/pos" className="shrink-0 no-underline" style={{ color: C.amber }}>＋ New order →</Link>
             </div>
-          </Panel>
+          </Panel>}
           <Panel title={`To do${todo.length ? ` · ${todo.length}` : ''}`} accent={C.yellow}>
             {todo.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>All clear ✓</p>
               : <div>{todo.map((t) => <Row key={t.key} onClick={t.onClick} href={t.href}><span className="min-w-0 truncate">{t.label}</span>{t.right}</Row>)}</div>}
@@ -377,6 +492,24 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {markRoom && (() => {
+        const r = markRoom
+        const ready = cleanColor(r) === 'green'
+        return (
+          <div className="fixed inset-0 z-[95] flex items-start justify-center bg-black/50 p-4 pt-[15vh]" onClick={() => setMarkRoom(null)}>
+            <div role="dialog" aria-modal="true" aria-label={r.name} className="w-full max-w-[360px] rounded p-4 shadow-2xl" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.text }} onClick={(e) => e.stopPropagation()}>
+              <p className="text-[18px]" style={SERIF}>{r.name}</p>
+              <p className="mt-0.5 text-[12px]" style={{ color: C.mute }}>{CL[cleanColor(r)].label}{r.stay ? ` · ${r.stay.guestName}` : ''}</p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setMarkRoom(null)} className="rounded px-3 py-1.5 text-[12.5px]" style={{ border: `1px solid ${C.line}`, color: C.soft }}>Cancel</button>
+                {ready
+                  ? <button type="button" disabled={marking} onClick={() => markClean(r, 'dirty')} className="rounded px-3 py-1.5 text-[12.5px] font-semibold disabled:opacity-50" style={{ background: '#4a2433', color: '#ffd0d8' }}>{marking ? 'Saving…' : 'Needs cleaning'}</button>
+                  : <button type="button" disabled={marking} onClick={() => markClean(r, 'clean')} className="rounded px-3 py-1.5 text-[12.5px] font-semibold disabled:opacity-50" style={{ background: '#5fbf95', color: '#0e2a20' }}>{marking ? 'Saving…' : '✓ Clean & ready'}</button>}
+              </div>
+            </div>
+          </div>
+        )
+      })()}
       {escPop && escs.length > 0 && (
         <div className="fixed inset-0 z-[95] flex items-start justify-center bg-black/50 p-4 pt-[12vh]" onClick={() => setEscPop(false)}>
           <div role="dialog" aria-modal="true" aria-label="Escalations waiting" className="w-full max-w-[440px] rounded p-4 shadow-2xl" style={{ background: C.panel, border: '1px solid #ef4d3f', color: C.text }} onClick={(e) => e.stopPropagation()}>

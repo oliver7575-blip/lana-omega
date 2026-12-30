@@ -146,7 +146,9 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     const q = request.nextUrl.searchParams
     const mxToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
     const mxYesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date(Date.now() - 86400000))
-    const dashRead = isGet && (path === '/api/cleaning'
+    // …and mark a room clean / needing cleaning from the Dashboard's Cleaning view.
+    const dashMark = request.method === 'POST' && /^\/api\/cleaning\/rooms\/[^/]+$/.test(path)
+    const dashRead = dashMark || isGet && (path === '/api/cleaning'
       || (path === '/api/pms/reports/payments' && q.get('from') === q.get('to') && [mxToday, mxYesterday].includes(q.get('from') ?? '')))
     if (!dashRead && (setupWrite || apis.some(under))) {
       return NextResponse.json({ error: 'Not available for Employee accounts.' }, { status: 403 })
