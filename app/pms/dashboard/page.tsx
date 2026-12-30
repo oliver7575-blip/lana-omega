@@ -118,6 +118,12 @@ export default function DashboardPage() {
   }, [load])
   useEffect(() => { if (!popNote) return; const t = setTimeout(() => setPopNote(null), 6000); return () => clearTimeout(t) }, [popNote])
   useEffect(() => {
+    if (!escPop) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setEscPop(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [escPop])
+  useEffect(() => {
     if (!popupId) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPopupId(null); load() } }
     window.addEventListener('keydown', onKey)
