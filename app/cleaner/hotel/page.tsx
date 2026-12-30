@@ -265,7 +265,7 @@ export default function CleanerHotelPage() {
   }
 
   return (
-    <main className="cleaner-app min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+    <main className="cleaner-app keep-white min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-md">
         <div className="flex items-center justify-between">
           <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{data?.hotelLabel ?? data?.hotel ?? ''} · {data?.roleLabel ?? (data?.canPick === false ? 'Mantenimiento' : 'Limpieza')}{data ? ` · ${data.staff.name.split(' ')[0]}` : ''}</p>

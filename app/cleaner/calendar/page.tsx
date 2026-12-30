@@ -68,7 +68,7 @@ export default function CleanerCalendarPage() {
   const hotels = meta?.hotels ?? []
   const esc = useEscalon()
   return (
-    <main className="cleaner-app min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
+    <main className="cleaner-app keep-white min-h-screen bg-[#0b1633] px-4 pb-16 pt-6 text-[#eaf0fb]">
       <div className="mx-auto max-w-3xl">
         <div className="flex items-center justify-between">
           <p className="text-[13px] uppercase tracking-[.18em] text-[#9fb3dc]">{meta?.header ?? 'Calendario'}</p>
