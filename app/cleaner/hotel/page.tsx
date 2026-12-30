@@ -220,7 +220,7 @@ export default function CleanerHotelPage() {
   // Soirée rooms as "#4" in red; sister hotels (Lalo) keep the house name written out.
   const roomLabel = (room: string, own: boolean) => {
     if (!own || /unassigned|^—$/.test(room)) return <span className="text-[#cfdcff]">{room.replace('(unassigned)', '(sin asignar)')}</span>
-    return <span className="font-bold text-[#ff6b6b]">{room.split(/,\s*/).map((r) => `#${r}`).join(', ')}</span>
+    return <span className="font-bold text-[#ff6b6b]">{room.split(/,\s*/).map((r) => `#${r.replace(/^Room\s*/i, '')}`).join(', ')}</span>
   }
 
   const card = (label: string, value: string | number, color: string) => (
@@ -241,7 +241,7 @@ export default function CleanerHotelPage() {
         className={`relative rounded-xl border-2 px-3 py-2.5 text-left ${data?.canPick === false && !simple ? 'cursor-default' : 'active:scale-[.98]'} ${COLOR[c].box} ${r.mine ? '!border-white ring-2 ring-white/60' : taken ? 'border-dashed opacity-80' : ''}`}
       >
         <div className="flex items-center justify-between">
-          <p className={`font-bold text-white ${r.hotelTenantId ? 'text-[15px] leading-tight' : 'text-[20px]'}`}>{r.hotelTenantId ? r.name : `#${r.name}`}</p>
+          <p className={`font-bold text-white ${r.hotelTenantId ? 'text-[15px] leading-tight' : 'text-[20px]'}`}>{r.hotelTenantId ? r.name : `#${r.name.replace(/^Room\s*/i, '')}`}</p>
           <span className={`h-3 w-3 rounded-full ${COLOR[c].dot}`} />
         </div>
         <p className="text-[12px] text-[#eaf0fb]">{COLOR[c].label}</p>
@@ -414,7 +414,7 @@ export default function CleanerHotelPage() {
           <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 sm:items-center" onClick={() => setOpenRoom(null)}>
             <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-[#0d1424] p-4" onClick={(e) => e.stopPropagation()}>
               <p className="text-[13px] text-[#9fb3dc]">{COLOR[roomColor(r)].label} · {OCC[r.occupancy] ?? r.occupancy}</p>
-              <p className="mt-1 text-[20px] font-bold text-white">Habitación {r.name}</p>
+              <p className="mt-1 text-[20px] font-bold text-white">Habitación {r.name.replace(/^Room\s*/i, '')}</p>
               {r.guest && <p className="text-[14px] text-[#cfdcff]">{r.guest}</p>}
               {done ? (
                 <p className="mt-3 rounded-xl bg-emerald-500/15 px-3 py-3 text-[15px] text-emerald-200">✓ Ya está limpia y lista.</p>

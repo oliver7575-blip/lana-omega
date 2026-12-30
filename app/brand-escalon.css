@@ -449,3 +449,5 @@ html[data-brand='escalon'] .cleaner-app .text-\[\#a9c6ff\]{color:rgb(201 184 255
 html[data-brand='escalon'] .cleaner-app .text-\[\#cfdcff\]{color:rgb(201 195 214 / 1)!important}
 html[data-brand='escalon'] .cleaner-app .text-\[\#eaf0fb\]{color:rgb(236 235 242 / 1)!important}
 html[data-brand='escalon'] .cleaner-app{background:#1d1730!important}
+/* The cleaner pages run on the light base, whose theme darkens .text-white — keep white text white here. */
+html[data-brand='escalon'] .cleaner-app .text-white{color:#fff!important}

@@ -350,7 +350,7 @@ function UpcomingList({ onMeta }: { onMeta: (header?: string) => void }) {
   if (!cal) return <p className="mt-6 text-center text-[#cfdcff]">Cargando…</p>
   const nights = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000)
   const stays = [
-    ...cal.bookings.map((b) => ({ id: b.reservationID + b.roomID, guest: b.guestName, room: `#${roomName.get(b.roomID) ?? '?'}`, start: b.start, end: b.end, status: b.status })),
+    ...cal.bookings.map((b) => ({ id: b.reservationID + b.roomID, guest: b.guestName, room: `#${(roomName.get(b.roomID) ?? '?').replace(/^Room\s*/i, '')}`, start: b.start, end: b.end, status: b.status })),
     ...cal.unassigned.map((u) => ({ id: u.reservationID, guest: u.guestName, room: typeName.get(u.roomTypeID) ?? 'Sin habitación', start: u.start, end: u.end, status: u.status })),
   ].filter((x) => x.start >= cal.today && x.status !== 'checked_out').sort((a, b) => a.start.localeCompare(b.start) || a.room.localeCompare(b.room))
   const days = [...new Set(stays.map((x) => x.start))]
