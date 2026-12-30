@@ -466,9 +466,6 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
           )}
         </section>
 
-        <InvoicesPanel reservationId={r.id} guest={{ name: r.guest_name, email: r.guest_email }} />
-        <FacturaLinkPanel reservationId={r.id} guestEmail={r.guest_email} country={r.guest_country} />
-
         {r.source === 'direct' && (
           <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
             <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -534,6 +531,9 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
             )}
           </section>
         )}
+
+        <InvoicesPanel reservationId={r.id} guest={{ name: r.guest_name, email: r.guest_email }} />
+        <FacturaLinkPanel reservationId={r.id} guestEmail={r.guest_email} country={r.guest_country} />
 
         <section className="rounded-lg border border-line bg-surface/40 p-3 text-[12px] lg:col-span-2">
           <p className="mb-1 font-semibold text-white">History</p>
