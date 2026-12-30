@@ -214,6 +214,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="flex items-end gap-5 text-right">
+          <Link href="/pos" className="self-center rounded px-2.5 py-1 text-[12px] font-medium no-underline hover:brightness-110" style={{ background: C.yellow, color: '#2a2000' }}>🍹 Bar POS</Link>
           {[[d.totals.arrivals, 'arriving'], [d.totals.departures, 'leaving'], [d.totals.stayovers, 'staying']].map(([n, l]) => (
             <div key={String(l)}><div className="text-[24px] leading-none" style={SERIF}>{n}</div><div className="mt-1 text-[11.5px]" style={{ color: C.mute }}>{l}</div></div>
           ))}
