@@ -343,7 +343,13 @@ export default function EscDashboard({ forceView }: { forceView?: 'cleaning' } =
       <LiveRefresh tables={['pms_reservations', 'pms_reservation_rooms', 'pms_blocks', 'room_cleaning', 'escalations', 'pms_checkins', 'conversations', 'cleaning_tasks']} onChange={load} pollMs={30000} />
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="esc-title">{forceView ? 'Cleaning' : 'Dashboard'}</h1>
+          {forceView ? (
+            // Same Maintenance / Cleaning toggle as the Maintenance page.
+            <div role="group" aria-label="Maintenance or cleaning" className="inline-flex rounded p-0.5 text-[15px]" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+              <Link href="/maintenance" className="rounded px-4 py-1.5 font-medium no-underline hover:brightness-125" style={{ color: C.soft }}>🔧 Maintenance</Link>
+              <span aria-current="page" className="rounded px-4 py-1.5 font-semibold" style={{ background: '#5fbf95', color: '#0e2a20' }}>🧹 Cleaning</span>
+            </div>
+          ) : <h1 className="esc-title">Dashboard</h1>}
           <p className="mt-2 text-[13px]" style={{ color: C.mute }}>
             {long}
           </p>
