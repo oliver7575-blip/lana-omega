@@ -209,14 +209,41 @@ export default function DashboardPage() {
               <span key={k} className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: STATE[k].bg, border: STATE[k].dashed ? `1px dashed ${C.line}` : undefined }} />{STATE[k].label}</span>
             ))}
           </div>
+          {/* Below the rooms: the rest */}
+          <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+            <Panel title="Coming up" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 14 days</span>}>
+              {d.coming.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No arrivals.</p>
+                : d.coming.slice(0, 6).map((c) => (
+                  <Row key={c.id} onClick={() => setPopupId(c.id)}>
+                    <span className="min-w-0 truncate"><span style={{ color: C.mute }}>{short(c.checkIn)}</span> · {c.name} · {c.nights} n</span>
+                    {c.due && <span className="text-[11px]" style={{ color: C.yellow }}>due</span>}
+                  </Row>
+                ))}
+            </Panel>
+            <Panel title="Where bookings come from" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 30 days</span>}>
+              {chanTotal === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No stays yet.</p>
+                : Object.entries(d.channels).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
+                  <Row key={k}>
+                    <span className="flex items-center gap-1.5"><i className="inline-block h-2 w-2 rounded-sm" style={{ background: CHAN[k] ?? CHAN.other }} />{SOURCES[k] ?? k}</span>
+                    <span style={{ color: C.mute }}>{n} · {Math.round((n / chanTotal) * 100)}%</span>
+                  </Row>
+                ))}
+            </Panel>
+            <Panel title="Today's activity">
+              <Row><span>Booked today</span><span>{d.activity.booked}</span></Row>
+              <Row><span>Cancelled</span><span>{d.activity.cancelled}</span></Row>
+              <Row><span>Room nights</span><span>{d.activity.roomNights}</span></Row>
+              {canMoney && <Row><span>Booking value</span><span>{money(d.activity.revenue)}</span></Row>}
+            </Panel>
+          </div>
         </div>
 
-        {/* Beside the rooms: open bar tabs, to do, tonight */}
+        {/* The whole right-hand column: open bar tabs and to do */}
         <div className="flex min-w-0 flex-col gap-2.5 max-xl:order-1">
           {/* Open bar tabs: the quick overview of the bar, with today's takings and a way into the POS. */}
           <Panel title={`Open bar tabs${barTabs.length ? ` · ${barTabs.length}` : ''}`} accent={C.amber} right={barTabs.length ? <span className="text-[13px]" style={SERIF}>{money(barOpen)}</span> : undefined}>
             {barTabs.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>No open tabs.</p>
-              : <div>{barTabs.slice(0, 6).map((t) => (
+              : <div>{barTabs.slice(0, 12).map((t) => (
                 <Row key={t.id} href="/pos">
                   <span className="flex min-w-0 items-center gap-1.5 truncate">
                     <i className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.kind === 'room' ? C.violetDot : C.amber }} />
@@ -225,7 +252,7 @@ export default function DashboardPage() {
                   </span>
                   <span className="shrink-0 text-[14px]" style={SERIF}>{money(t.total)}</span>
                 </Row>
-              ))}{barTabs.length > 6 && <p className="pt-1 text-[11px]" style={{ color: C.mute }}>+ {barTabs.length - 6} more</p>}</div>}
+              ))}{barTabs.length > 12 && <p className="pt-1 text-[11px]" style={{ color: C.mute }}>+ {barTabs.length - 12} more</p>}</div>}
             <div className="mt-1.5 flex items-center justify-between gap-2 border-t pt-1.5 text-[11.5px]" style={{ borderColor: C.line }}>
               <span style={{ color: C.mute }}>Paid today · rooms {canMoney ? money(roomsToday) : '—'} · bar {money(canMoney ? barToday : d.bar.paidToday)}</span>
               <Link href="/pos" className="shrink-0 no-underline" style={{ color: C.amber }}>＋ New order →</Link>
@@ -235,45 +262,7 @@ export default function DashboardPage() {
             {todo.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>All clear ✓</p>
               : <div>{todo.map((t) => <Row key={t.key} onClick={t.onClick} href={t.href}><span className="min-w-0 truncate">{t.label}</span>{t.right}</Row>)}</div>}
           </Panel>
-          <Panel title="Tonight">
-            <p className="text-[26px] leading-none" style={SERIF}>{d.totals.occupied}/{d.totals.rooms} <span className="text-[12px]" style={{ color: C.mute, fontFamily: 'inherit' }}>{d.totals.pct}% · {d.totals.free} free</span></p>
-            <div className="mt-2.5 flex h-9 items-end gap-[3px]">
-              {d.next14.map((n) => (
-                <div key={n.night} className="flex-1 rounded-sm" title={`${short(n.night)}: ${n.occ}/${d.totals.rooms} rooms (${n.pct}%)`}
-                  style={{ height: `${Math.max(8, n.pct)}%`, background: n.pct ? C.violet : C.line }} />
-              ))}
-            </div>
-            <p className="mt-1 text-[10.5px]" style={{ color: C.mute }}>next 14 nights{d.avgRate ? ` · avg ${money(d.avgRate)} / night` : ''}</p>
-          </Panel>
         </div>
-      </div>
-
-      {/* Below: the rest */}
-      <div className="mt-3 grid gap-2.5 md:grid-cols-3">
-        <Panel title="Coming up" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 14 days</span>}>
-          {d.coming.length === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No arrivals.</p>
-            : d.coming.slice(0, 6).map((c) => (
-              <Row key={c.id} onClick={() => setPopupId(c.id)}>
-                <span className="min-w-0 truncate"><span style={{ color: C.mute }}>{short(c.checkIn)}</span> · {c.name} · {c.nights} n</span>
-                {c.due && <span className="text-[11px]" style={{ color: C.yellow }}>due</span>}
-              </Row>
-            ))}
-        </Panel>
-        <Panel title="Where bookings come from" right={<span className="text-[10.5px]" style={{ color: C.mute }}>next 30 days</span>}>
-          {chanTotal === 0 ? <p className="text-[12.5px]" style={{ color: C.mute }}>No stays yet.</p>
-            : Object.entries(d.channels).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
-              <Row key={k}>
-                <span className="flex items-center gap-1.5"><i className="inline-block h-2 w-2 rounded-sm" style={{ background: CHAN[k] ?? CHAN.other }} />{SOURCES[k] ?? k}</span>
-                <span style={{ color: C.mute }}>{n} · {Math.round((n / chanTotal) * 100)}%</span>
-              </Row>
-            ))}
-        </Panel>
-        <Panel title="Today's activity">
-          <Row><span>Booked today</span><span>{d.activity.booked}</span></Row>
-          <Row><span>Cancelled</span><span>{d.activity.cancelled}</span></Row>
-          <Row><span>Room nights</span><span>{d.activity.roomNights}</span></Row>
-          {canMoney && <Row><span>Booking value</span><span>{money(d.activity.revenue)}</span></Row>}
-        </Panel>
       </div>
 
       {popupId && (
