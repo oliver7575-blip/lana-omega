@@ -291,6 +291,7 @@ export default function DashboardPage() {
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]" style={{ color: C.mute }}>
         {Object.values(CL).map((c) => <span key={c.label} className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c.edge }} />{c.label}</span>)}
         <span>· Click a room to mark it ready</span>
+        <a href="/cleaner/hotel?preview=1" target="_blank" rel="noreferrer" className="ml-auto no-underline" style={{ color: C.lilac }}>Cleaner app preview ↗</a>
       </div>
       <div className="mt-3 grid gap-2.5 md:grid-cols-3">
         <Panel title={`Progress · ${cReady} / ${cRooms.length}`}>

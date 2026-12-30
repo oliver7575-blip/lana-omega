@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { cleanerSession as staffFor } from '@/lib/cleaner-session'
+import { cleanerSession as staffFor, isPreviewStaff } from '@/lib/cleaner-session'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { cleaningBoard, updateRoom, type CleaningSource } from '@/lib/cleaning'
 import { addDays, checkIn, dashList } from '@/lib/cloudbeds-ops'
@@ -163,6 +163,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const s = await staffFor()
   if (!s) return NextResponse.json({ error: 'Tu cuenta no está activa. Habla con la administración.' }, { status: 401 })
+  if (isPreviewStaff(s.staff)) return NextResponse.json({ error: 'Vista previa: aquí no se guarda nada.' }, { status: 403 })
   const { db, staff } = s
   const body = (await request.json().catch(() => ({}))) as { action?: string; roomId?: string; roomName?: string; requestId?: string; reservationId?: string; kind?: string; taskId?: string; requestedBy?: string; need?: string; clean?: boolean; hotelTenantId?: string; note?: string; checklist?: string }
 

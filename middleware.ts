@@ -199,6 +199,12 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     url.pathname = '/cleaner/hotel' // the cleaner's day starts on Hotel hoy (picking rooms)
     return NextResponse.redirect(url)
   }
+  // Panel staff can't open the cleaner pages — except to preview them (?preview=1, remembered for an hour).
+  const cleanerPreview = request.nextUrl.searchParams.get('preview') === '1' || request.cookies.get('cleaner_preview')?.value === '1'
+  if (user && !isCleaner && isCleanerArea && !isCleanerLogin && cleanerPreview) {
+    if (request.nextUrl.searchParams.get('preview') === '1') supabaseResponse.cookies.set('cleaner_preview', '1', { path: '/', maxAge: 3600, sameSite: 'lax' })
+    return supabaseResponse
+  }
   // Panel staff can't open the cleaner pages.
   if (user && !isCleaner && isCleanerArea && !isCleanerLogin) {
     const url = request.nextUrl.clone()
