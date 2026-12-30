@@ -16,7 +16,7 @@ interface Dash {
   avgRate: number | null
   channels: Record<string, number>
   coming: { id: string; code: string; name: string; checkIn: string; nights: number; room: string; source: string; due: boolean }[]
-  bar: { openTabs: number; paidToday: number }
+  bar: { openTabs: number; paidToday: number; tabs?: { id: string; kind: 'table' | 'room'; slot: number; guest: string | null; label: string | null; openedAt: string | null; items: number; total: number }[] }
   checkins: { id: string; code: string; name: string; checkIn: string; room: string; status: 'done' | 'opened' | 'sent' | 'not_sent'; checkedIn: boolean }[]
   board: { id: string; name: string; state: 'occupied' | 'arriving' | 'departing' | 'turnover' | 'blocked' | 'free'; guest: string | null; reservationId: string | null; clean: string | null }[]
 }
@@ -26,7 +26,7 @@ interface Cash { totals: { room: Record<string, number>; bar: Record<string, num
 // Escalón's dashboard: the 8 rooms are the main thing (B · "room board first"), the to-dos and numbers sit beside them.
 const C = {
   page: '#1d1730', panel: '#272039', line: '#3b3152', text: '#ecebf2', mute: '#8a8597', soft: '#a29db0', faint: '#c9c3d6',
-  yellow: '#f2c94c', violet: '#7867ad', lilac: '#b9a8e4',
+  yellow: '#f2c94c', violet: '#7867ad', lilac: '#b9a8e4', amber: '#e6b84f', violetDot: '#a98bf0',
 }
 const SERIF = { fontFamily: "var(--font-esc-display, Georgia, 'Times New Roman', serif)" }
 const STATE: Record<string, { bg: string; label: string; dashed?: boolean }> = {
@@ -145,6 +145,8 @@ export default function DashboardPage() {
 
   const roomsToday = sum(cash?.totals.room)
   const barToday = sum(cash?.totals.bar)
+  const barTabs = d.bar.tabs ?? []
+  const barOpen = barTabs.reduce((n, t) => n + t.total, 0)
   const chanTotal = Object.values(d.channels).reduce((s, n) => s + n, 0)
   const nextFor = (room: string) => d.coming.find((c) => c.room === room)
 
@@ -209,8 +211,26 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Beside the rooms: to do, tonight, money */}
+        {/* Beside the rooms: open bar tabs, to do, tonight */}
         <div className="flex min-w-0 flex-col gap-2.5 max-xl:order-1">
+          {/* Open bar tabs: the quick overview of the bar, with today's takings and a way into the POS. */}
+          <Panel title={`Open bar tabs${barTabs.length ? ` · ${barTabs.length}` : ''}`} accent={C.amber} right={barTabs.length ? <span className="text-[13px]" style={SERIF}>{money(barOpen)}</span> : undefined}>
+            {barTabs.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>No open tabs.</p>
+              : <div>{barTabs.slice(0, 6).map((t) => (
+                <Row key={t.id} href="/pos">
+                  <span className="flex min-w-0 items-center gap-1.5 truncate">
+                    <i className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.kind === 'room' ? C.violetDot : C.amber }} />
+                    {t.kind === 'room' ? (t.label ?? `Room ${t.slot}`) : `Table ${t.slot}`}
+                    {t.guest && <span className="truncate" style={{ color: C.mute }}>· {t.guest}</span>}
+                  </span>
+                  <span className="shrink-0 text-[14px]" style={SERIF}>{money(t.total)}</span>
+                </Row>
+              ))}{barTabs.length > 6 && <p className="pt-1 text-[11px]" style={{ color: C.mute }}>+ {barTabs.length - 6} more</p>}</div>}
+            <div className="mt-1.5 flex items-center justify-between gap-2 border-t pt-1.5 text-[11.5px]" style={{ borderColor: C.line }}>
+              <span style={{ color: C.mute }}>Paid today · rooms {canMoney ? money(roomsToday) : '—'} · bar {money(canMoney ? barToday : d.bar.paidToday)}</span>
+              <Link href="/pos" className="shrink-0 no-underline" style={{ color: C.amber }}>＋ New order →</Link>
+            </div>
+          </Panel>
           <Panel title={`To do${todo.length ? ` · ${todo.length}` : ''}`} accent={C.yellow}>
             {todo.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>All clear ✓</p>
               : <div>{todo.map((t) => <Row key={t.key} onClick={t.onClick} href={t.href}><span className="min-w-0 truncate">{t.label}</span>{t.right}</Row>)}</div>}
@@ -224,11 +244,6 @@ export default function DashboardPage() {
               ))}
             </div>
             <p className="mt-1 text-[10.5px]" style={{ color: C.mute }}>next 14 nights{d.avgRate ? ` · avg ${money(d.avgRate)} / night` : ''}</p>
-          </Panel>
-          <Panel title="Money today">
-            <Row><span>Rooms</span><span className="text-[15px]" style={SERIF}>{canMoney ? money(roomsToday) : '—'}</span></Row>
-            <Row><span>Bar</span><span className="text-[15px]" style={SERIF}>{money(canMoney ? barToday : d.bar.paidToday)}</span></Row>
-            <Row href="/pos"><span>Open bar tabs →</span><span className="text-[15px]" style={SERIF}>{d.bar.openTabs}</span></Row>
           </Panel>
         </div>
       </div>

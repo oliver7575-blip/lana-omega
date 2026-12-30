@@ -35,7 +35,7 @@ export async function GET() {
     db.from('escalations').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('status', 'new'),
     db.from('payment_requests').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', ['needs_review', 'paid_unverified']),
     db.from('maintenance_tasks').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('priority', 'urgent').not('status', 'in', '(done,cancelled)'),
-    db.from('pos_tabs').select('id, items, status, paid_amount, closed_at, refunds').eq('tenant_id', tenantId).or(`status.eq.open,and(status.eq.paid,closed_at.gte.${add(today, -2)})`),
+    db.from('pos_tabs').select('id, kind, slot, guest_name, room_label, opened_at, items, status, paid_amount, closed_at, refunds').eq('tenant_id', tenantId).or(`status.eq.open,and(status.eq.paid,closed_at.gte.${add(today, -2)})`),
   ])
   const res = (resQ.data ?? []) as unknown as Res[]
   const rooms = roomsQ.data ?? []
@@ -146,6 +146,21 @@ export async function GET() {
     activity: { booked: bookedToday.length, cancelled: cancelledToday, roomNights: bookedToday.reduce((s, r) => s + nightsBetween(r.check_in, r.check_out) * r.pms_reservation_rooms.length, 0), revenue: bookedToday.reduce((s, r) => s + Number(r.total ?? 0), 0) },
     next14, avgRate: soldNights ? Math.round(roomRevenue / soldNights) : null,
     channels: mix, coming,
-    bar: { openTabs, paidToday: Math.round(barPaidToday * 100) / 100 },
+    bar: {
+      openTabs, paidToday: Math.round(barPaidToday * 100) / 100,
+      // The open tabs themselves, for the overview beside the rooms (biggest first).
+      tabs: (tabsQ.data ?? [])
+        .filter((x) => x.status === 'open' && Array.isArray(x.items) && (x.items as unknown[]).length > 0)
+        .map((x) => {
+          const items = x.items as { price: number; quantity: number }[]
+          return {
+            id: x.id as string, kind: x.kind as 'table' | 'room', slot: Number(x.slot), guest: (x.guest_name as string | null) ?? null,
+            label: (x.room_label as string | null) ?? null, openedAt: (x.opened_at as string | null) ?? null,
+            items: items.reduce((n, i) => n + Number(i.quantity || 0), 0),
+            total: Math.round(items.reduce((n, i) => n + Number(i.price || 0) * Number(i.quantity || 0), 0) * 100) / 100,
+          }
+        })
+        .sort((a, b) => b.total - a.total),
+    },
   })
 }
