@@ -462,7 +462,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
                 {(line.kind === 'payment' || line.kind === 'refund') && (
                   <select aria-label="Method of payment" value={line.method} onChange={(e) => setLine({ ...line, method: e.target.value, ...(e.target.value === 'stripe' ? { amount: Math.max(0, Math.round(d.totals.balance * 100) / 100).toFixed(2) } : {}) })}
                     className="rounded border border-[var(--e-d6c9ea)] bg-[var(--e-card)] px-2.5 py-1.5 text-[13px] text-[var(--e-2a2333)] outline-none focus:border-[var(--e-5e3d8f)]">
-                    {PAY_METHODS.filter(([v]) => v !== 'stripe' || (line.kind === 'payment' && r.source === 'direct')).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                    {PAY_METHODS.filter(([v]) => v !== 'stripe' || (line.kind === 'payment' && !r.ota_collects)).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                   </select>
                 )}
                 {line.kind === 'extra' && r.source !== 'walk_in' && Number(line.amount) > 0 && <span className="text-[11px] text-navy/55">+ IVA 16% = {money(Math.round(Number(line.amount) * 116) / 100)}</span>}
@@ -495,7 +495,7 @@ export default function ReservationPage({ params }: { params: Promise<{ id: stri
           </div>
         )}
 
-        {r.source === 'direct' && (
+        {!r.ota_collects && (
           <section className="rounded-lg border border-line bg-surface/40 p-3 text-[13px] lg:col-span-2">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <p className="font-semibold text-white">Card payment (Stripe)</p>

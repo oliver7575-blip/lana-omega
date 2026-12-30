@@ -94,7 +94,16 @@ const fail = (code: string, message: string): CreateResult => ({ ok: false, code
 export async function createPaymentLink(db: SupabaseClient, be: PaymentBackend, ctx: PaymentContext, input: CreateInput): Promise<CreateResult> {
   const found = await lookupReservationForPayment(be, ctx, input.reservationId)
   if (!found.found) return fail('not_found', found.message)
-  const el = found.eligibility
+  let el = found.eligibility
+  // Omega's own PMS (Escalón): staff may send a card link for walk-in / phone bookings too (Leo still may not).
+  if (!el.eligible && input.createdBy === 'staff' && be.label === 'Stripe' && (el.code === 'walk_in' || el.code === 'manual_source')) {
+    const f = el.facts
+    const today = todayIn(ctx.tz)
+    if (!['pending_payment', 'confirmed', 'checked_in'].includes(f.status)) return fail('inactive', `The reservation is ${f.status.replace('_', ' ')}.`)
+    if (f.endDate && f.endDate < today) return fail('ended', 'The stay has already ended.')
+    if (f.balance <= 0) return fail('no_balance', 'There is no balance to pay.')
+    el = { eligible: true, options: [{ kind: 'balance', amount: Math.round(f.balance * 100) / 100 }], facts: f }
+  }
   if (!el.eligible) return fail(el.code, el.message)
   let option = el.options.find((o) => o.kind === input.kind)
   if (!option) return fail('option_unavailable', input.kind === 'deposit' ? 'No deposit is due on this reservation — only the full balance can be paid.' : 'That payment option is not available.')
