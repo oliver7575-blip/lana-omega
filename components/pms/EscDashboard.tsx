@@ -252,7 +252,10 @@ export default function EscDashboard({ forceView }: { forceView?: 'cleaning' } =
   const arrByRoom = new Map(d.guests.arrivals.map((a) => [a.room, a]))
   const depByRoom = new Map(d.guests.departures.map((a) => [a.room, a]))
   // Until the full cleaning board arrives (it can take a few seconds), the tiles show straight away from the dashboard's own room states.
-  const cRooms: CleanRoom[] = cleaning ?? d.board.map((b) => {
+  // Same order as the Hotel view and the Calendar (by room type), whichever source the rooms came from.
+  const boardOrder = new Map(d.board.map((b, i) => [b.id, i]))
+  const byBoard = (list: CleanRoom[]) => [...list].sort((a, b) => (boardOrder.get(a.id) ?? 99) - (boardOrder.get(b.id) ?? 99))
+  const cRooms: CleanRoom[] = cleaning ? byBoard(cleaning) : d.board.map((b) => {
     const dirty = b.clean ? b.clean !== 'clean' : b.state === 'departing' || b.state === 'turnover'
     return {
       id: b.id, name: b.name, stay: b.guest ? { guestName: b.guest } : null, statusAt: null, statusBy: null,
