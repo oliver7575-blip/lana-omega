@@ -79,6 +79,8 @@ export default function EscDashboard({ forceView }: { forceView?: 'cleaning' } =
   const setView = (v: 'hotel' | 'cleaning') => { setViewState(v); try { localStorage.setItem('esc-dash-view', v) } catch {} }
   const [cleanExtra, setCleanExtra] = useState<{ events: { id: string; room_name: string | null; event_type: string; detail: string | null; created_at: string }[]; workToday: { name: string; room_check: number; half: number; full: number; request: number }[]; otherRequests: { id: string; summary: string; room_name?: string | null }[] } | null>(null)
   const [markRoom, setMarkRoom] = useState<CleanRoom | null>(null)
+  // Phones: the open bar tabs fold into one line; tap it to see the list.
+  const [barList, setBarList] = useState(false)
   const [marking, setMarking] = useState(false)
   // Escalations: a reminder popup once each time the Dashboard opens (not on every live refresh).
   const [escPop, setEscPop] = useState(false)
@@ -487,6 +489,14 @@ export default function EscDashboard({ forceView }: { forceView?: 'cleaning' } =
         <div className="flex min-w-0 flex-col gap-2.5 max-xl:order-1">
           {/* Open bar tabs: the quick overview of the bar, with today's takings and a way into the POS. */}
           {view === 'cleaning' ? cleanRight : <Panel title={`Open bar tabs${barTabs.length ? ` · ${barTabs.length}` : ''}`} accent={C.amber} right={barTabs.length ? <span className="text-[13px]" style={SERIF}>{money(barOpen)}</span> : undefined}>
+            {barTabs.length > 0 && (
+              <button type="button" onClick={() => setBarList(!barList)} aria-expanded={barList}
+                className="flex w-full items-center justify-between gap-2 py-1.5 text-left md:hidden">
+                <span className="text-[17px]" style={SERIF}>{barTabs.length} open tab{barTabs.length === 1 ? '' : 's'}</span>
+                <span className="text-[13px]" style={{ color: C.amber }}>{barList ? 'Hide ▴' : 'Show ▾'}</span>
+              </button>
+            )}
+            <div className={`${barList ? '' : 'hidden'} md:block`}>
             {barTabs.length === 0 ? <p className="py-1 text-[12.5px]" style={{ color: C.mute }}>No open tabs.</p>
               : <div>{barTabs.slice(0, 12).map((t) => (
                 <Row key={t.id} href="/pos">
@@ -501,6 +511,7 @@ export default function EscDashboard({ forceView }: { forceView?: 'cleaning' } =
             <div className="mt-1.5 flex items-center justify-between gap-2 border-t pt-1.5 text-[11.5px]" style={{ borderColor: C.line }}>
               <span style={{ color: C.mute }}>Paid today · rooms {canMoney ? money(roomsToday) : '—'} · bar {money(canMoney ? barToday : d.bar.paidToday)}</span>
               <Link href="/pos" className="shrink-0 no-underline" style={{ color: C.amber }}>＋ New order →</Link>
+            </div>
             </div>
           </Panel>}
           <Panel title={`To do${todo.length ? ` · ${todo.length}` : ''}`} accent={C.yellow}>
