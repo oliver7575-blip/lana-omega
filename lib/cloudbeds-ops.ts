@@ -1411,3 +1411,75 @@ export async function roomsToday(cb: CB, today: string): Promise<RoomToday[]> {
   }
   return [...rooms.values()]
 }
+
+/**
+ * Copies Cloudbeds reservations into booking_revenue (the same revenue ledger Lodgify hotels use), a slice at a time.
+ * Every reservation is stored with its status; confirmed, checked-in and checked-out ones count as revenue,
+ * so a cancellation flips to "not revenue" at the next sync. Window: 13 months back to 18 months ahead (by check-in).
+ */
+export async function syncRevenueCloudbeds(
+  cb: CB,
+  tenantId: string,
+  db: import('@supabase/supabase-js').SupabaseClient,
+  offset: number,
+  limit: number,
+): Promise<{ total: number; processed: number; nextOffset: number | null; revenueRows: number }> {
+  const today = hotelToday()
+  const listed = await listReservations(cb, { includeAllRooms: true, checkInFrom: addDays(today, -400), checkInTo: addDays(today, 540) }, 40)
+  const seen = new Set<string>()
+  const all = listed
+    .filter((r) => r.reservationID && !seen.has(String(r.reservationID)) && seen.add(String(r.reservationID)))
+    .sort((a, b) => String(a.reservationID).localeCompare(String(b.reservationID)))
+  const slice = all.slice(offset, offset + limit)
+  const rows: Record<string, unknown>[] = []
+  let revenueRows = 0
+  const queue = [...slice]
+  const worker = async () => {
+    for (let r = queue.shift(); r; r = queue.shift()) {
+      const status = String(r.status ?? '')
+      const counts = ['confirmed', 'checked_in', 'checked_out'].includes(status)
+      const d = counts ? await getReservationDetail(cb, String(r.reservationID)).catch(() => null) : null
+      if (counts) revenueRows++
+      const num = (v: number | null | undefined) => (v === null || v === undefined ? null : v)
+      const rooms = ((r.rooms as Json[]) ?? []).map((x) => String(x.roomTypeName ?? '')).filter(Boolean)
+      const roomType = [...new Set(rooms.length ? rooms : (d?.rooms ?? []).map((x) => x.roomTypeName).filter(Boolean))].join(', ') || null
+      const start = String(r.startDate ?? '')
+      const end = String(r.endDate ?? '')
+      const b = d?.breakdown
+      const total = num(d?.total)
+      rows.push({
+        tenant_id: tenantId,
+        reservation_id: String(r.reservationID),
+        guest_name: String(r.guestName ?? '') || null,
+        source: String(r.sourceName ?? r.source ?? d?.source ?? '') || null,
+        channel_code: String(r.thirdPartyIdentifier ?? '') || null,
+        property_id: cb.propertyId,
+        room_type: roomType,
+        arrival: start || null,
+        departure: end || null,
+        nights: start && end ? nightsBetween(start, end) : null,
+        booked_on: String(r.dateCreated ?? '').slice(0, 10) || null,
+        pms_status: status || null,
+        counts_as_revenue: counts,
+        excluded_reason: null,
+        currency: 'MXN',
+        // Without a breakdown the whole total is the stay subtotal (no tax split known).
+        stay_subtotal: b?.subTotal ?? total,
+        addons: b?.additionalItems ?? 0,
+        fees: 0,
+        taxes: b?.taxesFees ?? 0,
+        vat: 0,
+        total,
+        raw_subtotals: b ?? null,
+        synced_at: new Date().toISOString(),
+      })
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  if (rows.length) {
+    const { error } = await db.from('booking_revenue').upsert(rows, { onConflict: 'tenant_id,reservation_id' })
+    if (error) throw new Error(error.message)
+  }
+  const next = offset + limit
+  return { total: all.length, processed: slice.length, nextOffset: next < all.length ? next : null, revenueRows }
+}

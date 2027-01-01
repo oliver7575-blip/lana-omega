@@ -270,6 +270,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
         {info?.brand === 'lalo'
           ? !info?.readOnly && item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))
           : !info?.readOnly && item('/reviews', 'Reviews', StarIcon, pathname.startsWith('/reviews'), info?.unreadReviews)}
+        {info?.brand !== 'lalo' && !info?.readOnly && item('/sales', 'Sales', DollarIcon, pathname.startsWith('/sales'))}
         {item('/maintenance', 'Maintenance/Cleaning', HammerIcon, pathname.startsWith('/maintenance'))}
       </div>
 

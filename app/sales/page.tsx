@@ -58,11 +58,33 @@ export default function SalesPage() {
   // Channel rules, as percent of the room rate (payment fee: percent of the guest total). Editable.
   const [rates] = useState<Rates>({ retention: 16, commission: 15, fee: 4, airCommission: 15 })
 
+  const [syncNote, setSyncNote] = useState<string | null>(null)
+
   useEffect(() => {
-    fetch('/api/sales', { cache: 'no-store' })
-      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-      .then(({ ok, j }) => {
+    const load = () => fetch('/api/sales', { cache: 'no-store' }).then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+    ;(async () => {
+      try {
+        let { ok, j } = await load()
         if (!ok) throw new Error(j.error ?? 'Could not load sales')
+        // A Cloudbeds hotel that has no sales saved yet: load them now (a minute or two, once), then nightly.
+        if ((j.rows ?? []).length === 0) {
+          let offset: number | null = 0
+          let done = 0
+          while (offset !== null) {
+            setSyncNote(`Loading sales from Cloudbeds for the first time… ${done} reservations`)
+            const res: Response = await fetch(`/api/sales/sync?offset=${offset}`, { method: 'POST' })
+            const out = await res.json().catch(() => ({}))
+            if (!res.ok) {
+              if (res.status === 404) break // not a Cloudbeds hotel: nothing to load
+              throw new Error(out.error ?? 'Could not load sales from Cloudbeds')
+            }
+            done += out.processed ?? 0
+            offset = out.nextOffset ?? null
+          }
+          setSyncNote(null)
+          ;({ ok, j } = await load())
+          if (!ok) throw new Error(j.error ?? 'Could not load sales')
+        }
         setRows(j.rows ?? [])
         // Start on the current month: the 1st to the last day.
         const now = new Date()
@@ -71,9 +93,13 @@ export default function SalesPage() {
         const m = now.getMonth()
         setFrom(`${y}-${pad(m + 1)}-01`)
         setTo(`${y}-${pad(m + 1)}-${pad(new Date(y, m + 1, 0).getDate())}`)
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load sales'))
-      .finally(() => setLoading(false))
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not load sales')
+      } finally {
+        setLoading(false)
+        setSyncNote(null)
+      }
+    })()
   }, [])
 
   // Fixed display order for the rentals; anything not listed goes after them, alphabetically.
@@ -167,7 +193,7 @@ export default function SalesPage() {
         Confirmed bookings by check-in date, in {currency}. Cancelled, declined and discounted bookings are not counted.
       </p>
 
-      {loading && <p className="mt-6 text-sm text-navy/60">Loading…</p>}
+      {loading && <p className="mt-6 text-sm text-navy/60">{syncNote ?? 'Loading…'}</p>}
       {error && <p className="mt-6 text-sm text-red-300">{error}</p>}
 
       {!loading && !error && (
