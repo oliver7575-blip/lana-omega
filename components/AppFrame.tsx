@@ -63,7 +63,7 @@ function MessagesNav({ dashHref, calHref }: { dashHref: string; calHref: string 
   return (
     <div className="flex items-center gap-2">
       {pathname !== dashHref && <Link href={dashHref} className={pill}>Dashboard</Link>}
-      {(pathname === '/pms/reservations' || pathname === '/reservations' || pathname === dashHref) && <Link href={calHref} className={pill}>Calendar</Link>}
+      {pathname !== calHref && pathname !== '/inbox' && <Link href={calHref} className={pill}>Calendar</Link>}
       {pathname === '/inbox' && sp.get('c') && <Link href={q ? `/inbox?q=${encodeURIComponent(q)}` : '/inbox'} className={pill}>← Inbox</Link>}
     </div>
   )
@@ -494,7 +494,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <LiveRefresh tables={['messages', 'escalations']} onChange={() => setTick((t) => t + 1)} pollMs={60000} />
       {/* Mobile top bar */}
       <div className="flex items-center justify-between border-b border-line px-4 py-3 md:hidden">
-        {['/inbox', '/pms', '/cloudbeds/calendar', '/pms/reservations', '/reservations', '/pms/dashboard', '/cloudbeds'].includes(pathname) ? (
+        {['/inbox', '/pms', '/cloudbeds/calendar', '/pms/reservations', '/reservations', '/pms/dashboard', '/cloudbeds', '/pms/guests'].includes(pathname) ? (
           <Suspense fallback={null}><MessagesNav dashHref={info?.pms === 'omega' ? '/pms/dashboard' : '/cloudbeds'} calHref={info?.pms === 'omega' ? '/pms' : '/cloudbeds/calendar'} /></Suspense>
         ) : info?.brand === 'escalon' ? (
           <Link href="/" className="flex items-center gap-2">
