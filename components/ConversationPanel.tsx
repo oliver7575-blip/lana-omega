@@ -182,7 +182,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
             const lastLabel = !lastGuest ? null : ch === 'email' ? (via ? `Email · ${via}` : 'Email') : CHANNEL[ch ?? ''] ?? null
             const phone = guest?.phone ?? ''
             const canWhatsApp = Boolean(phone) && !/^(web|ig|res):/.test(phone) && phone.replace(/\D/g, '').length >= 8
-            return <Composer conversationId={id} channel={conversation.channel as string} canWhatsApp={canWhatsApp} lastLabel={lastLabel} />
+            return <Composer conversationId={id} channel={conversation.channel as string} canWhatsApp={canWhatsApp} lastLabel={lastLabel} openEscalationIds={openEscalationIds} />
           })()}
         </section>
 

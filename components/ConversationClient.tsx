@@ -104,9 +104,12 @@ export function Composer({
   channel,
   canWhatsApp,
   lastLabel,
+  openEscalationIds = [],
 }: {
   conversationId: string
   channel: string
+  /** Open escalations on this conversation: "Mark resolved" clears them. */
+  openEscalationIds?: string[]
   /** The guest has a real WhatsApp number. */
   canWhatsApp: boolean
   /** How the guest's latest message came in ("WhatsApp", "Email · Booking.com", …), or null if they haven't written. */
@@ -139,6 +142,17 @@ export function Composer({
     router.refresh()
   }
 
+  const [resolving, setResolving] = useState(false)
+  async function resolve() {
+    if (resolving || openEscalationIds.length === 0) return
+    setResolving(true)
+    setError(null)
+    const res = await fetch('/api/escalations', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: openEscalationIds, handled: true }) })
+    setResolving(false)
+    if (!res.ok) { setError('Could not mark it resolved'); return }
+    router.refresh()
+  }
+
   const lastIsWhatsApp = lastLabel === 'WhatsApp' || (!lastLabel && channel === 'whatsapp')
   const btn = 'rounded-full px-5 py-2.5 text-sm font-medium transition disabled:opacity-40'
   return (
@@ -154,6 +168,16 @@ export function Composer({
         className="min-h-[64px] w-full resize-none rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-navy outline-none placeholder:text-navy/40 focus:border-clay"
       />
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+        {openEscalationIds.length > 0 && (
+          <button
+            onClick={resolve}
+            disabled={resolving}
+            title="Marks this guest's open request as handled and clears it from To do"
+            className={`${btn} mr-auto border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25`}
+          >
+            {resolving ? 'Saving…' : '✓ Mark resolved'}
+          </button>
+        )}
         <button
           onClick={() => send('whatsapp')}
           disabled={!!sending || !text.trim() || !canWhatsApp}
