@@ -494,7 +494,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <LiveRefresh tables={['messages', 'escalations']} onChange={() => setTick((t) => t + 1)} pollMs={60000} />
       {/* Mobile top bar */}
       <div className="flex items-center justify-between border-b border-line px-4 py-3 md:hidden">
-        {['/inbox', '/pms', '/cloudbeds/calendar', '/pms/reservations', '/reservations', '/pms/dashboard', '/cloudbeds', '/pms/guests'].includes(pathname) ? (
+        {(pathname.startsWith('/pms') || ['/inbox', '/cloudbeds/calendar', '/reservations', '/cloudbeds'].includes(pathname)) ? (
           <Suspense fallback={null}><MessagesNav dashHref={info?.pms === 'omega' ? '/pms/dashboard' : '/cloudbeds'} calHref={info?.pms === 'omega' ? '/pms' : '/cloudbeds/calendar'} /></Suspense>
         ) : info?.brand === 'escalon' ? (
           <Link href="/" className="flex items-center gap-2">
