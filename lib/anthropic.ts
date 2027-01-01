@@ -208,7 +208,7 @@ export async function generateReply(
           },
           guestName: {
             type: 'string',
-            description: "The guest's full name (first + surname) as they wrote it, when they say they have a booking but gave no confirmation number. Used only when the phone number isn't recognised: the system looks for current guests and upcoming stays with that name. Pass it right away — do not ask for the confirmation number first.",
+            description: "The guest's full name (first + surname) as they wrote it, when they say they have a booking but gave no confirmation number. Used only when the phone number isn't recognised: the system looks for current guests and upcoming stays with that name. If they only gave first names ("Elisabeth y Régis", or just the name on their WhatsApp profile), pass those: the system then looks only among arrivals today and tomorrow and current guests, and matches only when exactly one booking fits. Pass it right away — do not ask for the confirmation number first.",
           },
           lastName: {
             type: 'string',

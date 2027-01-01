@@ -7,7 +7,7 @@ import { isIgnoredSender } from '@/lib/ignored-senders'
 import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
 import { mergeBookingGuest } from '@/lib/email-thread'
-import { linkToSender, isLiveReservation, surnameMatches } from '@/lib/reservation-link'
+import { linkToSender, isLiveReservation, nameWords, surnameMatches } from '@/lib/reservation-link'
 import { followsDirection } from '@/lib/direction-check'
 import { withCheckinForm } from '@/lib/online-checkin'
 import { dashList, searchReservations } from '@/lib/cloudbeds-ops'
@@ -736,26 +736,39 @@ async function replyToConversation(args: {
               : await pms.findReservationByPhone(from)
             // Not recognised by phone (e.g. a Booking.com guest writing from another number) but they gave their full name:
             // today's arrivals and the current guests with that exact name. Only a single match counts.
-            if (!byPhone.found && !byPhone.error && guestName && guestName.trim().split(/\s+/).length >= 2) {
+            if (!byPhone.found && !byPhone.error && guestName && nameWords(guestName).length >= 1) {
               try {
                 const cb = await cloudbedsForTenant(supabase, tenantId)
                 if (cb) {
                   const day = hotelToday()
-                  const [arr, inh, upcoming] = await Promise.all([
+                  const tomorrow = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
+                  const wantFull = guestName.trim().split(/\s+/).length >= 2
+                  const [arr, arrTomorrow, inh, upcoming] = await Promise.all([
                     dashList(cb, 'arrivals', day),
+                    dashList(cb, 'arrivals', tomorrow),
                     dashList(cb, 'inhouse', day),
                     // Upcoming stays too: a guest writing a few days before arrival is not among today's arrivals.
-                    searchReservations(cb, guestName).catch(() => [] as Awaited<ReturnType<typeof dashList>>),
+                    wantFull ? searchReservations(cb, guestName).catch(() => [] as Awaited<ReturnType<typeof dashList>>) : Promise.resolve([] as Awaited<ReturnType<typeof dashList>>),
                   ])
                   const live = upcoming.filter((r) => r.endDate >= day && !/cancel|no.?show|checked.?out/i.test(r.status))
-                  const seen = new Set<string>()
-                  const hits = [...arr, ...inh, ...live].filter((r) => surnameMatches(r.guestName, guestName) && !seen.has(r.reservationID) && seen.add(r.reservationID))
+                  const dedupe = (rows: typeof arr) => {
+                    const seen = new Set<string>()
+                    return rows.filter((r) => !seen.has(r.reservationID) && seen.add(r.reservationID))
+                  }
+                  let hits = wantFull ? dedupe([...arr, ...inh, ...live].filter((r) => surnameMatches(r.guestName, guestName))) : []
+                  let how = "full name among current guests and upcoming stays"
+                  // First names only ("Elisabeth y Régis"): only arrivals today or tomorrow and current guests, and only when exactly one booking fits.
+                  if (hits.length === 0) {
+                    const near = dedupe([...arr, ...arrTomorrow, ...inh])
+                    hits = dedupe(nameWords(guestName).flatMap((w) => near.filter((r) => surnameMatches(r.guestName, w))))
+                    how = 'first name among arrivals today and tomorrow and current guests (only one booking fits)'
+                  }
                   if (hits.length === 1) {
                     const found = (await pms.lookupReservation(hits[0].reservationID)) as { found?: boolean; reservationID?: string; [k: string]: unknown }
                     if (found?.found) {
                       const linked = await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)
                       if (linked && found.reservationID) linkedReservations.add(String(found.reservationID))
-                      return { ...(await withCheckinForm(tenantId, found)), linkedToGuest: linked, note: 'Found by the guest\'s full name among current guests and upcoming stays; this WhatsApp number is now saved on the reservation. Use this reservationID for update_arrival_time. Do not ask for a confirmation number.' }
+                      return { ...(await withCheckinForm(tenantId, found)), linkedToGuest: linked, note: `Found by the guest's ${how}; this WhatsApp number is now saved on the reservation. Use this reservationID for update_arrival_time. Do not ask for a confirmation number.` }
                     }
                   }
                 }

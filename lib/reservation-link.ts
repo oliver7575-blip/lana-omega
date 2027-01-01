@@ -4,13 +4,13 @@ import { hotelToday } from './tz'
 import { mergeBookingGuest } from './email-thread'
 import { isWhatsAppUserId } from './phone'
 
-const words = (s: string) =>
+export const nameWords = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 2)
 
 /** True when every word of the surname the guest gave appears in the booking's guest name (accents and case ignored). */
 export function surnameMatches(bookingGuestName: string | undefined, lastName: string | undefined): boolean {
-  const given = words(lastName ?? '')
-  const have = new Set(words(bookingGuestName ?? ''))
+  const given = nameWords(lastName ?? '')
+  const have = new Set(nameWords(bookingGuestName ?? ''))
   return given.length > 0 && given.every((w) => have.has(w))
 }
 
