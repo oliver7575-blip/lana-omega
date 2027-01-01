@@ -28,6 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // RLS scopes this to the caller's own hotel — a conversation from another
   // hotel simply isn't found.
+  const { data: before } = await supabase.from('conversations').select('status').eq('id', id).maybeSingle()
   const { data: updated, error } = await supabase
     .from('conversations')
     .update({ status: 'active', automated_sender: false, silent_reason: null })
@@ -60,6 +61,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       outcome = JSON.parse(text)
     } catch {
       outcome = { answered: false, reason: `Unexpected response (${res.status})` }
+    }
+    // Nothing went out: the chat stays with the team instead of being left with Lana.
+    if (!outcome.answered && guidance && before?.status === 'human_takeover') {
+      await supabase.from('conversations').update({ status: 'human_takeover' }).eq('id', id)
+      return NextResponse.json({ handedBack: false, answered: false, reason: outcome.reason })
     }
     return NextResponse.json({ handedBack: true, answered: Boolean(outcome.answered), reason: outcome.reason })
   } catch (err) {

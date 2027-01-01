@@ -8,6 +8,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
 import { mergeBookingGuest } from '@/lib/email-thread'
 import { linkToSender, isLiveReservation, surnameMatches } from '@/lib/reservation-link'
+import { followsDirection } from '@/lib/direction-check'
 import { withCheckinForm } from '@/lib/online-checkin'
 import { dashList, searchReservations } from '@/lib/cloudbeds-ops'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
@@ -1171,6 +1172,15 @@ async function replyToConversation(args: {
       console.error('[whatsapp-inbound] outage alert failed', alertErr)
     }
     return { answered: false, reason: 'Lana could not generate a reply' }
+  }
+
+  // A direction from the team: if the draft doesn't do what it asked, nothing is sent and the panel says why.
+  if (guidance) {
+    const recentGuest = claudeMessages.filter((m) => m.role === 'user').slice(-4).map((m) => String(m.content))
+    const verdict = noReply ? { ok: false, why: 'Lana decided not to reply.' } : await followsDirection(guidance, replyText, recentGuest)
+    if (!verdict.ok) {
+      return { answered: false, reason: `Lana's reply did not match your direction${verdict.why ? `: ${verdict.why}` : '.'} Nothing was sent to the guest.` }
+    }
   }
 
   // Guard against double replies: did the guest write again, or did someone else answer, while this was generated?

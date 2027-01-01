@@ -141,8 +141,13 @@ export function Composer({
       setError(json.error ?? 'Could not send to Lana')
       return
     }
-    setText('')
-    setNotice(json.answered ? 'Lana has answered the guest.' : `Handed to Lana. ${json.reason ?? 'Nothing was sent.'}`)
+    if (json.answered) {
+      setText('')
+      setNotice('Lana has answered the guest.')
+    } else {
+      // Not sent: keep the direction so it can be changed and sent again.
+      setError(json.reason ?? 'Nothing was sent to the guest.')
+    }
     router.refresh()
   }
 
