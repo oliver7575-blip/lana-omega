@@ -276,3 +276,30 @@ async function alertLateArrival(db: SupabaseClient, tenantId: string, checkinId:
   const now = new Date().toISOString()
   await db.from('escalations').insert({ tenant_id: tenantId, conversation_id: null, guest_id: null, category: 'reservations', urgency: 'normal', summary, room: null, delivered, hidden: true, status: 'read', handled_at: now, handled_by: 'auto: online check-in' })
 }
+
+/**
+ * Adds the guest's online check-in form to a reservation lookup, so Lana can hand over the link when a guest
+ * asks for it. Nothing is added for hotels without the form, or when the booking isn't found.
+ */
+export async function withCheckinForm<T>(tenantId: string, result: T): Promise<T> {
+  const r = result as { found?: boolean; reservationID?: string } | null
+  if (!r?.found || !r.reservationID) return result
+  try {
+    const url = await checkinLink(tenantId, String(r.reservationID))
+    if (!url) return result
+    const { data } = await createServiceClient().from('guest_checkins').select('completed_at').eq('tenant_id', tenantId).eq('reservation_id', String(r.reservationID)).maybeSingle()
+    const completed = Boolean(data?.completed_at)
+    return {
+      ...result,
+      onlineCheckin: {
+        url,
+        completed,
+        note: completed
+          ? 'The guest has already completed the online check-in form. They can reopen the link to change their details.'
+          : 'This guest has an online check-in form (name, email, mobile, country and arrival time, about one minute). Send this exact link when they ask about a check-in form, or when you want their arrival time. It is private to this reservation: send it only to the guest whose booking this is.',
+      },
+    }
+  } catch {
+    return result
+  }
+}

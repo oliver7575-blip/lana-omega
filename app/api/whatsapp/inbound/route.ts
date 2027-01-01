@@ -8,6 +8,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
 import { mergeBookingGuest } from '@/lib/email-thread'
 import { linkToSender, isLiveReservation, surnameMatches } from '@/lib/reservation-link'
+import { withCheckinForm } from '@/lib/online-checkin'
 import { dashList, searchReservations } from '@/lib/cloudbeds-ops'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { sendWhatsAppMessage, sendWhatsAppInteractiveButton, sendWhatsAppImage, sendWhatsAppTyping } from '@/lib/whatsapp-send'
@@ -753,7 +754,7 @@ async function replyToConversation(args: {
                     if (found?.found) {
                       const linked = await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)
                       if (linked && found.reservationID) linkedReservations.add(String(found.reservationID))
-                      return { ...found, linkedToGuest: linked, note: 'Found by the guest\'s full name among current guests and upcoming stays; this WhatsApp number is now saved on the reservation. Use this reservationID for update_arrival_time. Do not ask for a confirmation number.' }
+                      return { ...(await withCheckinForm(tenantId, found)), linkedToGuest: linked, note: 'Found by the guest\'s full name among current guests and upcoming stays; this WhatsApp number is now saved on the reservation. Use this reservationID for update_arrival_time. Do not ask for a confirmation number.' }
                     }
                   }
                 }
@@ -770,7 +771,7 @@ async function replyToConversation(args: {
                     : 'No current reservation matches this phone number — ask the guest for their confirmation number.',
               }
             }
-            return byPhone
+            return await withCheckinForm(tenantId, byPhone)
           }
           void lastName // WhatsApp needs no surname: the number they write from becomes the booking's contact number.
           const found = (await pms.lookupReservation(confirmationNumber)) as { found?: boolean; reservationID?: string; [k: string]: unknown }
@@ -778,7 +779,7 @@ async function replyToConversation(args: {
           const linked = await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)
           if (linked && found.reservationID) linkedReservations.add(String(found.reservationID))
           return {
-            ...found,
+            ...(await withCheckinForm(tenantId, found)),
             linkedToGuest: linked,
             note: 'This WhatsApp number is now saved as the contact number for this reservation; the guest will be recognised automatically next time. Do not ask for their surname.',
           }
