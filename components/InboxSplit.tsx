@@ -37,7 +37,7 @@ export default async function InboxSplit({ q, c }: { q?: string; c?: string }) {
   ])
 
   return (
-    <main className="flex h-[calc(100vh-4rem)] min-h-[560px] flex-col">
+    <main className="flex h-[calc(100dvh-4rem)] min-h-[480px] flex-col">
       <LiveRefresh tables={['messages', 'conversations']} pollMs={60000} />
       {(failing ?? []).length > 0 && (
         <div className="mb-3 shrink-0 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-2 text-sm text-red-200">
@@ -69,7 +69,7 @@ export default async function InboxSplit({ q, c }: { q?: string; c?: string }) {
             q={q}
           />
         </section>
-        <section className={`${c ? '' : 'hidden lg:flex'} min-h-0 min-w-0 overflow-hidden rounded-2xl border border-line bg-surface`}>
+        <section className={`${c ? '' : 'hidden lg:flex'} min-h-0 min-w-0 overflow-hidden rounded-2xl border border-line bg-surface max-lg:rounded-lg`}>
           {c ? (
             <div key={c} className="h-full min-w-0 flex-1"><ConversationPanel id={c} embedded /></div>
           ) : (

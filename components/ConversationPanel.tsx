@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import MobileFold from './MobileFold'
 import { requireStaff } from '@/lib/staff-context'
 import { displayPhone } from '@/lib/inbox'
 import { pmsForTenant } from '@/lib/pms'
@@ -133,11 +134,11 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
   return (
     <div className={`flex min-h-0 flex-col ${embedded ? 'h-full' : 'min-h-[calc(100vh-4rem)] md:h-[calc(100vh-4rem)]'}`}>
       <LiveRefresh tables={['messages', 'conversations', 'escalations']} pollMs={60000} />
-      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 md:px-8">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-2 md:px-8 md:py-4">
         <div className="min-w-0">
           <Link href="/inbox" className={`text-xs text-navy/60 hover:text-navy ${embedded ? 'lg:hidden' : ''}`}>← Back to Inbox</Link>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="truncate font-display text-2xl italic text-white">{name}</h1>
+            <h1 className="truncate font-display text-xl italic text-white md:text-2xl">{name}</h1>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.cls}`}>{statusPill.label}</span>
           </div>
           <p className="mt-0.5 text-xs text-navy/55">
@@ -148,9 +149,9 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
         <TakeOverButton conversationId={id} status={conversation.status as string} channel={conversation.channel as string} />
       </header>
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[1fr_320px]">
-        <section className="flex min-h-0 flex-col">
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-6 md:px-8">
+      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[1fr_320px]">
+        <section className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 md:px-8 md:py-6">
             {(messages ?? []).map((m) => {
               const mine = m.sender_type !== 'guest'
               return (
@@ -185,7 +186,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
           })()}
         </section>
 
-        <aside className="space-y-6 overflow-y-auto border-t border-line px-5 py-5 lg:border-l lg:border-t-0 lg:px-5">
+        <MobileFold label="Guest, reservation & quick actions">
           <div>
             <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-navy/50">Quick actions</h2>
             <QuickActions
@@ -262,7 +263,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
             <h2 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-navy/50">Notes</h2>
             <NotesEditor conversationId={id} value={conversation.notes as string | null} />
           </div>
-        </aside>
+        </MobileFold>
       </div>
     </div>
   )
