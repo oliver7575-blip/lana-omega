@@ -48,13 +48,33 @@ function List() {
           <button key={k} onClick={() => setView(k)}
             className={`rounded-md px-2.5 py-1 text-[12px] ${view === k ? 'bg-clay text-white' : 'text-navy/70 hover:bg-white/5'}`}>{l}</button>
         ))}
-        <input className={`${input} ml-auto w-64`} placeholder="Search name, code, phone, OTA number" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className={`${input} mt-1 w-full md:ml-auto md:mt-0 md:w-64`} placeholder="Search name, code, phone, OTA number" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {error && <p className="mb-2 rounded-md bg-red-500/10 px-3 py-2 text-[13px] text-red-300">{error}</p>}
       {!rows && !error && <p className="text-[13px] text-navy/55">Loading…</p>}
       {rows && rows.length === 0 && <p className="text-[13px] text-navy/55">No reservations.</p>}
       {rows && rows.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-line">
+        <>
+        {/* Phones: one compact card per booking, no sideways scrolling. */}
+        <div className="divide-y divide-line/60 rounded-lg border border-line md:hidden">
+          {rows.map((r) => {
+            const room = r.pms_reservation_rooms?.[0]
+            return (
+              <a key={r.id} href={`/pms/reservations/${r.id}`} className="block px-3 py-2 no-underline active:bg-white/5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-[14px] text-white">{r.guest_name}<span className="text-navy/45"> · {r.adults + r.children}p</span></span>
+                  <StatusPill status={r.status} />
+                </div>
+                <div className="mt-0.5 flex items-center justify-between gap-2 text-[12px] text-navy/70">
+                  <span className="truncate">{fmtDate(r.check_in)} – {fmtDate(r.check_out)} ({nightsBetween(r.check_in, r.check_out)}n) · {room?.pms_rooms?.name ?? (room?.pms_room_types?.name ? `${room.pms_room_types.name} · unassigned` : '—')}</span>
+                  <span className="shrink-0 text-white">{money(r.total)}</span>
+                </div>
+                <div className="truncate text-[11px] text-navy/45">{SOURCES[r.source] ?? r.source} · #{r.code}</div>
+              </a>
+            )
+          })}
+        </div>
+        <div className="hidden overflow-x-auto rounded-lg border border-line md:block">
           <table className="w-full text-[12px]">
             <thead className="bg-surface/60 text-left text-navy/55">
               <tr>{['Guest', 'Code', 'Status', 'Dates', 'Room', 'Rate', 'Source', 'Total'].map((h) => <th key={h} className="px-2 py-1 font-normal">{h}</th>)}</tr>
@@ -78,6 +98,7 @@ function List() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   )

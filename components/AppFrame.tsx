@@ -55,7 +55,7 @@ interface ShellInfo {
 }
 
 /** Phones, in Messages: a Dashboard button, and while a conversation is open a way back to the list. */
-function MessagesNav({ dashHref }: { dashHref: string }) {
+function MessagesNav({ dashHref, calHref }: { dashHref: string; calHref: string }) {
   const pathname = usePathname()
   const sp = useSearchParams()
   const q = sp.get('q')
@@ -63,6 +63,7 @@ function MessagesNav({ dashHref }: { dashHref: string }) {
   return (
     <div className="flex items-center gap-2">
       <Link href={dashHref} className={pill}>Dashboard</Link>
+      {(pathname === '/pms/reservations' || pathname === '/reservations') && <Link href={calHref} className={pill}>Calendar</Link>}
       {pathname === '/inbox' && sp.get('c') && <Link href={q ? `/inbox?q=${encodeURIComponent(q)}` : '/inbox'} className={pill}>← Inbox</Link>}
     </div>
   )
@@ -493,8 +494,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <LiveRefresh tables={['messages', 'escalations']} onChange={() => setTick((t) => t + 1)} pollMs={60000} />
       {/* Mobile top bar */}
       <div className="flex items-center justify-between border-b border-line px-4 py-3 md:hidden">
-        {['/inbox', '/pms', '/cloudbeds/calendar'].includes(pathname) ? (
-          <Suspense fallback={null}><MessagesNav dashHref={info?.pms === 'omega' ? '/pms/dashboard' : '/cloudbeds'} /></Suspense>
+        {['/inbox', '/pms', '/cloudbeds/calendar', '/pms/reservations', '/reservations'].includes(pathname) ? (
+          <Suspense fallback={null}><MessagesNav dashHref={info?.pms === 'omega' ? '/pms/dashboard' : '/cloudbeds'} calHref={info?.pms === 'omega' ? '/pms' : '/cloudbeds/calendar'} /></Suspense>
         ) : info?.brand === 'escalon' ? (
           <Link href="/" className="flex items-center gap-2">
             {info.logoMode !== 'name' && info.logoV ? (
