@@ -54,17 +54,16 @@ interface ShellInfo {
   newEscalations: number
 }
 
-/** Phones: while a conversation is open in Messages, a big way back to the list sits beside the menu button. */
-function InboxBack() {
-  const pathname = usePathname()
+/** Phones, in Messages: a Dashboard button, and while a conversation is open a way back to the list. */
+function MessagesNav({ dashHref }: { dashHref: string }) {
   const sp = useSearchParams()
-  if (pathname !== '/inbox' || !sp.get('c')) return null
   const q = sp.get('q')
+  const pill = 'flex h-11 items-center rounded-full border border-line px-4 text-[15px] font-medium text-white no-underline active:scale-95'
   return (
-    <Link href={q ? `/inbox?q=${encodeURIComponent(q)}` : '/inbox'}
-      className="flex h-11 items-center rounded-full border border-line px-4 text-[15px] font-medium text-white no-underline active:scale-95">
-      ← Inbox
-    </Link>
+    <div className="flex items-center gap-2">
+      <Link href={dashHref} className={pill}>Dashboard</Link>
+      {sp.get('c') && <Link href={q ? `/inbox?q=${encodeURIComponent(q)}` : '/inbox'} className={pill}>← Inbox</Link>}
+    </div>
   )
 }
 
@@ -493,7 +492,9 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
       <LiveRefresh tables={['messages', 'escalations']} onChange={() => setTick((t) => t + 1)} pollMs={60000} />
       {/* Mobile top bar */}
       <div className="flex items-center justify-between border-b border-line px-4 py-3 md:hidden">
-        {info?.brand === 'escalon' ? (
+        {pathname === '/inbox' ? (
+          <Suspense fallback={null}><MessagesNav dashHref={info?.pms === 'omega' ? '/pms/dashboard' : '/cloudbeds'} /></Suspense>
+        ) : info?.brand === 'escalon' ? (
           <Link href="/" className="flex items-center gap-2">
             {info.logoMode !== 'name' && info.logoV ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -508,8 +509,6 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             Lana · admin{info?.tenants && info.tenants.length > 1 ? ` · ${info.tenantName}` : ''}
           </p>
         )}
-        <div className="flex items-center gap-2">
-        <Suspense fallback={null}><InboxBack /></Suspense>
         <button
           onClick={() => setOpen(true)}
           aria-label="Open menu"
@@ -525,7 +524,6 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-paper bg-red-500" />
           )}
         </button>
-        </div>
       </div>
       {open && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setOpen(false)} />}
       {waitOpen && (
