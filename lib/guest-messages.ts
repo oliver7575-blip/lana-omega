@@ -8,7 +8,7 @@ import { ensureConversation, findOrCreateGuest, logLanaMessage } from './guest-r
 import { checkinContact } from './checkin-contact'
 import { checkinLink } from './online-checkin'
 import { conversationForBooking, mergeBookingGuest } from './email-thread'
-import { htmlToText, renderEmailTemplate, sendTenantEmail } from './email'
+import { bookingText, htmlToText, isBookingGuestRelay, renderEmailTemplate, sendTenantEmail } from './email'
 
 export type GuestPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay'
 
@@ -166,7 +166,7 @@ export async function sendGuestMessage(
     )
     if (!res.success) await releaseSend(ctx.tenantId, r.reservationID, emailType)
     if (res.success) {
-      await recordInConversation(ctx, r, `[Email sent to ${r.guestEmail}: ${renderEmailTemplate(tpl.subject, values, false)}]\n\n${htmlToText(renderEmailTemplate(tpl.body_html, values, true)).slice(0, 6000)}`)
+      await recordInConversation(ctx, r, `[Email sent to ${r.guestEmail}: ${renderEmailTemplate(tpl.subject, values, false)}]\n\n${(isBookingGuestRelay(r.guestEmail) ? bookingText : htmlToText)(renderEmailTemplate(tpl.body_html, values, true)).slice(0, 6000)}`)
     }
     email = { sent: res.success, error: res.error }
   }

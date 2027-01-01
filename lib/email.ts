@@ -4,7 +4,7 @@ import { appendToSentFolder } from './email-sent-folder'
 import { createServiceClient } from './supabase/service'
 import { mailboxForSend } from './email-accounts'
 import { emailBodyForRecipients } from './email-format'
-export { htmlToText } from './email-format'
+export { htmlToText, bookingText, isBookingGuestRelay } from './email-format'
 
 export type EmailPurpose = 'new_reservation' | 'arrival_reminder' | 'arrival_time_reminder' | 'post_stay' | 'room_ready'
 

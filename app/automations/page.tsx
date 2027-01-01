@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import MaintenanceTemplateCard from '@/components/MaintenanceTemplateCard'
-import { htmlToText } from '@/lib/email-format'
+import { bookingText, htmlToText } from '@/lib/email-format'
 
 interface Field {
   key: string
@@ -408,7 +408,7 @@ function EmailCard({
           ) : (
             <div style={{ background: '#fff', color: '#222', borderRadius: '0 0 6px 6px', padding: '16px 20px' }}>
               <p style={{ margin: '0 0 12px', color: '#666', fontSize: 12 }}>Plain-text relay preview. Booking.com controls the final appearance and link filtering.</p>
-              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14, lineHeight: 1.5 }}>{htmlToText(renderEmail(body))}</div>
+              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14, lineHeight: 1.5 }}>{bookingText(renderEmail(body))}</div>
             </div>
           )}
         </div>

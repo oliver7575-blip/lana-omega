@@ -42,10 +42,26 @@ export function isBookingGuestRelay(address: string): boolean {
   return /^[^\s@<>]+@guest\.booking\.com$/i.test(address.trim())
 }
 
+/** The plain version for Booking.com guests: every link once. A link repeated further down is dropped, its text stays. */
+export function bookingText(html: string): string {
+  const seen = new Set<string>()
+  return htmlToText(html)
+    .replace(/(?::[ \t]*)?(https?:\/\/[^\s)]+)/g, (whole, url: string) => {
+      const key = url.replace(/[.,;]+$/, '').toLowerCase()
+      if (seen.has(key)) return ''
+      seen.add(key)
+      return whole
+    })
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 /** Booking.com relay messages have only a text MIME part; ordinary email stays multipart. */
 export function emailBodyForRecipients(to: string, html: string, explicitText?: string): { html?: string; text: string } {
   const recipients = to.split(/[,;]/).map((address) => address.trim()).filter(Boolean)
-  const text = explicitText ?? htmlToText(html)
+  const relay = recipients.length > 0 && recipients.every(isBookingGuestRelay)
+  const text = explicitText ?? (relay ? bookingText(html) : htmlToText(html))
   // Mixed recipient lists keep the existing multipart format to avoid breaking direct email recipients.
-  return recipients.length > 0 && recipients.every(isBookingGuestRelay) ? { text } : { html, text }
+  return relay ? { text } : { html, text }
 }
