@@ -150,7 +150,7 @@ export function Composer({
     const res = await fetch('/api/escalations', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: openEscalationIds, handled: true }) })
     setResolving(false)
     if (!res.ok) { setError('Could not mark it resolved'); return }
-    router.refresh()
+    goBack(router)
   }
 
   const lastIsWhatsApp = lastLabel === 'WhatsApp' || (!lastLabel && channel === 'whatsapp')
@@ -365,10 +365,12 @@ export function QuickActions({
       return res.ok ? { ok: true, text: 'Payment link sent' } : { ok: false, text: j.error ?? 'Could not create the link' }
     })
   }
-  const handled = () => run('handled', async () => {
-    const res = await fetch('/api/escalations', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: openEscalationIds, handled: true }) })
-    return res.ok ? { ok: true, text: 'Marked as handled' } : { ok: false, text: 'Could not update' }
-  })
+  const handled = async () => {
+    setBusy('handled'); setNote(null)
+    const res = await fetch('/api/escalations', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: openEscalationIds, handled: true }) }).catch(() => null)
+    if (res?.ok) { goBack(router); return }
+    setNote({ ok: false, text: 'Could not update' }); setBusy(null)
+  }
   const unread = () => run('unread', async () => {
     const res = await fetch('/api/inbox/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [conversationId], read: false }) })
     return res.ok ? { ok: true, text: 'Marked unread' } : { ok: false, text: 'Could not update' }
@@ -586,4 +588,10 @@ export function TranslationLine({ id }: { id: string }) {
   }, [id])
   if (!text) return null
   return <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[13px] italic text-navy/75">🌐 {text}</p>
+}
+
+/** After "Mark handled": close the conversation and go back to where staff came from (the Inbox if there's nowhere to go back to). */
+function goBack(router: ReturnType<typeof useRouter>) {
+  if (window.history.length > 1) router.back()
+  else router.push('/inbox')
 }
