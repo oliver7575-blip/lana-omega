@@ -567,3 +567,39 @@ export function ReservationLinker({ conversationId, linked }: { conversationId: 
     </div>
   )
 }
+
+/** Under an "[Email sent to …]" line: opens the email as the guest received it. */
+export function EmailAsSent({ conversationId, messageId }: { conversationId: string; messageId: string }) {
+  const [state, setState] = useState<'closed' | 'loading' | 'open' | 'missing'>('closed')
+  const [mail, setMail] = useState<{ subject?: string; html?: string | null; text?: string | null } | null>(null)
+  async function toggle() {
+    if (state === 'open') return setState('closed')
+    setState('loading')
+    const res = await fetch(`/api/conversations/${conversationId}/email-view?m=${messageId}`)
+    const json = await res.json().catch(() => ({}))
+    if (res.ok && json.found) {
+      setMail(json)
+      setState('open')
+    } else setState('missing')
+  }
+  return (
+    <div className="mt-2">
+      <button onClick={toggle} className="text-xs font-medium text-[#c9b8ff] underline-offset-2 hover:underline">
+        {state === 'open' ? 'Hide email' : state === 'loading' ? 'Loading…' : 'View email as the guest saw it'}
+      </button>
+      {state === 'missing' && <p className="mt-1 text-xs text-navy/50">The original email isn’t available yet (it appears once the mailbox’s Sent folder has been read).</p>}
+      {state === 'open' && mail && (
+        mail.html ? (
+          <iframe
+            title="Email as sent"
+            sandbox=""
+            srcDoc={mail.html}
+            className="mt-2 h-[480px] w-full rounded-xl border border-line bg-white"
+          />
+        ) : (
+          <p className="mt-2 whitespace-pre-wrap rounded-xl border border-line bg-paper p-3 text-xs text-navy/70">{mail.text ?? ''}<span className="mt-2 block text-navy/40">Only the plain-text version was saved for this email.</span></p>
+        )
+      )}
+    </div>
+  )
+}

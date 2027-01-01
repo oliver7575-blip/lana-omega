@@ -70,15 +70,20 @@ export async function importSentFolder(db: SupabaseClient, client: ImapFlow, ten
       if (!msg || !msg.source) continue
       const p = await simpleParser(msg.source)
       const messageId = p.messageId ?? `sent-${validity}-${uid}`
-      const { data: have } = await db.from('outbound_emails').select('id').eq('tenant_id', tenantId).eq('message_id', messageId).maybeSingle()
-      if (have) continue
+      const { data: have } = await db.from('outbound_emails').select('id, body_html').eq('tenant_id', tenantId).eq('message_id', messageId).maybeSingle()
+      const html = typeof p.html === 'string' ? p.html.slice(0, 300_000) : null
+      if (have) {
+        // Emails saved before the panel kept the HTML: add it, so the conversation can show the email as the guest saw it.
+        if (!have.body_html && html) await db.from('outbound_emails').update({ body_html: html }).eq('id', have.id)
+        continue
+      }
       const to = addrs(p.to), cc = addrs(p.cc)
       const inReplyTo = typeof p.inReplyTo === 'string' ? p.inReplyTo : null
       const { data: orig } = inReplyTo ? await db.from('inbound_emails').select('id').eq('tenant_id', tenantId).eq('message_id', inReplyTo).maybeSingle() : { data: null }
       const byLana = String(p.headers.get('x-sent-by') ?? '').toLowerCase().includes('lana')
       const { error } = await db.from('outbound_emails').insert({
         tenant_id: tenantId, message_id: messageId, to_email: to[0] ?? '(no recipient)', cc: [...to.slice(1), ...cc].join(', ') || null,
-        subject: p.subject ?? '(no subject)', body_text: (p.text ?? '').trim().slice(0, 20_000) || '(empty)',
+        subject: p.subject ?? '(no subject)', body_html: html, body_text: (p.text ?? '').trim().slice(0, 20_000) || '(empty)',
         reply_to_email_id: orig?.id ?? null, sent_by: byLana ? 'Lana (automatic)' : 'Mailbox (sent outside the panel)',
         status: 'sent', sent_at: (p.date ?? new Date()).toISOString(), mailbox: mb.id ? mb.address : null,
       })

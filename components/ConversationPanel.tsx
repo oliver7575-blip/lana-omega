@@ -14,6 +14,7 @@ import {
   ReservationLinker,
   ScrollToBottom,
   TakeOverButton,
+  EmailAsSent,
 } from '@/components/ConversationClient'
 import LiveRefresh from '@/components/LiveRefresh'
 import WhatsAppText from '@/components/WhatsAppText'
@@ -237,6 +238,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
                     }`}
                   >
                     <WhatsAppText text={(m.content as string) ?? ''} />
+                    {mine && /^\[Email sent to /.test(String(m.content ?? '')) && <EmailAsSent conversationId={id} messageId={m.id as string} />}
                   </div>
                   <p className="mt-1 text-[11px] text-navy/45">
                     {SENDER[m.sender_type as string] ?? m.sender_type} · {CHANNEL[(m as { channel?: string }).channel ?? ''] ?? ''} ·{' '}
