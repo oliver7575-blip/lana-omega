@@ -205,14 +205,28 @@ export function omegaPaymentBackend(tenantId: string): PaymentBackend {
       const hits = (data ?? []).filter((r) => String(r.guest_phone ?? '').replace(/\D/g, '').slice(-10) === key)
       return hits.length === 1 ? load({ id: hits[0].id as string }) : null
     },
+    async findRawByName(fullName) {
+      const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+      const want = norm(fullName).split(' ').filter((w) => w.length >= 2)
+      if (want.length < 2) return null // a first name alone is not enough
+      const today = new Date().toISOString().slice(0, 10)
+      const { data } = await db.from('pms_reservations').select('id, guest_name').eq('tenant_id', tenantId)
+        .in('status', ['pending_payment', 'confirmed', 'checked_in']).gte('check_out', today)
+      const hits = (data ?? []).filter((r) => { const words = norm(String(r.guest_name ?? '')).split(' '); return want.every((w) => words.includes(w)) })
+      return hits.length === 1 ? load({ id: hits[0].id as string }) : null
+    },
+    async linkPhone(raw, phone) {
+      if (raw.guest_phone || !/\d{8,}/.test(phone)) return
+      await db.from('pms_reservations').update({ guest_phone: phone.startsWith('+') ? phone : `+${phone}` }).eq('tenant_id', tenantId).eq('id', raw.id as string).is('guest_phone', null)
+    },
     phoneOf: (raw) => (raw.guest_phone ? String(raw.guest_phone) : null),
     facts,
 
     async evaluate(f, settings, today): Promise<Eligibility> {
       const no = (code: 'third_party' | 'walk_in' | 'manual_source' | 'inactive' | 'ended' | 'no_balance' | 'below_minimum', message: string): Eligibility => ({ eligible: false, code, message, facts: f })
       if (OTA.includes(f.sourceId)) return no('third_party', 'Booked through a travel platform: payment is handled by the platform, so no link is created.')
-      if (f.sourceId === 'walk_in') return no('walk_in', 'Walk-In reservations are handled manually — no payment link. Billing handles it.')
-      if (f.sourceId !== 'direct') return no('manual_source', `Source "${f.source}" is not a direct online booking — handled manually by Billing.`)
+      // Direct, phone and walk-in bookings: the hotel collects, so a card link is fine (Oliver, 2027-01-01).
+      if (!['direct', 'phone', 'walk_in', 'website', 'booking_engine'].includes(f.sourceId)) return no('manual_source', `Source "${f.source}" is not a hotel-collected booking — handled manually by Billing.`)
       if (!['pending_payment', 'confirmed', 'checked_in'].includes(f.status)) return no('inactive', `The reservation is ${f.status.replace('_', ' ')}.`)
       if (f.endDate && f.endDate < today) return no('ended', 'The stay has already ended.')
       if (f.balance <= 0) return no('no_balance', 'There is no balance to pay.')

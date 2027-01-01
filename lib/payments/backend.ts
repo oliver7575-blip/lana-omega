@@ -34,6 +34,10 @@ export interface PaymentBackend {
   findRaw(confirmationNumber: string): Promise<Json | null>
   /** The guest's single current/upcoming reservation for this phone, or null. */
   findRawByPhone(phone: string): Promise<Json | null>
+  /** The single current/upcoming reservation under this full guest name, or null (Omega's own PMS only). */
+  findRawByName?(fullName: string): Promise<Json | null>
+  /** Saves the guest's WhatsApp number on a reservation that has none (Omega's own PMS only). */
+  linkPhone?(raw: Json, phone: string): Promise<void>
   phoneOf(raw: Json): string | null
   facts(raw: Json): ReservationFacts
 

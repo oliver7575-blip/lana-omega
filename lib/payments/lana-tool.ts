@@ -26,6 +26,8 @@ export interface PaymentToolContext {
 export interface PaymentToolInput {
   confirmationNumber?: string
   lastName?: string
+  /** The full name on the reservation, when the guest gave their name instead of a number. */
+  guestName?: string
   option?: string
   language?: string
 }
@@ -66,7 +68,14 @@ export function makePaymentTool(ctx: PaymentToolContext): PaymentTool {
   }
 
   /** Finds the reservation AND proves it belongs to this guest. Reveals nothing until identity is established. */
+  /** Identified by number or name on WhatsApp: that number becomes the reservation's contact number (when it has none). */
   async function resolve(be: PaymentBackend, input: PaymentToolInput): Promise<Resolved> {
+    const r = await resolveInner(be, input)
+    if (r.ok && ctx.senderPhone && be.linkPhone) await be.linkPhone(r.raw, ctx.senderPhone).catch(() => {})
+    return r
+  }
+
+  async function resolveInner(be: PaymentBackend, input: PaymentToolInput): Promise<Resolved> {
     const number = String(input.confirmationNumber ?? '').trim()
     if (number) {
       let raw: Json | null = null
@@ -102,11 +111,30 @@ export function makePaymentTool(ctx: PaymentToolContext): PaymentTool {
         /* fall through */
       }
     }
+    // Or the full name on the reservation (one current/upcoming stay under that name).
+    const name = String(input.guestName ?? '').trim()
+    if (name && be.findRawByName) {
+      try {
+        const raw = await be.findRawByName(name)
+        if (raw) return { ok: true, raw, facts: be.facts(raw) }
+      } catch {
+        /* fall through */
+      }
+      return {
+        ok: false,
+        result: {
+          status: 'not_identified',
+          instruction: 'No single reservation was found under that name. Ask the guest for their reservation number (or their full name exactly as on the booking). Do not reveal anything about any reservation.',
+        },
+      }
+    }
     return {
       ok: false,
       result: {
         status: 'not_identified',
-        instruction: 'This phone number could not be matched to a single reservation. Ask the guest for their confirmation number and the last name on the reservation.',
+        instruction: be.findRawByName
+          ? "This conversation is not linked to a reservation yet. Ask the guest for their reservation number or their full name as on the booking, so you can connect them and send the card payment link. Then call this tool again with confirmationNumber or guestName. Do NOT escalate to staff for this."
+          : 'This phone number could not be matched to a single reservation. Ask the guest for their confirmation number and the last name on the reservation.',
       },
     }
   }

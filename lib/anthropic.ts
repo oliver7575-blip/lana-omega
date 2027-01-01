@@ -146,12 +146,13 @@ export async function generateReply(
     const who = {
       confirmationNumber: { type: 'string', description: "The reservation's confirmation number if the guest gave one (the hotel's number or the booking platform's number). Omit it to use the guest's own WhatsApp number." },
       lastName: { type: 'string', description: 'The last name on the reservation, if the guest told you. Needed when the guest gave a confirmation number.' },
+      guestName: { type: 'string', description: "The guest's full name (first and last) as on the reservation, when they gave their name instead of a number. Use it when the conversation is not linked to a reservation." },
     }
     tools.push(
       {
         name: 'get_payment_options',
         description:
-          "Use when a guest wants to PAY, asks how to pay, or asks to pay a deposit or their balance. Looks up what can be paid on their reservation — the server decides who qualifies and the exact amounts, and tells you what to say in 'instruction' (follow it exactly). Do NOT escalate a payment request to staff yourself and do NOT say you will 'connect them with the team': the tool notifies staff automatically when a person is needed. Never ask for card details.",
+          "Use when a guest wants to PAY, asks how to pay, or asks to pay a deposit or their balance. Looks up what can be paid on their reservation — the server decides who qualifies and the exact amounts, and tells you what to say in 'instruction' (follow it exactly). Do NOT escalate a payment request to staff yourself and do NOT say you will 'connect them with the team': the tool notifies staff automatically when a person is needed. If the guest can't be matched to a reservation (status not_identified), ask for their reservation number or full name and call the tool again. Never ask for card details.",
         input_schema: { type: 'object', properties: who },
       },
       {
