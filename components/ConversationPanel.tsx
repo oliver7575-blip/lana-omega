@@ -1,3 +1,4 @@
+import { emailVia, messageText } from '@/lib/message-display'
 import Link from 'next/link'
 import { requireStaff } from '@/lib/staff-context'
 import { displayPhone } from '@/lib/inbox'
@@ -124,6 +125,19 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
         ? { label: 'closed', cls: 'bg-white/10 text-navy/60' }
         : { label: 'new', cls: 'bg-[#1d3a78] text-[#8dacff]' }
 
+  // How the guest's latest message came in: that is also how a reply goes out.
+  const lastGuestMsg = [...(messages ?? [])].reverse().find((m) => m.sender_type === 'guest')
+  const lastCh = (lastGuestMsg as { channel?: string } | undefined)?.channel ?? (conversation.channel as string)
+  const lastVia = emailVia(lastGuestMsg?.content as string)
+  const channelBadge = {
+    label: lastCh === 'email' ? (lastVia ? `Email · ${lastVia}` : 'Email') : CHANNEL[lastCh] ?? lastCh,
+    cls:
+      lastCh === 'whatsapp' ? 'bg-[#1e6b4a]/30 text-[#7fe0b0]'
+      : lastCh === 'email' ? 'bg-[#243a6b] text-[#9db8ff]'
+      : lastCh === 'instagram' ? 'bg-[#6b2a55]/40 text-[#ff9ad0]'
+      : 'bg-white/10 text-navy/70',
+  }
+
   const sideContent = (
     <>
           <div>
@@ -213,9 +227,10 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
             <h1 className="truncate font-display text-2xl italic text-white">{name}</h1>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.cls}`}>{statusPill.label}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${channelBadge.cls}`}>{channelBadge.label}</span>
           </div>
           <p className="mt-0.5 text-xs text-navy/55">
-            {conversation.channel} · started <LocalTime iso={conversation.created_at as string} opts={{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }} />
+            Started <LocalTime iso={conversation.created_at as string} opts={{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }} />
             {guest?.phone ? ` · ${displayPhone(guest.phone)}` : ''}
           </p>
         </div>
@@ -237,7 +252,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
                       m.sender_type === 'guest' ? 'bg-surface' : m.sender_type === 'staff' ? 'bg-clay/15' : 'bg-[#1f2848]'
                     }`}
                   >
-                    <WhatsAppText text={(m.content as string) ?? ''} />
+                    <WhatsAppText text={messageText(m.content as string)} />
                     {mine && /^\[Email sent to /.test(String(m.content ?? '')) && <EmailAsSent conversationId={id} messageId={m.id as string} />}
                   </div>
                   <p className="mt-1 text-[11px] text-navy/45">
@@ -253,10 +268,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
           </div>
           {conversation.status !== 'closed' && (() => {
             // How the guest's latest message came in, and whether they have a WhatsApp number to write to.
-            const lastGuest = [...(messages ?? [])].reverse().find((m) => m.sender_type === 'guest')
-            const ch = (lastGuest as { channel?: string } | undefined)?.channel
-            const via = String(lastGuest?.content ?? '').match(/^\[Email from \S+? via ([^:\]]+)/)?.[1]
-            const lastLabel = !lastGuest ? null : ch === 'email' ? (via ? `Email · ${via}` : 'Email') : CHANNEL[ch ?? ''] ?? null
+            const lastLabel = !lastGuestMsg ? null : channelBadge.label
             const phone = guest?.phone ?? ''
             const canWhatsApp = Boolean(phone) && !/^(web|ig|res):/.test(phone) && phone.replace(/\D/g, '').length >= 8
             return <Composer conversationId={id} channel={conversation.channel as string} canWhatsApp={canWhatsApp} lastLabel={lastLabel} />

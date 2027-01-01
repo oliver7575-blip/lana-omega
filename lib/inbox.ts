@@ -1,3 +1,4 @@
+import { messageText } from './message-display'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cloudbedsForCaller } from './cloudbeds-caller'
 import { dashList } from './cloudbeds-ops'
@@ -226,7 +227,7 @@ export async function loadInbox(
       lastMessageAt: (c.last_message_at as string) ?? null,
       guestName: (g?.name as string) ?? null,
       guestPhone: (g?.phone as string) ?? null,
-      preview: m ? who + (m.content ?? '').replace(/\s+/g, ' ') : '',
+      preview: m ? who + messageText(m.content).replace(/\s+/g, ' ') : '',
       reservationStatus: c.guest_id ? (resByGuest.get(c.guest_id as string) ?? null) : null,
       unread: unreadSet.has(c.id as string),
       waitingHours:
