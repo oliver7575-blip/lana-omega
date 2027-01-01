@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { visibleInterval } from '@/lib/visible-interval'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import LiveRefresh from './LiveRefresh'
 import EnableNotifications from './EnableNotifications'
@@ -52,6 +52,20 @@ interface ShellInfo {
   unreadReviews: number
   paymentsAttention: number
   newEscalations: number
+}
+
+/** Phones: while a conversation is open in Messages, a big way back to the list sits beside the menu button. */
+function InboxBack() {
+  const pathname = usePathname()
+  const sp = useSearchParams()
+  if (pathname !== '/inbox' || !sp.get('c')) return null
+  const q = sp.get('q')
+  return (
+    <Link href={q ? `/inbox?q=${encodeURIComponent(q)}` : '/inbox'}
+      className="flex h-11 items-center rounded-full border border-line px-4 text-[15px] font-medium text-white no-underline active:scale-95">
+      ← Inbox
+    </Link>
+  )
 }
 
 export default function AppFrame({ children }: { children: React.ReactNode }) {
@@ -494,6 +508,8 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             Lana · admin{info?.tenants && info.tenants.length > 1 ? ` · ${info.tenantName}` : ''}
           </p>
         )}
+        <div className="flex items-center gap-2">
+        <Suspense fallback={null}><InboxBack /></Suspense>
         <button
           onClick={() => setOpen(true)}
           aria-label="Open menu"
@@ -509,6 +525,7 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
             <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-paper bg-red-500" />
           )}
         </button>
+        </div>
       </div>
       {open && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setOpen(false)} />}
       {waitOpen && (

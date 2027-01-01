@@ -136,7 +136,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
       <LiveRefresh tables={['messages', 'conversations', 'escalations']} pollMs={60000} />
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-2 md:px-8 md:py-4">
         <div className="min-w-0">
-          <Link href="/inbox" className={`text-xs text-navy/60 hover:text-navy ${embedded ? 'lg:hidden' : ''}`}>← Back to Inbox</Link>
+          <Link href="/inbox" className={`text-xs text-navy/60 hover:text-navy ${embedded ? 'hidden md:inline lg:hidden' : ''}`}>← Back to Inbox</Link>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
             <h1 className="truncate font-display text-xl italic text-white md:text-2xl">{name}</h1>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.cls}`}>{statusPill.label}</span>
