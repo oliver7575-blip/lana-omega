@@ -139,7 +139,12 @@ export default function PmsCalendarPage() {
   useEffect(load, [load])
 
   // A booking opens as a popup over the calendar; an action in it saves, closes it and refreshes the calendar.
-  const [popupId, setPopupId] = useState<string | null>(null)
+  const [popupId, setPopupIdRaw] = useState<string | null>(null)
+  // Phones open a reservation as its own full page instead of the popup.
+  const setPopupId = (id: string | null) => {
+    if (id && typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) { window.location.href = `/pms/reservations/${id}`; return }
+    setPopupIdRaw(id)
+  }
   const [popNote, setPopNote] = useState<string | null>(null)
   useEffect(() => {
     function onMsg(e: MessageEvent) {

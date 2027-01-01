@@ -115,7 +115,12 @@ export default function EscDashboard({ forceView }: { forceView?: 'cleaning' } =
   useEffect(() => { fetch('/api/shell').then((r) => r.json()).then((j) => setRole(j.role ?? null)).catch(() => {}) }, [])
 
   // A room or booking opens as a popup (the same one as on the calendar); an action in it saves and closes it.
-  const [popupId, setPopupId] = useState<string | null>(null)
+  const [popupId, setPopupIdRaw] = useState<string | null>(null)
+  // Phones open a reservation as its own full page instead of the popup.
+  const setPopupId = (id: string | null) => {
+    if (id && typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) { window.location.href = `/pms/reservations/${id}`; return }
+    setPopupIdRaw(id)
+  }
   const [popNote, setPopNote] = useState<string | null>(null)
   useEffect(() => {
     function onMsg(e: MessageEvent) {
