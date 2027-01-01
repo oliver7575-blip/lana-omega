@@ -14,7 +14,6 @@ export function TakeOverButton({
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  const [guidance, setGuidance] = useState('')
   const [note, setNote] = useState<string | null>(null)
 
   async function set(next: string) {
@@ -36,7 +35,7 @@ export function TakeOverButton({
     const res = await fetch(`/api/conversations/${conversationId}/answer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guidance }),
+      body: JSON.stringify({ guidance: '' }),
     })
     const text = await res.text()
     let json: { answered?: boolean; reason?: string; error?: string } = {}
@@ -47,10 +46,7 @@ export function TakeOverButton({
     }
     setBusy(false)
     if (!res.ok) setNote(json.error ?? 'Could not hand back')
-    else if (json.answered) {
-      setNote(null)
-      setGuidance('')
-    }
+    else if (json.answered) setNote(null)
     else setNote(`Handed to Lana. ${json.reason ?? 'Nothing was sent.'}`)
     router.refresh()
   }
@@ -83,16 +79,6 @@ export function TakeOverButton({
         >
           {takenOver ? 'Hand to Lana' : 'Take over'}
         </button>
-        {takenOver && channel === 'whatsapp' && (
-          <textarea
-            value={guidance}
-            onChange={(e) => setGuidance(e.target.value)}
-            disabled={busy}
-            rows={3}
-            placeholder="Direction for Lana (optional), e.g. “His booking is under Luke Clare, 5–10 Jan. Look it up and answer.”"
-            className="w-full resize-none rounded-xl border border-purple-500/30 bg-transparent px-3 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none"
-          />
-        )}
         {takenOver && channel === 'whatsapp' && (
           <button
             disabled={busy}
@@ -132,8 +118,33 @@ export function Composer({
 }) {
   const router = useRouter()
   const [text, setText] = useState('')
-  const [sending, setSending] = useState<null | 'whatsapp' | 'last'>(null)
+  const [sending, setSending] = useState<null | 'whatsapp' | 'last' | 'lana'>(null)
   const [error, setError] = useState<string | null>(null)
+  const [mode, setMode] = useState<'staff' | 'lana'>('staff')
+  const [notice, setNotice] = useState<string | null>(null)
+  const canLana = channel === 'whatsapp' && canWhatsApp
+
+  /** Hands the chat back to Lana with the direction typed here; she answers the guest right away. */
+  async function sendToLana() {
+    if (!text.trim() || sending) return
+    setSending('lana')
+    setError(null)
+    setNotice(null)
+    const res = await fetch(`/api/conversations/${conversationId}/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guidance: text }),
+    })
+    const json = await res.json().catch(() => ({} as { answered?: boolean; reason?: string; error?: string }))
+    setSending(null)
+    if (!res.ok) {
+      setError(json.error ?? 'Could not send to Lana')
+      return
+    }
+    setText('')
+    setNotice(json.answered ? 'Lana has answered the guest.' : `Handed to Lana. ${json.reason ?? 'Nothing was sent.'}`)
+    router.refresh()
+  }
 
   async function send(via: 'whatsapp' | 'last') {
     if (!text.trim() || sending) return
@@ -161,16 +172,45 @@ export function Composer({
   const btn = 'rounded-full px-5 py-2.5 text-sm font-medium transition disabled:opacity-40'
   return (
     <div className="border-t border-line px-5 py-4 md:px-8">
+      {canLana && (
+        <div className="mb-2 flex gap-1.5 text-xs">
+          {(['staff', 'lana'] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => { setMode(m); setNotice(null) }}
+              className={`rounded-full px-3.5 py-1.5 font-medium transition ${mode === m ? (m === 'lana' ? 'bg-purple-500/40 text-white' : 'bg-surface text-navy') : 'text-navy/50 hover:text-navy'}`}
+            >
+              {m === 'staff' ? 'Reply as staff' : 'Ask Lana to answer'}
+            </button>
+          ))}
+        </div>
+      )}
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(lastLabel || !canWhatsApp ? 'last' : 'whatsapp')
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            if (mode === 'lana' && canLana) sendToLana()
+            else send(lastLabel || !canWhatsApp ? 'last' : 'whatsapp')
+          }
         }}
         rows={2}
-        placeholder="Reply as staff…"
-        className="min-h-[64px] w-full resize-none rounded-2xl border border-line bg-paper px-4 py-3 text-sm text-navy outline-none placeholder:text-navy/40 focus:border-clay"
+        placeholder={mode === 'lana' && canLana ? 'Tell Lana what to do, e.g. “His booking is under Luke Clare, 5–10 Jan. Look it up and answer his check-in question.”' : 'Reply as staff…'}
+        className={`min-h-[64px] w-full resize-none rounded-2xl border bg-paper px-4 py-3 text-sm text-navy outline-none placeholder:text-navy/40 focus:border-clay ${mode === 'lana' && canLana ? 'border-purple-500/50' : 'border-line'}`}
       />
+      {mode === 'lana' && canLana ? (
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-3">
+          <p className="text-[11px] text-navy/50">Hands this chat back to Lana. She answers the guest now, following your direction.</p>
+          <button
+            onClick={sendToLana}
+            disabled={!!sending || !text.trim()}
+            className={`${btn} bg-purple-500/40 text-white hover:bg-purple-500/60`}
+          >
+            {sending === 'lana' ? 'Lana is answering…' : 'Send to Lana'}
+          </button>
+        </div>
+      ) : (
+        <>
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         <button
           onClick={() => send('whatsapp')}
@@ -192,6 +232,9 @@ export function Composer({
         )}
       </div>
       {lastIsWhatsApp && canWhatsApp && <p className="mt-1.5 text-right text-[11px] text-navy/45">Their last message was on WhatsApp, so replying goes by WhatsApp.</p>}
+        </>
+      )}
+      {notice && <p className="mt-2 text-right text-xs text-navy/60">{notice}</p>}
       {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
     </div>
   )
