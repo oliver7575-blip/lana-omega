@@ -172,7 +172,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
                     }`}
                   >
                     <WhatsAppText text={(m.content as string) ?? ''} />
-                    {m.sender_type === 'guest' && foreign && <TranslationLine id={m.id as string} />}
+                    {foreign && <TranslationLine id={m.id as string} />}
                   </div>
                   <p className="mt-1 text-[11px] text-navy/45">
                     {SENDER[m.sender_type as string] ?? m.sender_type} · {CHANNEL[(m as { channel?: string }).channel ?? ''] ?? ''} ·{' '}

@@ -6,7 +6,7 @@ export const maxDuration = 60
 const MODEL = 'claude-haiku-4-5-20251001'
 
 /**
- * Translates the guest's messages in this conversation into English for staff.
+ * Translates the conversation's messages (guest, Leo/Lana and staff) in this conversation into English for staff.
  * Returns { translations: { [messageId]: english } }; messages already in English are left out.
  * Nothing is saved or sent to the guest.
  */
@@ -21,9 +21,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     .from('messages')
     .select('id, content')
     .eq('conversation_id', id)
-    .eq('sender_type', 'guest')
     .order('created_at', { ascending: false })
-    .limit(60)
+    .limit(80)
   const list = (msgs ?? []).filter((m) => String(m.content ?? '').trim()).reverse()
   if (list.length === 0) return NextResponse.json({ translations: {} })
 
@@ -34,9 +33,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 4000,
+        max_tokens: 8000,
         system:
-          'You translate hotel guest messages into natural English for hotel staff. Reply with JSON only: {"t": {"<n>": "<English translation>"}}. ' +
+          'You translate messages from a hotel conversation (guest and hotel replies) into natural English for hotel staff. Reply with JSON only: {"t": {"<n>": "<English translation>"}}. ' +
           'Leave out any message that is already in English. Keep names, numbers, emojis and links as they are. Do not add comments.',
         messages: [{ role: 'user', content: numbered }],
       }),

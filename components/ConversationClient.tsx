@@ -532,7 +532,7 @@ export function ReservationLinker({ conversationId, linked }: { conversationId: 
 const TRANSLATE_EVENT = 'conv-translations'
 type TranslateState = { on: boolean; map: Record<string, string> }
 
-/** "Translate": shows an English line under each of the guest's messages that isn't in English. Staff only; nothing is sent. */
+/** "Translate": shows an English line under each message (guest and hotel) that isn't in English. Staff only; nothing is sent. */
 export function TranslateButton({ conversationId }: { conversationId: string }) {
   const [state, setState] = useState<'off' | 'loading' | 'on'>('off')
   const [error, setError] = useState<string | null>(null)
@@ -565,7 +565,7 @@ export function TranslateButton({ conversationId }: { conversationId: string }) 
 
   return (
     <div className="flex flex-col items-end">
-      <button onClick={toggle} disabled={state === 'loading'} title="Show the guest's messages in English (only you see this)"
+      <button onClick={toggle} disabled={state === 'loading'} title="Show the whole conversation in English (only you see this)"
         className={`rounded-full border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60 ${state === 'on' ? 'border-clay bg-clay/20 text-white' : 'border-line text-navy/80 hover:bg-white/[0.06]'}`}>
         {state === 'loading' ? 'Translating…' : state === 'on' ? '🌐 Original' : '🌐 Translate'}
       </button>
@@ -574,7 +574,7 @@ export function TranslateButton({ conversationId }: { conversationId: string }) 
   )
 }
 
-/** The English line under one guest message, when Translate is on. */
+/** The English line under one message, when Translate is on. */
 export function TranslationLine({ id }: { id: string }) {
   const [text, setText] = useState<string | null>(null)
   useEffect(() => {
