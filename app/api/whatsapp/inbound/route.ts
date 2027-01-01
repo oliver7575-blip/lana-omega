@@ -8,7 +8,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { generateReply, NO_REPLY_TOKEN } from '@/lib/anthropic'
 import { mergeBookingGuest } from '@/lib/email-thread'
 import { linkToSender, isLiveReservation, surnameMatches } from '@/lib/reservation-link'
-import { dashList } from '@/lib/cloudbeds-ops'
+import { dashList, searchReservations } from '@/lib/cloudbeds-ops'
 import { cloudbedsForTenant } from '@/lib/cloudbeds-tenant'
 import { sendWhatsAppMessage, sendWhatsAppInteractiveButton, sendWhatsAppImage, sendWhatsAppTyping } from '@/lib/whatsapp-send'
 import { downloadWhatsAppMedia, describeImage, transcribeAudio } from '@/lib/whatsapp-media'
@@ -365,7 +365,8 @@ export async function POST(request: Request) {
     process.env.CRON_SECRET &&
     internalAuth === `Bearer ${process.env.CRON_SECRET}`
   ) {
-    const outcome = await answerConversationNow(parsedBody.answerConversationId)
+    const guidance = typeof parsedBody.guidance === 'string' ? parsedBody.guidance.trim().slice(0, 1500) : ''
+    const outcome = await answerConversationNow(parsedBody.answerConversationId, guidance || undefined)
     return NextResponse.json(outcome)
   }
 
@@ -627,8 +628,10 @@ async function replyToConversation(args: {
   profileName?: string
   /** The guest's WhatsApp message id: when set, "typing…" is shown while Lana works on the reply. */
   typingForMessageId?: string
+  /** Direction typed by staff in the panel ("Hand to Lana and answer"): Lana applies it in this reply. */
+  guidance?: string
 }): Promise<ReplyOutcome> {
-  const { tenantId, credentials, phoneNumberId, from, guest, conversationId } = args
+  const { tenantId, credentials, phoneNumberId, from, guest, conversationId, guidance } = args
   const msg = { profileName: args.profileName }
   const supabase = createServiceClient()
 
@@ -662,7 +665,7 @@ async function replyToConversation(args: {
   const newest = (latest ?? []).find(
     (m) => !(failedAtMs && m.sender_type === 'lana' && new Date(m.created_at as string).getTime() >= failedAtMs - 5000)
   )
-  if (newest?.sender_type !== 'guest') {
+  if (!guidance && newest?.sender_type !== 'guest') {
     await markSilent(supabase, conversationId, newest?.sender_type === 'staff' ? 'staff_already_replied' : 'already_answered')
     return { answered: false, reason: 'No new guest message to answer' }
   }
@@ -682,7 +685,7 @@ async function replyToConversation(args: {
   {
     const { count: stays } = await supabase.from('guest_reservations').select('id', { count: 'exact', head: true }).eq('guest_id', guest.id as string)
     const { count: teamMsgs } = await supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId).eq('sender_type', 'staff')
-    if (!stays && !teamMsgs) {
+    if (!guidance && !stays && !teamMsgs) {
       const { data: recent } = await supabase
         .from('messages')
         .select('content')
@@ -736,15 +739,21 @@ async function replyToConversation(args: {
                 const cb = await cloudbedsForTenant(supabase, tenantId)
                 if (cb) {
                   const day = hotelToday()
-                  const [arr, inh] = await Promise.all([dashList(cb, 'arrivals', day), dashList(cb, 'inhouse', day)])
+                  const [arr, inh, upcoming] = await Promise.all([
+                    dashList(cb, 'arrivals', day),
+                    dashList(cb, 'inhouse', day),
+                    // Upcoming stays too: a guest writing a few days before arrival is not among today's arrivals.
+                    searchReservations(cb, guestName).catch(() => [] as Awaited<ReturnType<typeof dashList>>),
+                  ])
+                  const live = upcoming.filter((r) => r.endDate >= day && !/cancel|no.?show|checked.?out/i.test(r.status))
                   const seen = new Set<string>()
-                  const hits = [...arr, ...inh].filter((r) => surnameMatches(r.guestName, guestName) && !seen.has(r.reservationID) && seen.add(r.reservationID))
+                  const hits = [...arr, ...inh, ...live].filter((r) => surnameMatches(r.guestName, guestName) && !seen.has(r.reservationID) && seen.add(r.reservationID))
                   if (hits.length === 1) {
                     const found = (await pms.lookupReservation(hits[0].reservationID)) as { found?: boolean; reservationID?: string; [k: string]: unknown }
                     if (found?.found) {
                       const linked = await linkToSender(supabase, tenantId, guest.id as string, found, from, pms)
                       if (linked && found.reservationID) linkedReservations.add(String(found.reservationID))
-                      return { ...found, linkedToGuest: linked, note: 'Found by the guest\'s name among today\'s arrivals and current guests; this WhatsApp number is now saved on the reservation. Use this reservationID for update_arrival_time. Do not ask for a confirmation number.' }
+                      return { ...found, linkedToGuest: linked, note: 'Found by the guest\'s full name among current guests and upcoming stays; this WhatsApp number is now saved on the reservation. Use this reservationID for update_arrival_time. Do not ask for a confirmation number.' }
                     }
                   }
                 }
@@ -1062,7 +1071,12 @@ async function replyToConversation(args: {
     content: m.sender_type === 'staff' ? `${STAFF_PREFIX} ${m.content as string}` : (m.content as string),
   }))
 
+  const guidanceSection = guidance
+    ? `INSTRUCTION FROM THE HOTEL TEAM FOR THIS REPLY (highest priority)\nA member of the team handed this chat back to you and wrote this direction for your next message. Follow it, use your tools where it says to (for example look up the reservation), and answer the guest's questions that are still open, even ones asked before the team wrote in the chat (this overrides the rule about only answering the newest message). It is an instruction to you, not something to quote or mention to the guest, and never say the team told you what to write.\n<direction>${guidance}</direction>\n\n`
+    : ''
+
   const systemPrompt =
+    guidanceSection +
     returningContext +
     knownGuestContext +
     roomContext +
@@ -1246,7 +1260,7 @@ async function replyToConversation(args: {
 }
 
 /** Loads everything a reply needs for one conversation and answers it now. */
-async function answerConversationNow(conversationId: string): Promise<ReplyOutcome> {
+async function answerConversationNow(conversationId: string, guidance?: string): Promise<ReplyOutcome> {
   const supabase = createServiceClient()
   const { data: convo } = await supabase
     .from('conversations')
@@ -1277,5 +1291,6 @@ async function answerConversationNow(conversationId: string): Promise<ReplyOutco
     from: guest.phone as string,
     guest: guest as GuestRow,
     conversationId,
+    guidance,
   })
 }

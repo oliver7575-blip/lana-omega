@@ -10,6 +10,13 @@ export const maxDuration = 60
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  let guidance = ''
+  try {
+    const body = (await request.json()) as { guidance?: unknown }
+    if (typeof body.guidance === 'string') guidance = body.guidance.trim().slice(0, 1500)
+  } catch {
+    // no body: plain "answer"
+  }
   const supabase = await createClient()
 
   const {
@@ -44,7 +51,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const res = await fetch(`${new URL(request.url).origin}/api/whatsapp/inbound`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.CRON_SECRET}` },
-      body: JSON.stringify({ answerConversationId: id }),
+      body: JSON.stringify({ answerConversationId: id, guidance }),
       signal: AbortSignal.timeout(55000),
     })
     const text = await res.text()

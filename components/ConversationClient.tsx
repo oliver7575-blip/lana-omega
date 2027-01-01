@@ -14,6 +14,7 @@ export function TakeOverButton({
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
+  const [guidance, setGuidance] = useState('')
   const [note, setNote] = useState<string | null>(null)
 
   async function set(next: string) {
@@ -32,7 +33,11 @@ export function TakeOverButton({
   async function handAndAnswer() {
     setBusy(true)
     setNote('Lana is answering…')
-    const res = await fetch(`/api/conversations/${conversationId}/answer`, { method: 'POST' })
+    const res = await fetch(`/api/conversations/${conversationId}/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guidance }),
+    })
     const text = await res.text()
     let json: { answered?: boolean; reason?: string; error?: string } = {}
     try {
@@ -42,7 +47,10 @@ export function TakeOverButton({
     }
     setBusy(false)
     if (!res.ok) setNote(json.error ?? 'Could not hand back')
-    else if (json.answered) setNote(null)
+    else if (json.answered) {
+      setNote(null)
+      setGuidance('')
+    }
     else setNote(`Handed to Lana. ${json.reason ?? 'Nothing was sent.'}`)
     router.refresh()
   }
@@ -75,6 +83,16 @@ export function TakeOverButton({
         >
           {takenOver ? 'Hand to Lana' : 'Take over'}
         </button>
+        {takenOver && channel === 'whatsapp' && (
+          <textarea
+            value={guidance}
+            onChange={(e) => setGuidance(e.target.value)}
+            disabled={busy}
+            rows={3}
+            placeholder="Direction for Lana (optional), e.g. “His booking is under Luke Clare, 5–10 Jan. Look it up and answer.”"
+            className="w-full resize-none rounded-xl border border-purple-500/30 bg-transparent px-3 py-2 text-xs text-white placeholder:text-white/40 focus:outline-none"
+          />
+        )}
         {takenOver && channel === 'whatsapp' && (
           <button
             disabled={busy}
