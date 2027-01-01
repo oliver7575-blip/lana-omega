@@ -15,6 +15,8 @@ import {
   ReservationLinker,
   ScrollToBottom,
   TakeOverButton,
+  TranslateButton,
+  TranslationLine,
 } from '@/components/ConversationClient'
 import LiveRefresh from '@/components/LiveRefresh'
 import WhatsAppText from '@/components/WhatsAppText'
@@ -124,6 +126,11 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
   const balance = typeof reservation?.balance === 'number' ? reservation.balance : 0
 
   const name = guest?.name?.trim() || displayPhone(guest?.phone ?? null) || 'Guest'
+  // A quick guess whether the guest writes in something other than English: few common English words, or non-English letters.
+  const guestText = (messages ?? []).filter((m) => m.sender_type === 'guest').map((m) => String(m.content ?? '')).join(' ').toLowerCase()
+  const guestWords = guestText.match(/[\p{L}']+/gu) ?? []
+  const englishHits = guestWords.filter((w) => EN_WORDS.has(w)).length
+  const foreign = guestWords.length > 0 && (englishHits / guestWords.length < 0.12 || /[ñ¿¡áéíóúàèìòùäöüåøæçß]|[^\u0000-\u024f\s\p{P}\p{S}\p{N}]/u.test(guestText) && englishHits / guestWords.length < 0.2)
   const statusPill =
     conversation.status === 'human_takeover'
       ? { label: 'human takeover', cls: 'bg-purple-500/15 text-purple-300' }
@@ -146,7 +153,10 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
             {guest?.phone ? ` · ${displayPhone(guest.phone)}` : ''}
           </p>
         </div>
+        <div className="flex items-start gap-2">
+        {foreign && <div className="mt-1"><TranslateButton conversationId={id} /></div>}
         <TakeOverButton conversationId={id} status={conversation.status as string} channel={conversation.channel as string} />
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[1fr_320px]">
@@ -162,6 +172,7 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
                     }`}
                   >
                     <WhatsAppText text={(m.content as string) ?? ''} />
+                    {m.sender_type === 'guest' && foreign && <TranslationLine id={m.id as string} />}
                   </div>
                   <p className="mt-1 text-[11px] text-navy/45">
                     {SENDER[m.sender_type as string] ?? m.sender_type} · {CHANNEL[(m as { channel?: string }).channel ?? ''] ?? ''} ·{' '}
@@ -268,3 +279,6 @@ export default async function ConversationPanel({ id, embedded = false }: { id: 
     </div>
   )
 }
+
+/** Common English words, for guessing whether a guest writes in English. */
+const EN_WORDS = new Set(['the', 'a', 'an', 'is', 'are', 'i', 'you', 'we', 'it', 'to', 'of', 'and', 'in', 'for', 'on', 'my', 'me', 'do', 'can', 'what', 'how', 'have', 'with', 'at', 'be', 'this', 'that', 'there', 'please', 'thanks', 'thank', 'hi', 'hello', 'yes', 'no', 'room', 'our', 'will', 'would', 'is', 'from', 'your', 'time', 'where', 'when', 'great', 'ok', 'just', 'so', 'but', 'not', 'if', 'get', 'need'])

@@ -527,3 +527,63 @@ export function ReservationLinker({ conversationId, linked }: { conversationId: 
     </div>
   )
 }
+
+/** Shared between the Translate button and the lines under each guest message. */
+const TRANSLATE_EVENT = 'conv-translations'
+type TranslateState = { on: boolean; map: Record<string, string> }
+
+/** "Translate": shows an English line under each of the guest's messages that isn't in English. Staff only; nothing is sent. */
+export function TranslateButton({ conversationId }: { conversationId: string }) {
+  const [state, setState] = useState<'off' | 'loading' | 'on'>('off')
+  const [error, setError] = useState<string | null>(null)
+  const cache = useRef<Record<string, string> | null>(null)
+
+  function publish(s: TranslateState) {
+    ;(window as unknown as { __convTr?: TranslateState }).__convTr = s
+    window.dispatchEvent(new CustomEvent(TRANSLATE_EVENT, { detail: s }))
+  }
+
+  useEffect(() => { publish({ on: false, map: {} }) }, [conversationId])
+
+  async function toggle() {
+    if (state === 'on') { setState('off'); publish({ on: false, map: {} }); return }
+    setState('loading'); setError(null)
+    try {
+      if (!cache.current) {
+        const res = await fetch(`/api/conversations/${conversationId}/translate`, { cache: 'no-store' })
+        const j = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(j.error ?? 'Could not translate')
+        cache.current = j.translations ?? {}
+      }
+      publish({ on: true, map: cache.current ?? {} })
+      setState('on')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not translate')
+      setState('off')
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end">
+      <button onClick={toggle} disabled={state === 'loading'} title="Show the guest's messages in English (only you see this)"
+        className={`rounded-full border px-3 py-1.5 text-xs font-medium transition disabled:opacity-60 ${state === 'on' ? 'border-clay bg-clay/20 text-white' : 'border-line text-navy/80 hover:bg-white/[0.06]'}`}>
+        {state === 'loading' ? 'Translating…' : state === 'on' ? '🌐 Original' : '🌐 Translate'}
+      </button>
+      {error && <p className="mt-1 text-[11px] text-red-300">{error}</p>}
+    </div>
+  )
+}
+
+/** The English line under one guest message, when Translate is on. */
+export function TranslationLine({ id }: { id: string }) {
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    const apply = (s?: TranslateState) => setText(s?.on ? s.map[id] ?? null : null)
+    apply((window as unknown as { __convTr?: TranslateState }).__convTr)
+    const h = (e: Event) => apply((e as CustomEvent<TranslateState>).detail)
+    window.addEventListener(TRANSLATE_EVENT, h)
+    return () => window.removeEventListener(TRANSLATE_EVENT, h)
+  }, [id])
+  if (!text) return null
+  return <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[13px] italic text-navy/75">🌐 {text}</p>
+}
