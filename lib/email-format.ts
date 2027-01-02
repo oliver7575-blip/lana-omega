@@ -33,6 +33,10 @@ export function htmlToText(html: string): string {
     .replace(/\r\n?/g, '\n')
     .replace(/[\t\u00a0 ]+/g, ' ')
     .replace(/ *\n */g, '\n')
+    // A list item that starts with a paragraph (<li><p>…</p></li>) would leave a bullet alone on its line: join it to its text,
+    // and drop a bullet that has nothing after it.
+    .replace(/•[ \n]+(?=[^•\s])/g, '• ')
+    .replace(/(^|\n)•[ \n]*(?=\n|$|•)/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
