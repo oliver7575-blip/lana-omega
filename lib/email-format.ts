@@ -16,15 +16,18 @@ export function htmlToText(html: string): string {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(head|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/\s*\r?\n\s*/g, ' ')
-    .replace(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi, (_all, attrs: string, label: string) => {
+    .replace(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>([.,:;]?)/gi, (_all, attrs: string, label: string, punct: string) => {
       const match = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs)
       const href = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
       const title = label.replace(/<[^>]+>/g, '').trim()
       // Only include navigable URLs, not javascript: or empty template links.
-      if (!/^(?:https?:\/\/|mailto:|tel:)/i.test(decodeEntities(href))) return label
-      return !title || decodeEntities(title) === decodeEntities(href) ? href : title + ': ' + href
+      if (!/^(?:https?:\/\/|mailto:|tel:)/i.test(decodeEntities(href))) return label + punct
+      // "Label: url" already carries the colon, so a colon or full stop right after the link is dropped.
+      return !title || decodeEntities(title) === decodeEntities(href) ? href + punct : title + ': ' + href
     })
     .replace(/<br\s*\/?>/gi, '\n')
+    // Inline tags styled as blocks (a label and a value stacked in a box) must not run together.
+    .replace(/<(?:span|strong|b|em|i|small|label)\b[^>]*display\s*:\s*block[^>]*>/gi, (m) => '\n' + m)
     // Opening tags also separate paragraphs in older templates with missing closing </p>.
     .replace(/<\/?(?:p|div|h[1-6]|ul|ol|blockquote|tr)\b[^>]*>/gi, '\n\n')
     .replace(/<li\b[^>]*>/gi, '\n• ')
@@ -48,14 +51,24 @@ export function isBookingGuestRelay(address: string): boolean {
 
 /** The plain version for Booking.com guests: every link once. A link repeated further down is dropped, its text stays. */
 export function bookingText(html: string): string {
-  const seen = new Set<string>()
+  const seenUrls = new Set<string>()
+  const seenLines = new Set<string>()
+  const urlOf = (line: string) => /(https?:\/\/[^\s)]+)/.exec(line)?.[1]?.replace(/[.,;:]+$/, '').toLowerCase()
   return htmlToText(html)
-    .replace(/(?::[ \t]*)?(https?:\/\/[^\s)]+)/g, (whole, url: string) => {
-      const key = url.replace(/[.,;]+$/, '').toLowerCase()
-      if (seen.has(key)) return ''
-      seen.add(key)
-      return whole
+    .split('\n')
+    .flatMap((line) => {
+      const url = urlOf(line)
+      if (!url) return [line]
+      if (!seenUrls.has(url)) {
+        seenUrls.add(url)
+        seenLines.add(line.trim())
+        return [line]
+      }
+      // The same button repeated further down goes completely; a link inside another sentence keeps its words.
+      if (seenLines.has(line.trim())) return []
+      return [line.replace(/(?::[ \t]*)?https?:\/\/[^\s)]+/, '')]
     })
+    .join('\n')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
